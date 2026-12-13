@@ -8,6 +8,34 @@
 # Checks whatever submodules exist; there is no hard-coded list.
 # Portable: macOS bash 3.2 and Linux bash 5, no GNU-only flags.
 set -u
+
+# pin_ok PINS_FILE PATH SHA: succeed if PINS_FILE has a Markdown table row
+#   | PATH | ...SHA... | ... | reason |
+# whose first cell is exactly PATH (backticks optional), whose second cell
+# contains SHA, with at least 4 cells and a non-empty last (reason) cell.
+pin_ok() {
+  awk -F'|' -v path="$2" -v sha="$3" '
+    function trim(x) { gsub(/^[ \t]+|[ \t]+$/, "", x); return x }
+    {
+      line = trim($0)
+      if (substr(line, 1, 1) != "|") next
+      n = split(line, c, "|")
+      # c[1] is empty (leading pipe); drop an empty trailing cell from a closing pipe
+      last = n; if (trim(c[last]) == "") last--
+      if (last - 1 < 4) next
+      p = trim(c[2]); gsub(/`/, "", p)
+      if (p != path) next
+      if (index(c[3], sha) == 0) next
+      if (trim(c[last]) == "") next
+      found = 1
+    }
+    END { exit found ? 0 : 1 }
+  ' "$1"
+}
+
+# Sourced for tests: define functions only.
+[ "${CHECK_SUBMODULES_LIB:-0}" = 1 ] && return 0
+
 cd "$(dirname "$0")/.." || exit 2
 
 fail=0
@@ -42,13 +70,10 @@ for p in $paths; do
   sha=$(git -C "$p" rev-parse HEAD 2>/dev/null) || { err "$p: cannot read HEAD"; continue; }
   if tag=$(git -C "$p" describe --tags --exact-match HEAD 2>/dev/null); then
     :
-  elif [ -f "$pins" ] && grep -F "$p" "$pins" | grep -qF "$sha"; then
-    # a recorded SHA pin must carry a reason (a non-empty last column)
-    row=$(grep -F "$p" "$pins" | grep -F "$sha" | head -n 1)
-    reason=$(printf '%s\n' "$row" | awk -F'|' '{ r=$(NF-1); gsub(/^[ \t]+|[ \t]+$/, "", r); print r }')
-    [ -n "$reason" ] || err "$p: SHA $sha listed in $pins without a reason"
+  elif [ -f "$pins" ] && pin_ok "$pins" "$p" "$sha"; then
+    :
   else
-    err "$p: HEAD $sha is not an exact tag and not listed in $pins"
+    err "$p: HEAD $sha is not an exact tag and not listed in $pins (table row: path | SHA | ... | reason)"
   fi
 done
 
@@ -56,7 +81,8 @@ done
 for d in third_party \
          engine/platform engine/matron engine/crone engine/sc_host \
          engine/bridge engine/devices engine/rt \
-         overlay/lua shims plugin hub tools/compat-harness tests patches bench; do
+         overlay/lua shims plugin hub tools/compat-harness tests patches bench \
+         third_party/norns/third-party/link; do
   [ -d "$d" ] || err "missing directory: $d"
 done
 [ -f "$pins" ] || err "missing file: $pins"
