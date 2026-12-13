@@ -1,22 +1,24 @@
-# morns — agent harness (v0.2)
+# morns — agent harness (v0.3)
 
 How Claude Code agents build morns. It covers what agents read, how work is cut up, how they get feedback, what stops them making known mistakes, and how the harness improves as friction shows up. Read this together with `docs/DESIGN.md`.
 
-Date: 2026-12-13. Status: **AGREED** (v0.2: H1–H3 agreed; `/goal` benchmarking added in §5a).
+Date: 2026-12-13. Status: **AGREED** (v0.3: Phase 1 review fixes (no decision changes). v0.2: H1–H3 agreed; `/goal` benchmarking added in §5a). Text marked **(open: #N)** depends on an open Decision request issue.
 
 ---
 
 ## 1. What the harness optimizes, and how we measure it
 
-| Goal | Metric (tracked per ticket in `docs/harness/ledger.jsonl`) |
+| Goal | Metric (tracked per ticket in `docs/harness/ledger/<ticket>.json`) |
 |---|---|
 | Fewer mistakes | Rework rate: tickets reopened, CI failing after the agent said "done", reverted commits |
-| Fewer tokens | Tokens per ticket (from the Claude Code session cost), and how many of them went to reading vs. editing vs. waiting on command output |
+| Fewer tokens | Tokens per ticket (from the Agent tool's usage report), and how many of them went to reading vs. editing vs. waiting on command output |
 | Faster | Wall-clock time per ticket; time from edit to first test signal |
 | Learning from friction | Friction entries per ticket, and whether entries of an already-fixed kind come back |
 | Product progress | Compatibility pass rate (DESIGN §9.3) |
 
-The ledger entry is written by the agent at the end of each ticket. It holds the ticket id, start/end time, token cost, commands that failed, friction entry ids, and the outcome. A retro (§7) uses it to decide what to fix in the harness.
+The ledger entry is written by the **coordinator**, in the ticket's own PR before merge, from the implementing subagent's report and the Agent tool's result (`totalTokens`, `usage`, `totalDurationMs`). An agent can't see its own token spend, so it never types the number. The entry holds the ticket id, start/end time, token cost, commands that failed, friction entry ids, and the outcome. A retro (§8.2) uses it to decide what to fix in the harness. Capturing cost and friction automatically with hooks is open (open: #20).
+
+Ledger and friction entries are **one file per entry** (`docs/harness/ledger/<ticket>.json`, `docs/harness/friction/<ticket>-<utc>.json`), not shared append-only files: up to three parallel PRs (H2) appending to one file would conflict on every merge, and GitHub's merge ignores custom merge drivers. `just ledger --validate` reads the whole directory.
 
 ## 2. Principles
 
@@ -41,21 +43,22 @@ The ledger entry is written by the agent at the end of each ticket. It holds the
 
 Rules:
 - Agents don't read whole upstream files when the upstream map points to a symbol; they read around it.
+- Generated docs and research notes write upstream locations as code spans (`third_party/norns/matron/src/weaver.c:518`), not Markdown links: CI checks links without submodules checked out.
 - No web lookups for norns, SuperCollider or CLAP internals. The source is in `third_party/`. Web is allowed for things outside the repo (e.g. a macOS API), and what's learned goes into a doc so it isn't looked up twice.
 
 ## 4. Work decomposition: tickets
 
-- Milestones (DESIGN §7) are broken into **tracer-bullet tickets**, each finishable in one agent session, with blocking edges between them. Your installed `to-tickets` skill does this decomposition; `wayfinder` fits for milestones too big to plan in one go.
-- Tickets live in GitHub Issues (or `docs/tickets/` if you'd rather keep everything in the repo; **[OPEN] H1**).
+- Milestones (DESIGN §7) are broken into **tracer-bullet tickets**, each finishable in one agent session, with blocking edges between them. Marc's installed `to-tickets` skill does this decomposition, and `wayfinder` fits for milestones too big to plan in one go. Both are **human-invoked only** (`disable-model-invocation`): Marc runs them, or the coordinator decomposes by hand using the ticket issue form (`.github/ISSUE_TEMPLATE/ticket.yml`) and the repo's `status:*` labels. `to-tickets` needs `/setup-matt-pocock-skills` once, with its `ready-for-agent` label mapped to `status:ready`.
+- Tickets live in GitHub Issues in `marcja/morns` (H1), managed with `gh`.
 - Each ticket has:
   - **Goal**, one sentence.
   - **Files** it's expected to touch, and the ADRs it depends on.
   - **Done when**: an exact command that passes (e.g. `just test engine/bridge && just compat awake`).
   - **Out of scope**: what not to change.
   - **Size**: S or M. Anything bigger is split before work starts.
-  - **Runs on**: label `runs-on:mac` if it needs a Mac to build or test (native build, plugin, real-time or hardware work), otherwise `runs-on:any`. `runs-on:any` tickets can go to Claude Code cloud sessions, which run on Linux; CI's macOS runner checks the result. `runs-on:mac` tickets run in local Claude Code, or in a cloud session connected to the Mac through Claude Desktop (started outside a Claude Code project).
-- **Parallel work** uses one git worktree per ticket. Tickets that touch the same module are serialized through their blocking edges, which avoids merge fights.
-- **Definition of done**: the "done when" command passes; `just check` passes; new behavior has a test; the ledger entry is written; any friction is logged; an ADR exists if a decision was made.
+  - **Runs on**: label `runs-on:mac` if it needs a Mac to build or test (native build, plugin, Apple clang, real-time or hardware work), otherwise `runs-on:any`. `runs-on:any` means the ticket's done-when command runs on Linux x86_64, so the ticket can go to a Claude Code cloud session (Ubuntu x86_64); there `just check` runs its portable subset (§5) and CI's macOS `check` must be green before merge. `runs-on:mac` means a local Claude Code session on the Mac (or Remote Control into one). A cloud session connected to the Mac doesn't count: edits happen in the cloud copy, the repo's hooks run in the cloud VM, and the dependency cache and ccache are on the Mac.
+- **Parallel work** uses one git worktree per ticket. Tickets that touch the same module are serialized through their blocking edges, which avoids merge fights. A new worktree needs its submodules: `just worktree-init` runs `git submodule update --init --recursive` with `--reference` to the main checkout, so SuperCollider isn't cloned again per worktree.
+- **Definition of done**: the "done when" command passes; `just check` passes (portable subset off the Mac, full in CI); new behavior has a test; `just done <ticket>` has recorded it (§6); friction is logged; an ADR exists if a decision was made. The coordinator writes the ledger entry (§1).
 
 ## 5. Feedback loop: commands agents run
 
@@ -63,43 +66,54 @@ One task runner (`just`) with recipes designed for agents:
 
 | Command | Does | Target time |
 |---|---|---|
-| `just build [target]` | Incremental build; prints the first error with file:line and 5 lines of context, nothing else | < 30 s incremental |
+| `just build [target]` | Incremental build; prints the first error with file:line and 5 lines of context, nothing else | < 30 s warm incremental; < 3 min first build in a fresh worktree with warm ccache |
 | `just test [path]` | Unit tests for a path; prints failures + one summary line | < 20 s |
-| `just check` | Format, lint, build, all fast tests | < 2 min |
+| `just check` | Format, lint, build, all fast tests; prints its own duration | < 2 min warm |
 | `just run <script> [--inputs file]` | Headless engine: runs a script with scripted input; writes `out/<script>/screen-*.png`, `audio.wav`, `trace.jsonl`, and a short summary | < 30 s |
 | `just diff <script>` | Differential run against reference norns (DESIGN §9.1); prints only differences | < 1 min |
 | `just compat [script…]` | Compatibility harness for given scripts (or the curated set); prints pass/fail per script and the first error | varies |
 | `just bench [suite] [--target spec]` | Performance benchmark (DESIGN §9.5); ends with a `BENCH RESULT: PASS/FAIL` line | suite-dependent |
 | `just why <test>` | Re-runs one failing test with verbose output to a file and prints the 40 most relevant lines | — |
+| `just done <ticket>` / `just blocked <ticket> "<reason>"` | Record the ticket's end state for the Stop hook (§6) | `done`: as `just check` |
+
+**`just check` is portable.** On macOS it runs everything. On Linux it runs the portable subset (formatters at pinned versions, shell/Python lints, the RT and path lints, hook and lint tests, doc budgets, the `just gen` drift check), prints one `SKIP <steps> (needs macOS arm64)` line for each step it skips, and ends with `CHECK: PASS (portable subset)`. CI's macOS job runs the full check. Tool versions (clang-format, stylua, ...) are pinned in one lock file used by the Mac, CI and the cloud setup script, and CI pins its Xcode so the RT annotations behave the same locally and in CI.
 
 How this saves tokens and time:
 - **Quiet output by default.** Builds and tests write full logs to `out/logs/` and print only failures. Most token waste in agent loops is reading walls of passing output.
 - **The headless engine is the agent's eyes.** Screen PNGs (which the agent can view), WAV summaries (RMS, peak, silence detection) and the JSON trace let an agent check its work without a DAW or a human.
-- **Expensive dependencies are built once.** SuperCollider, sc3-plugins, mi-UGens, cairo and Lua are built into a shared cache (`~/.cache/morns/deps/<hash of submodule pins + build flags>`). Worktrees reuse it. `ccache` covers our own code. Rebuilding SuperCollider per worktree would cost far more time than anything else in the loop.
+- **Expensive dependencies are built once.** Every native dependency (DESIGN §6: SuperCollider, sc3-plugins, mi-UGens, portedplugins, cairo and its libraries, libsndfile, liblo, Lua) is built into a shared cache, `~/.cache/morns/deps/<key>`. The key hashes the submodule SHAs, `third_party/sources.lock`, `patches/**`, build flags and the toolchain (Xcode/clang version, SDK, deployment target). Builds go to a temporary dir and are moved into place atomically under a lock, so two worktrees missing the same key don't collide. Worktrees reuse it. `ccache` covers our own code, with `CCACHE_BASEDIR` set to the worktree root so hits work across worktrees. Rebuilding SuperCollider per worktree would cost far more time than anything else in the loop. `just deps` logs to a file and prints one line; agents run it in the background.
+- **CI builds the cache separately.** A cold dependency build won't fit the `check` job's timeout, and GitHub caches saved on a PR branch aren't visible to other PRs. So a separate `deps` workflow (on pushes to main that change pins, `sources.lock`, `patches/` or dep scripts; on demand; and weekly so the cache isn't evicted) builds and saves the cache with a long timeout and no cancel-in-progress. `check` only restores it.
 
 ## 5a. Optimizing with `/goal`
 
-Performance work, when it's needed, runs as a Claude Code `/goal` session against `just bench` (DESIGN §9.5). The goal evaluator only reads the transcript, so:
-- the goal condition names the exact command and the exact line that proves success (`BENCH RESULT: PASS`), plus the constraints that must still hold (`just check` green, compat count not lower, protected paths untouched) and a turn limit
-- the agent must run those commands in the session so their output is in the transcript; a claim without the output doesn't count
-- a PreToolUse hook, switched on by a `bench/.goal-active` marker file, blocks edits to `bench/`, golden outputs, targets and baselines for the duration of the goal
-- goal templates live in `bench/goals/`; each run's final `BENCH` lines and token spend are appended to the ledger, so optimization cost is visible next to the gain
+Performance work, when it's needed, runs as a Claude Code `/goal` session against `just bench` (DESIGN §9.5). The goal evaluator only reads the transcript (and may see a compacted one), so:
+- the goal condition is a single line: the most recent `just goal-check ...` output ends with `GOAL CHECK: PASS`, or a turn limit. `just goal-check` bundles the bench, `just check`, the compat count and the protected-path diff (DESIGN §9.5); the base commit and compat count are written into the condition literally by `just goal-start`
+- the agent must run `just goal-check` in the session so its output is in the transcript; a claim without the output doesn't count
+- `just goal-start <template>` switches the goal guard on (it records the base commit and the marker in `out/goal/<worktree>.json`); while it's on, PreToolUse hooks on Edit/Write/NotebookEdit **and** Bash block changes to `bench/`, `tests/golden/`, `bench/targets/`, `bench/baselines/` and `bench/goals/`, except through `just bench` and `just goal-check`. The post-run diff in `goal-check` is the actual guarantee
+- `/goal` is a session-scoped Stop hook itself, so it runs alongside the project's Stop hook every turn; that's why the project's Stop hook must be cheap (§6). `/goal` needs workspace trust and doesn't run when `disableAllHooks` is set, so a debugging session with hooks off silently drops the goal. The turn limit is judged from the conversation, so unattended runs also get an external cap (`claude -p` with a turn or time limit)
+- goal templates live in `bench/goals/`; each run's final `BENCH` lines and token spend go into the ticket's ledger entry, so optimization cost is visible next to the gain
 
 ## 6. Guardrails: Claude Code hooks and checks
 
 | Hook / check | Rule | Why |
 |---|---|---|
-| PreToolUse on Edit/Write | Block edits under `third_party/` and in the vendored norns `lua/` tree; the message says to use `overlay/` or a patch file in `patches/` | Upstream stays pristine so re-pinning to norns 3.x stays possible (D7) |
-| PreToolUse on Edit/Write | Block edits to ADRs marked accepted | Settled decisions change only through Marc |
+| PreToolUse on Edit/Write/NotebookEdit | Block edits under `third_party/` (which includes the vendored norns `lua/` tree, `third_party/norns/lua`); the message says to use `overlay/` or a patch file in `patches/` | Upstream stays pristine so re-pinning to norns 3.x stays possible (D7) |
+| PreToolUse on Edit/Write/NotebookEdit | Block edits to ADRs marked accepted | Settled decisions change only through Marc |
 | PreToolUse on Bash | Block `git push`, `reset --hard`, `clean -f`, branch deletion (your installed `git-guardrails-claude-code` skill sets this up) | Keep destructive actions with Marc |
 | PostToolUse on Edit/Write | Run `clang-format`/`stylua` on the file and an incremental build of its target; feed back only the first error | Catches breakage at the edit that caused it |
-| Stop | Run `just check`; if it fails, the agent can't end the session as "done" and must either fix it or mark the ticket blocked with the reason | Stops "done" claims on a red build |
+| Stop and SubagentStop | Verify, don't build. If the agent's last message claims `TICKET DONE`, require `out/tickets/<n>.json` written by `just done <n>` with `check: PASS` and `sha` equal to the worktree's `HEAD`; if it says `TICKET BLOCKED`, require the file written by `just blocked <n> "<reason>"`. Any other stop is allowed. Exit at once when `stop_hook_active` is set or no `justfile` exists. A test-writer's `TESTS RED` handoff is exempt | Stops "done" claims on a red build, without a 2-minute check on every turn |
 | Lint: RT safety | Code in `engine/rt/` must be `[[clang::nonblocking]]`; a check script rejects `malloc`/`new`/`std::mutex`/Objective-C/`printf`/`std::string` construction there; RTSan catches the rest at test time | Audio-thread mistakes are the costliest bugs in this project and the easiest for an agent to introduce |
 | Lint: path rule | No literal `/home/we` outside the path translator and its tests | One place for the translation (DESIGN §5.13) |
 
-**Escalation instead of guessing.** When a ticket needs a choice the design doesn't cover, the agent writes a short decision request (options, recommendation, what it blocks) to `docs/decisions/requests/`, labels the ticket `needs-decision`, and moves to other unblocked work. Marc answers; the answer becomes an ADR.
+Notes on the hooks:
+- **Why the Stop hook only verifies.** `Stop` fires at the end of every turn, not only when a ticket ends, including turns where the agent asks Marc a question or files a decision request with a red tree. Implementers are subagents, which fire `SubagentStop`, not `Stop`; a plain `Stop` hook would gate only the coordinator in the main checkout. Running `just check` there would cost minutes per turn, deadlock a test-writer that must finish red, and hit Claude Code's block cap in cloud sessions anyway. So "done" is an explicit act (`just done` runs `just check` once per ticket), and the hook only checks its record.
+- Edit/Write hooks don't see shell writes (`sed -i`, `cat >`, `git checkout`). For `third_party/`, CI is the real enforcement: no diff under `third_party/` and no submodule drift unless the PR is an intended pin bump. For the goal guard, see §5a.
+- Hooks resolve file paths relative to the worktree they run in (`git -C <dir> rev-parse --show-toplevel`), never `$CLAUDE_PROJECT_DIR`, which points at the main checkout. Hook scripts must run on macOS's `/bin/bash` 3.2, or be `python3 -I` scripts.
+- The `git push` row and a mechanical merge gate (blocking merges of PRs that touch `.claude/`, `docs/decisions/` or `.github/`) are open (open: #20).
 
-**Review.** Your installed `code-review` skill reviews each finished ticket on two axes: repo standards and the ticket's spec. A separate RT-safety review (§7, `rt-auditor`) runs on any diff that touches `engine/rt/` or `engine/bridge/`.
+**Escalation instead of guessing.** When a ticket needs a choice the design doesn't cover, the agent files a **Decision request** issue (`.github/ISSUE_TEMPLATE/decision-request.yml`: question, options, recommendation, tickets it blocks; label `status:needs-decision`), relabels the affected tickets `status:blocked` with a link to the request, and moves to other unblocked work. Marc answers on the issue; the answer becomes an ADR.
+
+**Review.** Marc's installed `mattpocock-skills:code-review` skill (not Claude Code's built-in `code-review`, which only looks for correctness bugs) reviews each finished ticket on two axes: repo standards and the ticket's spec. A separate RT-safety review (§7, `rt-auditor`) runs on any diff that touches `engine/rt/` or `engine/bridge/`.
 
 ## 7. Specialized agents and skills
 
@@ -107,19 +121,24 @@ Subagents (`.claude/agents/`), each with a narrow job and the minimum tools:
 - **upstream-oracle**: answers "how does norns/SuperCollider/softcut do X?" by reading `third_party/` with the upstream map. Read-only. Returns file:line references and a short answer, so the main agent doesn't pull large upstream files into its own context.
 - **rt-auditor**: reviews diffs touching the audio thread or bridge for allocation, locking, unbounded loops, and priority inversion. Read-only.
 - **compat-triager**: runs the compat harness, groups failures by root cause, and drafts tickets with the affected scripts listed.
-- **test-writer**: writes the failing test first for a ticket, so the implementing agent works test-first (your installed `tdd` skill).
+- **test-writer**: writes the failing test first for a ticket, so the implementing agent works test-first (Marc's installed `tdd` skill). It finishes red by design and hands off with `TESTS RED`, which the Stop hook exempts (§6).
 
 Project skills (`.claude/skills/`) are written when a procedure has been done twice, not before:
 - likely early candidates: `port-matron-subsystem`, `add-norns-binding`, `add-compat-shim`, `triage-compat-failure`, `add-differential-test`, `bump-upstream-pin`
 - each skill ends with the command that proves the procedure worked
 
-Your installed skills that fit directly: `to-tickets`, `wayfinder`, `tdd`, `code-review`, `diagnosing-bugs`, `domain-modeling` (glossary and ADRs), `git-guardrails-claude-code`, `writing-for-agents` (for CLAUDE.md and skills), `retro`.
+Marc's installed skills that fit directly (from the `mattpocock-skills` plugin, which is user-level, so cloud sessions may not have it):
+- usable by agents: `tdd`, `mattpocock-skills:code-review`, `diagnosing-bugs`, `domain-modeling` (glossary and ADRs), `writing-for-agents` (for CLAUDE.md and skills)
+- **human-invoked only**: `to-tickets`, `wayfinder`, `retro`. Agents can't start them. Instead, the coordinator decomposes tickets by hand (§4), and an agent-run retro follows §8.2 directly
+- **not registered**: `git-guardrails-claude-code` is on disk but not in the plugin manifest, so it isn't installed as a skill. The hooks in §6 are written for this repo directly. As the skill ships, it blocks every `git push` (see #20)
+
+If a procedure from these is needed in cloud sessions or by subagents, it is vendored as a thin project skill in `.claude/skills/`.
 
 ## 8. Learning from friction
 
 ### 8.1 Capturing friction
 
-Agents append to `docs/harness/friction.jsonl` whenever one of these happens:
+Agents add a friction entry (one file, `docs/harness/friction/<ticket>-<utc>.json`, §1) whenever one of these happens. Automatic capture of the mechanical kinds (failed commands, hook blocks) is open (open: #20); until then entries are self-reported, and a ticket with none says so explicitly in its ledger entry (`friction: []`).
 - a command failed for a reason unrelated to the code being written (wrong flags, missing dependency, flaky test)
 - the agent acted on a wrong assumption and had to undo work
 - information was missing, wrong, or hard to find in the docs
@@ -131,7 +150,7 @@ Each entry: `{ticket, time, kind, what happened, cost (rough minutes or tokens),
 
 ### 8.2 Turning friction into harness changes
 
-A retro runs at every milestone exit and after every 10 tickets (your installed `retro` skill, pointed at the friction log and the ledger). It groups entries by root cause and fixes each recurring group with the **strongest mechanism that works**, in this order:
+A retro runs at every milestone exit and after every 10 tickets. `just ledger` prints `RETRO DUE: 10 tickets since <last retro>` when the count is reached, and the coordinator files a retro ticket. The retro is run by an agent (H3) reading the friction entries and the ledger; Marc's `retro` skill is human-invoked only and reads session logs, so it's an optional extra. It groups entries by root cause and fixes each recurring group with the **strongest mechanism that works**, in this order:
 1. **A test** that fails when the mistake is made
 2. **A hook or lint** that blocks it
 3. **A `just` recipe or script** that makes the right way the easy way
@@ -159,13 +178,13 @@ Marc is involved at these points and no others by default:
 ## 10. Bootstrapping: milestone H0 (before M0)
 
 The harness is built first, small, and grows from friction:
-1. Repo scaffold matching DESIGN §6; submodules pinned (norns v2.9.4, SuperCollider at the version norns uses, sc3-plugins, mi-UGens, Lua 5.3, Link, liblo, clap, clap-helpers).
-2. Dependency build into the shared cache; `just build` / `just test` / `just check` working on an empty engine and plugin.
-3. Root and per-directory CLAUDE.md, GLOSSARY.md, ADRs 0001–0020 from the decision log.
+1. Repo scaffold matching DESIGN §6; submodules pinned (norns v2.9.4, SuperCollider at the version norns uses, sc3-plugins, mi-UGens, portedplugins, Lua 5.3, Link, liblo, clap, clap-helpers). Determining the norns SuperCollider version moved here from M0(c); evidence goes in `docs/research/supercollider-version.md`.
+2. Dependency build into the shared cache; `just build` / `just test` / `just check` working on an empty engine and plugin, with `just check` portable (§5).
+3. Root and per-directory CLAUDE.md, GLOSSARY.md. (ADRs 0001–0020 from the decision log: done.)
 4. Hooks from §6, the RT-safety lint, and the git guardrails.
 5. Generators for `norns-api-coverage.md` and `upstream-map.md`.
-6. `friction.jsonl`, `ledger.jsonl` and the ticket template.
-7. CI on GitHub Actions: macOS arm64 runner for build and tests; Linux runner for the reference-norns Docker image (built and cached in H0, used from M1).
+6. Ledger and friction entry directories, their schemas, and the ticket template.
+7. CI on GitHub Actions: macOS arm64 runner for build and tests, running `just check` as soon as a `justfile` exists; a separate `deps` workflow that builds and saves the dependency cache (§5); Linux runner for the reference-norns Docker image (built and cached in H0, used from M1).
 8. Tickets for M0.
 
 Exit criterion: an agent given only the M0 tickets can start the first spike without asking where anything is, and `just check` is green.

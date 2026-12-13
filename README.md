@@ -2,7 +2,7 @@
 
 monome [norns](https://monome.org/docs/norns/) as a macOS CLAP plugin: run norns scripts, unmodified, inside a DAW.
 
-**Status:** design agreed; implementation starting with milestone H0 (agent harness). Nothing runs yet.
+**Status:** design agreed (a few follow-up questions are open as Decision request issues); implementation starting with milestone H0 (agent harness). Nothing runs yet.
 
 - Design: [`docs/DESIGN.md`](docs/DESIGN.md)
 - How agents build it: [`docs/HARNESS.md`](docs/HARNESS.md)
