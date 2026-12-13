@@ -53,6 +53,7 @@ Rules:
   - **Done when**: an exact command that passes (e.g. `just test engine/bridge && just compat awake`).
   - **Out of scope**: what not to change.
   - **Size**: S or M. Anything bigger is split before work starts.
+  - **Runs on**: label `runs-on:mac` if it needs a Mac to build or test (native build, plugin, real-time or hardware work), otherwise `runs-on:any`. `runs-on:any` tickets can go to Claude Code cloud sessions, which run on Linux; CI's macOS runner checks the result. `runs-on:mac` tickets run in local Claude Code, or in a cloud session connected to the Mac through Claude Desktop (started outside a Claude Code project).
 - **Parallel work** uses one git worktree per ticket. Tickets that touch the same module are serialized through their blocking edges, which avoids merge fights.
 - **Definition of done**: the "done when" command passes; `just check` passes; new behavior has a test; the ledger entry is written; any friction is logged; an ADR exists if a decision was made.
 
