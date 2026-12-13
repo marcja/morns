@@ -39,6 +39,14 @@ body:
       options: ["S", "M"]
     validations:
       required: true
+  - type: dropdown
+    id: runs_on
+    attributes:
+      label: Runs on
+      description: Also apply the matching runs-on label.
+      options: ["runs-on:mac (needs a Mac to build or test)", "runs-on:any (a cloud session can do it)"]
+    validations:
+      required: true
   - type: input
     id: blocked_by
     attributes:
