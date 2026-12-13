@@ -1,0 +1,31 @@
+# Architecture decision records
+
+One file per decision. Accepted records are not edited (a hook blocks it); a change of mind is a new record that supersedes the old one.
+Agents: read the records a ticket lists before starting. If a ticket needs a choice no record covers, file a decision request (issue form) instead of guessing.
+
+| # | Decision | Status |
+|---|---|---|
+| [0001](0001-out-of-process-engine.md) | Out-of-process engine, one per plugin instance | Accepted |
+| [0002](0002-scsynth-in-rt-thread.md) | scsynth embedded in the engine and run in its audio thread; sclang as a child process | Accepted |
+| [0003](0003-cpp-clap-sdk-appkit.md) | C++ plugin shell on the CLAP SDK and clap-helpers, AppKit GUI | Accepted |
+| [0004](0004-one-plugin-instrument-and-effect.md) | One plugin, declared as both instrument and audio effect | Accepted |
+| [0005](0005-synchronous-bridge-48k.md) | Synchronous shared-memory bridge, 64-frame fixed latency, engine always at 48 kHz | Accepted |
+| [0006](0006-fork-port-matron.md) | Fork and port matron's C rather than reimplementing the `_norns` API | Accepted |
+| [0007](0007-norns-baseline-2-9-4.md) | norns v2.9.4 is the baseline; re-pin to 3.x when it's stable | Accepted |
+| [0008](0008-host-clock-source.md) | Host transport as a norns clock source, default when available | Accepted |
+| [0009](0009-log-repl-drawer.md) | Collapsible log/REPL drawer in the plugin window | Accepted |
+| [0010](0010-device-ownership-registry.md) | File-lock registry for device ownership across instances | Accepted |
+| [0011](0011-v1-device-scope.md) | v1 devices: grid/arc, CoreMIDI, crow and maiden | Accepted |
+| [0012](0012-real-clap-params.md) | Expose each script's real params as CLAP params | Accepted |
+| [0013](0013-shared-dust-folder.md) | Shared dust folder at ~/Documents/morns/dust | Accepted |
+| [0014](0014-softcut-buffers-not-saved-v1.md) | Softcut buffers aren't saved in v1; opt-in saving after v1 | Accepted |
+| [0015](0015-arm64-only-v1.md) | Apple Silicon (arm64) only for v1 | Accepted |
+| [0016](0016-clap-only.md) | CLAP is the only plugin format | Accepted |
+| [0017](0017-morns-hub.md) | morns hub: on-demand app for maiden and the console relay | Accepted |
+| [0018](0018-plain-gui-view-model-split.md) | Plain visual design for now; GUI split into view model and renderer | Accepted |
+| [0019](0019-software-grid.md) | Software grid panel backed by a virtual grid device | Accepted |
+| [0020](0020-goal-ready-benchmark.md) | A `/goal`-ready performance benchmark with a built-in correctness check | Accepted |
+
+## Template
+
+New records copy [`template.md`](template.md) and take the next number.
