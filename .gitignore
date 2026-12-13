@@ -21,3 +21,5 @@ xcuserdata/
 /tools/survey/community.json
 # harness markers
 /bench/.goal-active
+# Claude Code worktrees
+.claude/worktrees/
