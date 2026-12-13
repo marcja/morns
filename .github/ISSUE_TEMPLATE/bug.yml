@@ -1,0 +1,20 @@
+name: Bug
+description: Something morns does wrong
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce (script, host, inputs)
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: morns version, host and version, macOS version, Mac model

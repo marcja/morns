@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.png binary
+*.wav binary
+*.flac binary
+*.scx binary
+# Golden audio/screen files may move to Git LFS in H0 if they grow large.

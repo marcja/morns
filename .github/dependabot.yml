@@ -1,0 +1,8 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels: ["type:chore", "area:harness"]
+# Submodules are pinned to upstream tags on purpose (DESIGN D7), so they are not updated by Dependabot.

@@ -1,0 +1,46 @@
+name: Ticket
+description: One unit of work, finishable in one agent session
+labels: ["type:feature", "status:ready"]
+body:
+  - type: input
+    id: goal
+    attributes:
+      label: Goal
+      description: One sentence.
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files expected to change
+    validations:
+      required: true
+  - type: input
+    id: adrs
+    attributes:
+      label: ADRs this depends on
+      placeholder: "0005, 0012"
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: The exact command that must pass.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options: ["S", "M"]
+    validations:
+      required: true
+  - type: input
+    id: blocked_by
+    attributes:
+      label: Blocked by
+      placeholder: "#12, #14"

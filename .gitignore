@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+# build output
+/build/
+/out/
+/bench/results/
+compile_commands.json
+*.clap
+# caches
+.cache/
+.ccache/
+# editors
+.vscode/
+.idea/
+xcuserdata/
+*.xcworkspace/
+# Claude Code local settings
+.claude/settings.local.json
+# survey clones
+/tools/survey/repos/
+/tools/survey/community.json
+# harness markers
+/bench/.goal-active

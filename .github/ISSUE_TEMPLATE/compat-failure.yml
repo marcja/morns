@@ -1,0 +1,26 @@
+name: Compatibility failure group
+description: A root cause that makes one or more catalog scripts fail (usually filed by compat-triager)
+labels: ["compat"]
+body:
+  - type: input
+    id: cause
+    attributes:
+      label: Root cause
+    validations:
+      required: true
+  - type: textarea
+    id: scripts
+    attributes:
+      label: Affected scripts
+    validations:
+      required: true
+  - type: textarea
+    id: first_error
+    attributes:
+      label: Representative first error
+      render: text
+  - type: dropdown
+    id: tier
+    attributes:
+      label: Compatibility tier
+      options: ["Tier 1", "Tier 2", "Tier 3"]

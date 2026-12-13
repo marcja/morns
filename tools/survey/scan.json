@@ -1,0 +1,5671 @@
+{
+ "21echoes__4-big-knobs": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "21echoes__cyrene": {
+  "engines": [
+   "Ack"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "grid",
+   "midi",
+   "mods",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "21echoes__pedalboard": {
+  "engines": [
+   "Pedalboard"
+  ],
+  "sc_engines_defined": [
+   "Pedalboard"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "audio_tape",
+   "crow",
+   "shell"
+  ],
+  "scclasses": [
+   "BHiShelf",
+   "Crackle",
+   "DFM1",
+   "Decimator",
+   "DelayC",
+   "Dust",
+   "FreeVerb",
+   "JPverb",
+   "LocalIn",
+   "MiClouds",
+   "MiRings",
+   "MoogFF",
+   "PitchShift"
+  ]
+ },
+ "21echoes__samsara": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "AndrewShike__wrms": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "BeatRossmy__SuperBrain": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "DesioArt__sath-lemon": {
+  "engines": [
+   "None"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "Dillbo__KoiBoi2": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "png",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "Ericxgao__lorenz": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow"
+  ],
+  "scclasses": []
+ },
+ "GoneCaving__awake-rings": {
+  "engines": [
+   "KarplusRings"
+  ],
+  "sc_engines_defined": [
+   "KarplusRings"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": [
+   "MoogFF",
+   "Pluck"
+  ]
+ },
+ "JakeCarter__circles": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "Karolis-Lasys__hs010": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "lattice",
+   "mods",
+   "osc",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "KodeBeer__Vinker": {
+  "engines": [
+   "Vinker"
+  ],
+  "sc_engines_defined": [
+   "Vinker"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "DFM1",
+   "DelayC",
+   "LocalIn"
+  ]
+ },
+ "Mendrzec__impact": {
+  "engines": [
+   "Impact"
+  ],
+  "sc_engines_defined": [
+   "Impact"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "shell"
+  ],
+  "scclasses": [
+   "BHiShelf"
+  ]
+ },
+ "MentalSandal__nice-tapes": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "audio_tape",
+   "mods",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "Not-A-Creative__lamellae": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "P1505__orbital": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "png",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "Quixotic7__corners": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "Quixotic7__gridstep": {
+  "engines": [
+   "MollyThePoly",
+   "Timber_Gridstep"
+  ],
+  "sc_engines_defined": [
+   "Timber_Gridstep"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "grid",
+   "midi",
+   "osc",
+   "png",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "DiskIn",
+   "LFNoise",
+   "Phasor",
+   "Sweep",
+   "VDiskIn"
+  ]
+ },
+ "Quixotic7__groovecats": {
+  "engines": [
+   "Thebangs"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "png",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "TheTrackdriver__overtones": {
+  "engines": [
+   "Overtones"
+  ],
+  "sc_engines_defined": [
+   "Overtones"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi"
+  ],
+  "scclasses": [
+   "LFNoise"
+  ]
+ },
+ "TuesdayNightMachines__nmMelodyMagic": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "png",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "TuesdayNightMachines__nmQuadroDubber": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "TuesdayNightMachines__nmRain": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "TuesdayNightMachines__nmSmartyPants": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "adamstaff__metronome": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "adamstaff__scholastic": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "adamstaff__turntable": {
+  "engines": [
+   "turntable"
+  ],
+  "sc_engines_defined": [
+   "turntable"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "BHiShelf",
+   "BufRd",
+   "Dust",
+   "LFNoise",
+   "MoogFF",
+   "Phasor"
+  ]
+ },
+ "aidanreilly__sines": {
+  "engines": [
+   "Sines"
+  ],
+  "sc_engines_defined": [
+   "Sines"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "mods"
+  ],
+  "scclasses": [
+   "Decimator",
+   "LFNoise"
+  ]
+ },
+ "ambalek__fall": {
+  "engines": [
+   "Autumn"
+  ],
+  "sc_engines_defined": [
+   "Autumn"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": [
+   "Decimator",
+   "Dust",
+   "MoogFF"
+  ]
+ },
+ "ambalek__raindrops": {
+  "engines": [
+   "Snowflake"
+  ],
+  "sc_engines_defined": [
+   "Snowflake"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": [
+   "Decimator",
+   "Dust",
+   "MoogFF"
+  ]
+ },
+ "andr-ew__iiitoii__": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "crow",
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "andr-ew__orgn": {
+  "engines": [
+   "Orgn"
+  ],
+  "sc_engines_defined": [
+   "Orgn"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi"
+  ],
+  "scclasses": [
+   "Crackle",
+   "Decimator",
+   "Dust",
+   "LocalIn"
+  ]
+ },
+ "andr-ew__orgnwrms": {
+  "engines": [
+   "Orgn"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "antonhornquist__ack": {
+  "engines": [],
+  "sc_engines_defined": [
+   "Ack"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "DelayC",
+   "FreeVerb",
+   "LocalIn",
+   "SVF",
+   "Sweep"
+  ]
+ },
+ "antonhornquist__moln": {
+  "engines": [
+   "R"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "antonhornquist__r": {
+  "engines": [],
+  "sc_engines_defined": [
+   "R"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": []
+ },
+ "antonhornquist__step": {
+  "engines": [
+   "Ack"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "artfwo__glut": {
+  "engines": [
+   "Glut"
+  ],
+  "sc_engines_defined": [
+   "Glut"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid"
+  ],
+  "scclasses": [
+   "FreeVerb",
+   "GrainBuf",
+   "Phasor"
+  ]
+ },
+ "awwaiid__repl-looper": {
+  "engines": [
+   "ReplLooper"
+  ],
+  "sc_engines_defined": [
+   "ReplLooper"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "grid",
+   "lattice",
+   "midi",
+   "osc",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "DelayC",
+   "DiskIn",
+   "GrainBuf",
+   "Greyhole",
+   "LFNoise",
+   "Phasor",
+   "PlayBuf",
+   "Sweep",
+   "VDiskIn"
+  ]
+ },
+ "brokyo__path-trace": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow"
+  ],
+  "scclasses": []
+ },
+ "brokyo__seeker_ii": {
+  "engines": [
+   "MxSamples"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "osc",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "bryceadams__fibonacci": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "cachilders__asterion": {
+  "engines": [
+   "Asterion"
+  ],
+  "sc_engines_defined": [
+   "Asterion"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "png"
+  ],
+  "scclasses": [
+   "Dust",
+   "FreeVerb"
+  ]
+ },
+ "cachilders__esper": {
+  "engines": [
+   "MxSynths"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "hid",
+   "png"
+  ],
+  "scclasses": []
+ },
+ "cachilders__forge": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "cachilders__lemniscate": {
+  "engines": [
+   "Lemnisc8"
+  ],
+  "sc_engines_defined": [
+   "Lemnisc8"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "png",
+   "softcut"
+  ],
+  "scclasses": [
+   "PlayBuf"
+  ]
+ },
+ "cachilders__magpie": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi",
+   "png"
+  ],
+  "scclasses": []
+ },
+ "cachilders__marcovaldo": {
+  "engines": [
+   "MxSynths"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "png"
+  ],
+  "scclasses": []
+ },
+ "cachilders__qfwfq": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "carlosedp__terrarium": {
+  "engines": [
+   "Terrarium"
+  ],
+  "sc_engines_defined": [
+   "Terrarium"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "midi",
+   "png",
+   "shell"
+  ],
+  "scclasses": [
+   "DelayC",
+   "Dust",
+   "LFNoise",
+   "LPG",
+   "MiClouds",
+   "MiElements",
+   "MiPlaits",
+   "MiRings",
+   "MiVerb"
+  ]
+ },
+ "carltesta__glitchlooper": {
+  "engines": [
+   "GlitchLooper"
+  ],
+  "sc_engines_defined": [
+   "GlitchLooper"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "Dust",
+   "Onsets",
+   "Phasor"
+  ]
+ },
+ "carltesta__manifold": {
+  "engines": [
+   "Manifold"
+  ],
+  "sc_engines_defined": [
+   "Manifold"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "Amplitude",
+   "LocalIn",
+   "PV_",
+   "PitchShift"
+  ]
+ },
+ "carltesta__sway": {
+  "engines": [
+   "Sway"
+  ],
+  "sc_engines_defined": [
+   "Sway"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "Amplitude",
+   "FreeVerb",
+   "LFNoise",
+   "LocalIn",
+   "Onsets",
+   "PV_",
+   "PitchShift",
+   "PlayBuf",
+   "Warp1"
+  ]
+ },
+ "carvingCode__isoseq": {
+  "engines": [
+   "Passersby"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "carvingCode__strum": {
+  "engines": [
+   "KarplusRings",
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "catfact__thebangs": {
+  "engines": [
+   "Thebangs"
+  ],
+  "sc_engines_defined": [
+   "Thebangs"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": [
+   "LFNoise",
+   "MoogFF",
+   "SinOscFB"
+  ]
+ },
+ "cfdrake__bistro": {
+  "engines": [
+   "KarplusRings"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "cfdrake__blippoo": {
+  "engines": [
+   "Blippoo"
+  ],
+  "sc_engines_defined": [
+   "Blippoo"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "LFNoise",
+   "LocalIn"
+  ]
+ },
+ "cfdrake__delayyyyyyyy": {
+  "engines": [
+   "Delayyyyyyyy"
+  ],
+  "sc_engines_defined": [
+   "Delayyyyyyyy"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "DelayC",
+   "LFNoise",
+   "LocalIn"
+  ]
+ },
+ "cfdrake__grendy": {
+  "engines": [
+   "Grendy"
+  ],
+  "sc_engines_defined": [
+   "Grendy"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "LFNoise",
+   "MoogFF"
+  ]
+ },
+ "cfdrake__mouse": {
+  "engines": [
+   "Thebangs"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "hid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "cfdrake__rudiments": {
+  "engines": [
+   "Rudiments"
+  ],
+  "sc_engines_defined": [
+   "Rudiments"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": [
+   "Sweep"
+  ]
+ },
+ "cfdrake__stack": {
+  "engines": [
+   "Stack"
+  ],
+  "sc_engines_defined": [
+   "Stack"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "cfdrake__twine": {
+  "engines": [
+   "Glut"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": []
+ },
+ "chrislo__triangles": {
+  "engines": [
+   "Triangles"
+  ],
+  "sc_engines_defined": [
+   "Triangles"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "Decimator",
+   "MoogFF"
+  ]
+ },
+ "crimclark__animator": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "crimclark__norman": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "crimclark__timeparty": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "csboling__folio": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "csboling__foundry": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "hid"
+  ],
+  "scclasses": []
+ },
+ "danielrigler__grains": {
+  "engines": [
+   "grains"
+  ],
+  "sc_engines_defined": [
+   "grains"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "osc",
+   "png",
+   "shell"
+  ],
+  "scclasses": [
+   "AllpassC",
+   "Amplitude",
+   "BHiShelf",
+   "BufRd",
+   "Decimator",
+   "DelayC",
+   "Dust",
+   "DynKlank",
+   "Klank",
+   "LFNoise",
+   "LocalIn",
+   "Phasor",
+   "PitchShift",
+   "PlayBuf",
+   "Sweep"
+  ]
+ },
+ "danielrigler__hands": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "danielrigler__twins": {
+  "engines": [],
+  "sc_engines_defined": [
+   "twins"
+  ],
+  "scx": 0,
+  "elf": 3,
+  "flags": [
+   "clock",
+   "midi",
+   "osc",
+   "shell"
+  ],
+  "scclasses": [
+   "AllpassC",
+   "Amplitude",
+   "BHiShelf",
+   "BufRd",
+   "Decimator",
+   "DelayC",
+   "Dust",
+   "DynKlank",
+   "GrainBuf",
+   "Klank",
+   "LFNoise",
+   "LocalIn",
+   "MoogFF",
+   "Phasor",
+   "PitchShift",
+   "PlayBuf",
+   "Sweep"
+  ]
+ },
+ "dansimco__meadowphysics": {
+  "engines": [
+   "Ack",
+   "MxSynths",
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "danut007ro__randomizer_typhon": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "deeg-deeg-deeg__noize": {
+  "engines": [
+   "Noize"
+  ],
+  "sc_engines_defined": [
+   "Noize"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": [
+   "SinOscFB"
+  ]
+ },
+ "deeg-deeg-deeg__noizeop": {
+  "engines": [
+   "NoizeOp"
+  ],
+  "sc_engines_defined": [
+   "NoizeOp"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "distropolis__pixels": {
+  "engines": [
+   "Pixelbangs"
+  ],
+  "sc_engines_defined": [
+   "Pixelbangs"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "midi",
+   "png",
+   "softcut"
+  ],
+  "scclasses": [
+   "LFNoise",
+   "MoogFF",
+   "SinOscFB"
+  ]
+ },
+ "dndrks__cheat_codes_2": {
+  "engines": [
+   "MxSamples",
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "arc",
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "osc",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "dndrks__cranes": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "dst78__ong": {
+  "engines": [
+   "Ong"
+  ],
+  "sc_engines_defined": [
+   "Ong"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "FreeVerb"
+  ]
+ },
+ "dstroud__combiner": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "grid",
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "dstroud__cybermidi": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "mods",
+   "osc",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "dstroud__dreamsequence": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "link",
+   "midi",
+   "mods",
+   "nb",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "duncangeere__gridofpoints": {
+  "engines": [
+   "GridofPoints"
+  ],
+  "sc_engines_defined": [
+   "GridofPoints"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": [
+   "MoogFF"
+  ]
+ },
+ "dwtong__glaciers": {
+  "engines": [
+   "Glacial"
+  ],
+  "sc_engines_defined": [
+   "Glacial"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "DelayC",
+   "GrainBuf",
+   "PV_",
+   "PitchShift",
+   "PlayBuf"
+  ]
+ },
+ "dwtong__midididi": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "echophon__barycenter": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "echophon__drift": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "emanuelep__dimension-expander": {
+  "engines": [
+   "DimExp"
+  ],
+  "sc_engines_defined": [
+   "DimExp"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "DelayC"
+  ]
+ },
+ "emanuelep__time-rhythm": {
+  "engines": [
+   "TimeRhythm"
+  ],
+  "sc_engines_defined": [
+   "TimeRhythm"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": []
+ },
+ "entzmingerc__nb_drumcrow__": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "entzmingerc__pit-orchisstra": {
+  "engines": [
+   "RudimentsSnek"
+  ],
+  "sc_engines_defined": [
+   "RudimentsSnek"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "nb"
+  ],
+  "scclasses": [
+   "Sweep"
+  ]
+ },
+ "etsuko-fm__eterna": {
+  "engines": [
+   "Eterna"
+  ],
+  "sc_engines_defined": [
+   "Eterna"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "link",
+   "midi",
+   "osc"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "BufRd",
+   "LFNoise",
+   "LPG",
+   "LocalIn",
+   "Phasor",
+   "SVF"
+  ]
+ },
+ "felart__ORTF": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "filipforsstrom__delar": {
+  "engines": [
+   "DelarSequencer"
+  ],
+  "sc_engines_defined": [
+   "DelarSequencer"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "osc"
+  ],
+  "scclasses": [
+   "BufRd",
+   "LFNoise",
+   "Phasor"
+  ]
+ },
+ "frederickk__b-b-b-b-beat": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "frederickk__kreislauf": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "frederickk__noergaard": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "frederickk__stjoernuithrott": {
+  "engines": [
+   "SCgazer"
+  ],
+  "sc_engines_defined": [
+   "SCgazer"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": [
+   "Decimator",
+   "MoogLadder"
+  ]
+ },
+ "hanjo-synth__4CCFader": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "hanjo-synth__Hiswing": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "hanjo-synth__MDPatch": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "hanjo-synth__MDScaler": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "hanjo-synth__Mnmpatch": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "hiddenfields__hpns": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "icco__grurder": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "icerigger__sweet-bees": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "isabelgk__luck": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": []
+ },
+ "itsyourbedtime__NISP": {
+  "engines": [
+   "Timber"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "itsyourbedtime__fugu": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "itsyourbedtime__orca": {
+  "engines": [
+   "Timber"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "hid",
+   "midi",
+   "osc",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "itsyourbedtime__reels": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "itsyourbedtime__takt": {
+  "engines": [
+   "Timber_Takt"
+  ],
+  "sc_engines_defined": [
+   "Timber_Takt"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "grid",
+   "midi",
+   "osc",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "DelayC",
+   "DiskIn",
+   "JPverb",
+   "LFNoise",
+   "LocalIn",
+   "Phasor",
+   "Sweep",
+   "VDiskIn"
+  ]
+ },
+ "jaggednz__midigrid": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi",
+   "mods",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "jaseknighter__clipper": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "audio_tape",
+   "clock",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "jaseknighter__flora": {
+  "engines": [
+   "BandSaw"
+  ],
+  "sc_engines_defined": [
+   "BandSaw"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "keyboard",
+   "lattice",
+   "link",
+   "midi",
+   "nb",
+   "shell"
+  ],
+  "scclasses": [
+   "LFNoise",
+   "PitchShift"
+  ]
+ },
+ "jaseknighter__krill": {
+  "engines": [
+   "Krill"
+  ],
+  "sc_engines_defined": [
+   "Krill"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "shell"
+  ],
+  "scclasses": [
+   "MiRings",
+   "Sweep"
+  ]
+ },
+ "jaseknighter__parrot": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "png"
+  ],
+  "scclasses": []
+ },
+ "jaseknighter__splnkr": {
+  "engines": [
+   "Splnkr"
+  ],
+  "sc_engines_defined": [
+   "Splnkr"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "audio_tape",
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "BufRd",
+   "CombC",
+   "Decimator",
+   "DelayC",
+   "PitchShift",
+   "Sweep",
+   "Tartini"
+  ]
+ },
+ "jlmitch5__m18s": {
+  "engines": [
+   "PolySub"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "jlmitch5__n16o": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "joelwalden__cryptkeeper": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "juhavaaraniemi__giro": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "junklight__islands": {
+  "engines": [
+   "MT7"
+  ],
+  "sc_engines_defined": [
+   "MT7"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "junklight__kria_midi": {
+  "engines": [
+   "ack"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "justmat__boingg": {
+  "engines": [
+   "PolySub"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "justmat__bounds": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "justmat__combos": {
+  "engines": [
+   "Decimator",
+   "PolySub"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "justmat__crow_talk": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow",
+   "png"
+  ],
+  "scclasses": []
+ },
+ "justmat__d": {
+  "engines": [
+   "D"
+  ],
+  "sc_engines_defined": [
+   "D"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "DFM1",
+   "Decimator",
+   "Dust"
+  ]
+ },
+ "justmat__foulplay": {
+  "engines": [
+   "Ack"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "justmat__greyhole": {
+  "engines": [
+   "Greyhole"
+  ],
+  "sc_engines_defined": [
+   "Greyhole"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "Greyhole"
+  ]
+ },
+ "justmat__larc": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "justmat__massif": {
+  "engines": [
+   "ResonatorBank"
+  ],
+  "sc_engines_defined": [
+   "ResonatorBank"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi",
+   "png"
+  ],
+  "scclasses": [
+   "DynKlank",
+   "Klank"
+  ]
+ },
+ "justmat__otis": {
+  "engines": [
+   "Decimator"
+  ],
+  "sc_engines_defined": [
+   "Decimator"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "Decimator",
+   "Dust",
+   "MoogFF"
+  ]
+ },
+ "justmat__phyllis": {
+  "engines": [
+   "Phyllis"
+  ],
+  "sc_engines_defined": [
+   "Phyllis"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "DFM1"
+  ]
+ },
+ "justmat__pools": {
+  "engines": [
+   "Pools"
+  ],
+  "sc_engines_defined": [
+   "Pools"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "DFM1",
+   "JPverb",
+   "LocalIn",
+   "PitchShift"
+  ]
+ },
+ "justmat__sam": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "justmat__showers": {
+  "engines": [
+   "Showers"
+  ],
+  "sc_engines_defined": [
+   "Showers"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "Dust",
+   "GVerb",
+   "LFNoise"
+  ]
+ },
+ "justmat__silos": {
+  "engines": [
+   "Thresher"
+  ],
+  "sc_engines_defined": [
+   "Thresher"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "grid",
+   "midi",
+   "png"
+  ],
+  "scclasses": [
+   "Decimator",
+   "Dust",
+   "GrainBuf",
+   "JPverb",
+   "Phasor"
+  ]
+ },
+ "justmat__vcr": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "png"
+  ],
+  "scclasses": []
+ },
+ "kasperbauer__metrix": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "keenanmcdonald__descartes": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "kevinlindley__delinquencer": {
+  "engines": [
+   "PolySaw"
+  ],
+  "sc_engines_defined": [
+   "PolySaw"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "png",
+   "shell"
+  ],
+  "scclasses": [
+   "MoogFF"
+  ]
+ },
+ "kevinlindley__demoncore": {
+  "engines": [
+   "DemonCore"
+  ],
+  "sc_engines_defined": [
+   "DemonCore"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "png"
+  ],
+  "scclasses": [
+   "Dust",
+   "FreeVerb",
+   "MoogLadder"
+  ]
+ },
+ "kurogedelic__avonlea": {
+  "engines": [
+   "Avonlea"
+  ],
+  "sc_engines_defined": [
+   "Avonlea"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "shell"
+  ],
+  "scclasses": [
+   "Dust",
+   "FreeVerb",
+   "LFNoise",
+   "LocalIn"
+  ]
+ },
+ "laderast__samthree": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "lazzarello__fm7": {
+  "engines": [
+   "FM7"
+  ],
+  "sc_engines_defined": [
+   "FM7"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "linusschrab__initenere": {
+  "engines": [
+   "MollyThePoly",
+   "MxSamples",
+   "PolySub",
+   "Thebangs"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "linusschrab__tviburar": {
+  "engines": [
+   "PolySub"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "osc"
+  ],
+  "scclasses": []
+ },
+ "loudnumbers__loudnumbers_norns": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "loudnumbers__ppm_norns": {
+  "engines": [
+   "TestSine"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "loudnumbers__ufo": {
+  "engines": [
+   "SupSawEV"
+  ],
+  "sc_engines_defined": [
+   "SupSawEV"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi",
+   "png",
+   "shell"
+  ],
+  "scclasses": [
+   "AllpassC",
+   "DelayC",
+   "LocalIn",
+   "MoogLadder",
+   "SVF"
+  ]
+ },
+ "lukes-anger__jiffy": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "lylepmills__buoys": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "lylepmills__seaflex": {
+  "engines": [
+   "PolySub"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "markijzerman__tidbit": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "markwheeler__arp_index": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "markwheeler__changes": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "markwheeler__drum_room": {
+  "engines": [
+   "Timber"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi",
+   "osc"
+  ],
+  "scclasses": []
+ },
+ "markwheeler__loom__": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "markwheeler__molly_the_poly": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [
+   "MollyThePoly"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": [
+   "DelayC",
+   "LFNoise"
+  ]
+ },
+ "markwheeler__overwintering": {
+  "engines": [
+   "Oystercatcher"
+  ],
+  "sc_engines_defined": [
+   "Oystercatcher"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "BHiShelf",
+   "BufRd",
+   "Crackle",
+   "DelayC",
+   "LFNoise",
+   "LocalIn",
+   "Phasor"
+  ]
+ },
+ "markwheeler__passersby": {
+  "engines": [
+   "Passersby"
+  ],
+  "sc_engines_defined": [
+   "Passersby"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": [
+   "BHiShelf",
+   "FreeVerb",
+   "Klank",
+   "LFNoise",
+   "LPG"
+  ]
+ },
+ "markwheeler__timber": {
+  "engines": [
+   "Timber"
+  ],
+  "sc_engines_defined": [
+   "Timber"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi",
+   "osc"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "DiskIn",
+   "LFNoise",
+   "Phasor",
+   "Sweep",
+   "VDiskIn"
+  ]
+ },
+ "markwheeler__tuner": {
+  "engines": [
+   "TestSine"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": []
+ },
+ "mattb__beets": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "melocoi___awed": {
+  "engines": [
+   "Sawed"
+  ],
+  "sc_engines_defined": [
+   "Sawed"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": [
+   "LFNoise"
+  ]
+ },
+ "melocoi__footfoot": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "mhetrick__easygrain": {
+  "engines": [
+   "EasyGlut"
+  ],
+  "sc_engines_defined": [
+   "EasyGlut"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc"
+  ],
+  "scclasses": [
+   "FreeVerb",
+   "GrainBuf",
+   "Phasor"
+  ]
+ },
+ "mhetrick__gemini__": {
+  "engines": [
+   "Gemini"
+  ],
+  "sc_engines_defined": [
+   "Gemini"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc"
+  ],
+  "scclasses": [
+   "GrainBuf",
+   "Phasor"
+  ]
+ },
+ "midouest__bitebeet": {
+  "engines": [],
+  "sc_engines_defined": [
+   "ByteBeat"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "midouest__endless-stairs": {
+  "engines": [
+   "Shepard"
+  ],
+  "sc_engines_defined": [
+   "Shepard"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "midouest__just-play": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "millxing__QUENCE": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "mimetaur__arcify": {
+  "engines": [
+   "TestSine"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc"
+  ],
+  "scclasses": []
+ },
+ "mimetaur__onehanded": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "moapacha__leslie": {
+  "engines": [
+   "Leslie"
+  ],
+  "sc_engines_defined": [
+   "Leslie"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock"
+  ],
+  "scclasses": [
+   "DelayC"
+  ]
+ },
+ "moapacha__sonde": {
+  "engines": [
+   "Sonde"
+  ],
+  "sc_engines_defined": [
+   "Sonde"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid"
+  ],
+  "scclasses": [
+   "FreeVerb",
+   "Klank",
+   "LFNoise"
+  ]
+ },
+ "monome-community__nc01-drone": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "png",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "monome-community__nc02-rs": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "monome-community__nc03-ds": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "lattice",
+   "png",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "monome__cc-canvas": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "mortenwagner__fugarc": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "mpelath__thorns": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "nb"
+  ],
+  "scclasses": []
+ },
+ "mrglennjones__midarto": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "nattog__awake-passersby": {
+  "engines": [
+   "Passersby"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "nattog__passthrough": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "crow",
+   "midi",
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "neauoire__monitor": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "neauoire__punchcard": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "nf__rebound": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "ngwese__tambla": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "niksilver__clockabout": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "midi",
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "niksilver__midi-review__": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "nolliegray__muses": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "nb"
+  ],
+  "scclasses": []
+ },
+ "norns-study-group__pirate-radio": {
+  "engines": [
+   "PirateRadio"
+  ],
+  "sc_engines_defined": [
+   "PirateRadio"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "midi",
+   "osc",
+   "png",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "CombC",
+   "DelayC",
+   "DiskIn",
+   "Dust",
+   "Greyhole",
+   "Henon",
+   "LFNoise",
+   "VDiskIn"
+  ]
+ },
+ "northern-information__arcologies": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "northern-information__bakeneko": {
+  "engines": [
+   "Goldeneye_ef20e1"
+  ],
+  "sc_engines_defined": [
+   "Goldeneye_ef20e1"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "lattice",
+   "shell"
+  ],
+  "scclasses": [
+   "PlayBuf"
+  ]
+ },
+ "northern-information__dronecaster": {
+  "engines": [
+   "Dronecaster"
+  ],
+  "sc_engines_defined": [
+   "Dronecaster"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi",
+   "osc",
+   "png",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "northern-information__fiahod": {
+  "engines": [
+   "Fiahod"
+  ],
+  "sc_engines_defined": [
+   "Fiahod"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock"
+  ],
+  "scclasses": [
+   "Dust",
+   "SinOscFB"
+  ]
+ },
+ "northern-information__gematria": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "northern-information__goldeneye": {
+  "engines": [
+   "Goldeneye"
+  ],
+  "sc_engines_defined": [
+   "Goldeneye"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "lattice",
+   "shell"
+  ],
+  "scclasses": [
+   "PlayBuf"
+  ]
+ },
+ "northern-information__splicer": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "lattice"
+  ],
+  "scclasses": []
+ },
+ "northern-information__tulpamancer": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "png",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "northern-information__u": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "northern-information__yggdrasil": {
+  "engines": [
+   "YggdrasilSynth"
+  ],
+  "sc_engines_defined": [
+   "YggdrasilSynth"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "crow",
+   "hid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "MoogFF",
+   "SinOscFB"
+  ]
+ },
+ "notjustmat__mangl": {
+  "engines": [
+   "MGlut"
+  ],
+  "sc_engines_defined": [
+   "MGlut"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "grid"
+  ],
+  "scclasses": [
+   "GrainBuf",
+   "Greyhole",
+   "LFNoise",
+   "Phasor"
+  ]
+ },
+ "notjustmat__strides": {
+  "engines": [
+   "Ack"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "nunosmash__ashsynth": {
+  "engines": [
+   "Ash"
+  ],
+  "sc_engines_defined": [
+   "Ash"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi"
+  ],
+  "scclasses": [
+   "DelayC",
+   "FreeVerb",
+   "LFNoise",
+   "LocalIn"
+  ]
+ },
+ "nunosmash__awake-ashsynth": {
+  "engines": [
+   "Ash"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "nvillar__tetra": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "okyeron__clarck": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc"
+  ],
+  "scclasses": []
+ },
+ "okyeron__grid-test": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "okyeron__hid-demo__": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "hid",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "okyeron__midi-monitor": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "okyeron__torii": {
+  "engines": [
+   "R"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "oliviercreurer__compass": {
+  "engines": [],
+  "sc_engines_defined": [
+   "Decimatec"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid"
+  ],
+  "scclasses": [
+   "Decimator"
+  ]
+ },
+ "oliviercreurer__dunes": {
+  "engines": [
+   "Passersby"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "oliviercreurer__patchwork": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "p3r7__3d": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock"
+  ],
+  "scclasses": []
+ },
+ "p3r7__p8": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock"
+  ],
+  "scclasses": []
+ },
+ "p3r7__rpmate": {
+  "engines": [
+   "TimberEq"
+  ],
+  "sc_engines_defined": [
+   "TimberEq"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "osc",
+   "png",
+   "softcut"
+  ],
+  "scclasses": [
+   "BHiShelf",
+   "BufRd",
+   "Decimator",
+   "DiskIn",
+   "LFNoise",
+   "Phasor",
+   "Sweep",
+   "VDiskIn"
+  ]
+ },
+ "pangrus__automs70": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "pangrus__hachi": {
+  "engines": [
+   "Hachi"
+  ],
+  "sc_engines_defined": [
+   "Hachi"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": [
+   "BHiShelf"
+  ]
+ },
+ "rehresman__32-harmony": {
+  "engines": [
+   "32Harmony"
+  ],
+  "sc_engines_defined": [
+   "32Harmony"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "Dust"
+  ]
+ },
+ "robmckinnon__pitfalls": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "roiyaru-bokujin__Duatone": {
+  "engines": [
+   "Duatone"
+  ],
+  "sc_engines_defined": [
+   "Duatone"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock"
+  ],
+  "scclasses": []
+ },
+ "rwhaling__shfts": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "ryanlaws__SMASH": {
+  "engines": [
+   "StereoLpg"
+  ],
+  "sc_engines_defined": [
+   "StereoLpg"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "lattice"
+  ],
+  "scclasses": [
+   "BufRd",
+   "DFM1",
+   "LocalIn",
+   "Phasor"
+  ]
+ },
+ "ryleelyman__bitters": {
+  "engines": [],
+  "sc_engines_defined": [
+   "Bitters"
+  ],
+  "scx": 2,
+  "elf": 2,
+  "flags": [
+   "clock",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "Decimator",
+   "SVF"
+  ]
+ },
+ "ryleelyman__choukanzu": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "ryleelyman__faeng": {
+  "engines": [
+   "None"
+  ],
+  "sc_engines_defined": [
+   "Turns"
+  ],
+  "scx": 2,
+  "elf": 2,
+  "flags": [
+   "_norns",
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi",
+   "osc",
+   "png",
+   "shell"
+  ],
+  "scclasses": [
+   "SVF"
+  ]
+ },
+ "ryleelyman__lamination": {
+  "engines": [
+   "FormantPerc"
+  ],
+  "sc_engines_defined": [
+   "FormantPerc"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "crow",
+   "grid",
+   "lattice",
+   "midi",
+   "shell"
+  ],
+  "scclasses": [
+   "MoogFF"
+  ]
+ },
+ "ryleelyman__waver": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "ryleelyman__xD1": {
+  "engines": [
+   "xD1"
+  ],
+  "sc_engines_defined": [
+   "xD1"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "png"
+  ],
+  "scclasses": [
+   "SVF"
+  ]
+ },
+ "rync__NARF": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "rync__coverts": {
+  "engines": [
+   "Coverts"
+  ],
+  "sc_engines_defined": [
+   "Coverts"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "BufRd",
+   "LFNoise",
+   "LocalIn",
+   "MoogFF",
+   "Phasor",
+   "SVF"
+  ]
+ },
+ "rync__magnetar": {
+  "engines": [
+   "Magnetar"
+  ],
+  "sc_engines_defined": [
+   "Magnetar"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": [
+   "LFNoise",
+   "Phasor",
+   "Sweep"
+  ]
+ },
+ "rync__nompler": {
+  "engines": [
+   "NOMpler"
+  ],
+  "sc_engines_defined": [
+   "NOMpler"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi",
+   "shell"
+  ],
+  "scclasses": [
+   "BufRd",
+   "DelayC",
+   "LFNoise",
+   "Phasor",
+   "SVF"
+  ]
+ },
+ "sarweiler__zellen": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "scazan__benjolis": {
+  "engines": [
+   "Benjolis"
+  ],
+  "sc_engines_defined": [
+   "Benjolis"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": [
+   "BMoog",
+   "DFM1",
+   "LocalIn",
+   "SVF"
+  ]
+ },
+ "schollz__abacus": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "schollz__acid-test": {
+  "engines": [
+   "AcidTest"
+  ],
+  "sc_engines_defined": [
+   "AcidTest"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "audio_tape",
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": [
+   "CombC",
+   "LFNoise",
+   "MoogLadder"
+  ]
+ },
+ "schollz__acrostic": {
+  "engines": [
+   "Acrostic"
+  ],
+  "sc_engines_defined": [
+   "Acrostic"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "link",
+   "midi",
+   "osc",
+   "softcut"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "DelayC",
+   "LFNoise",
+   "LocalIn",
+   "MoogLadder",
+   "NHHall",
+   "PitchShift",
+   "Tartini"
+  ]
+ },
+ "schollz__amen": {
+  "engines": [
+   "Amen"
+  ],
+  "sc_engines_defined": [
+   "Amen"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "lattice",
+   "midi",
+   "osc",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "DelayC",
+   "LFNoise",
+   "Phasor"
+  ]
+ },
+ "schollz__amenbreak": {
+  "engines": [],
+  "sc_engines_defined": [
+   "AmenBreak1"
+  ],
+  "scx": 1,
+  "elf": 3,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "osc",
+   "png",
+   "shell"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "AnalogTape",
+   "BHiShelf",
+   "BufRd",
+   "LFNoise",
+   "LocalIn",
+   "Phasor",
+   "PlayBuf"
+  ]
+ },
+ "schollz__barcode": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "schollz__blndr": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "schollz__bloom": {
+  "engines": [
+   "Bloom"
+  ],
+  "sc_engines_defined": [
+   "Bloom"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "osc",
+   "softcut"
+  ],
+  "scclasses": [
+   "LFNoise",
+   "MoogFF",
+   "PitchShift",
+   "PlayBuf",
+   "SinOscFB"
+  ]
+ },
+ "schollz__clcks": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "schollz__downtown": {
+  "engines": [
+   "Downtown"
+  ],
+  "sc_engines_defined": [
+   "Downtown"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": [
+   "Dust",
+   "Formlet",
+   "FreeVerb",
+   "GVerb",
+   "LFNoise",
+   "MoogFF",
+   "PV_",
+   "PlayBuf",
+   "SinOscFB",
+   "Sweep"
+  ]
+ },
+ "schollz__glitchlets": {
+  "engines": [
+   "Warb"
+  ],
+  "sc_engines_defined": [
+   "Warb"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "osc",
+   "softcut"
+  ],
+  "scclasses": [
+   "LFNoise",
+   "PlayBuf"
+  ]
+ },
+ "schollz__graintopia": {
+  "engines": [],
+  "sc_engines_defined": [
+   "Graintopia"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "osc",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Dust",
+   "Fverb",
+   "LFNoise",
+   "LocalIn",
+   "Phasor"
+  ]
+ },
+ "schollz__granchild": {
+  "engines": [
+   "ZGlut"
+  ],
+  "sc_engines_defined": [
+   "ZGlut"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "lattice",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "GrainBuf",
+   "Greyhole",
+   "Phasor"
+  ]
+ },
+ "schollz__icarus": {
+  "engines": [
+   "Icarus"
+  ],
+  "sc_engines_defined": [
+   "Icarus"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "osc"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "DelayC",
+   "Dust",
+   "LFNoise",
+   "LocalIn",
+   "MoogLadder"
+  ]
+ },
+ "schollz__internorns": {
+  "engines": [
+   "MxInternorns"
+  ],
+  "sc_engines_defined": [
+   "MxInternorns"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "LFNoise",
+   "Phasor",
+   "PlayBuf"
+  ]
+ },
+ "schollz__kolor": {
+  "engines": [
+   "Kolor"
+  ],
+  "sc_engines_defined": [
+   "Kolor"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "grid",
+   "lattice",
+   "shell"
+  ],
+  "scclasses": [
+   "BufRd",
+   "MoogFF",
+   "Phasor",
+   "PlayBuf"
+  ]
+ },
+ "schollz__l_ll__l_": {
+  "engines": [
+   "EmissionSpectrum"
+  ],
+  "sc_engines_defined": [
+   "EmissionSpectrum"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "osc",
+   "softcut"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "DynKlank",
+   "FreeVerb",
+   "Klank",
+   "LFNoise",
+   "Phasor",
+   "PlayBuf"
+  ]
+ },
+ "schollz__lorenzos-drums": {
+  "engines": [
+   "LorenzosDrums"
+  ],
+  "sc_engines_defined": [
+   "LorenzosDrums"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "grid",
+   "lattice",
+   "midi",
+   "osc",
+   "png",
+   "shell"
+  ],
+  "scclasses": [
+   "CombC",
+   "FreeVerb",
+   "PlayBuf"
+  ]
+ },
+ "schollz__makebreakbeat": {
+  "engines": [
+   "Makebreakbeat"
+  ],
+  "sc_engines_defined": [
+   "Makebreakbeat"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "lattice",
+   "shell"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Phasor"
+  ]
+ },
+ "schollz__moonraker": {
+  "engines": [
+   "Moonraker"
+  ],
+  "sc_engines_defined": [
+   "Moonraker"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "grid",
+   "lattice",
+   "midi",
+   "osc",
+   "png"
+  ],
+  "scclasses": [
+   "CombC",
+   "Decimator",
+   "FreeVerb",
+   "MoogFF",
+   "PlayBuf"
+  ]
+ },
+ "schollz__mx.samples": {
+  "engines": [
+   "MxSamples"
+  ],
+  "sc_engines_defined": [
+   "MxSamples"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "osc",
+   "shell"
+  ],
+  "scclasses": [
+   "CombC",
+   "PlayBuf"
+  ]
+ },
+ "schollz__mx.synths": {
+  "engines": [
+   "MxSynths"
+  ],
+  "sc_engines_defined": [
+   "MxSynths"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "lattice",
+   "midi",
+   "osc",
+   "png"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "Decimator",
+   "DelayC",
+   "DynKlank",
+   "Klank",
+   "LFNoise",
+   "LocalIn",
+   "MoogFF",
+   "Phasor"
+  ]
+ },
+ "schollz__norns.online": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "schollz__o-o-o": {
+  "engines": [
+   "Odashodasho"
+  ],
+  "sc_engines_defined": [
+   "Odashodasho"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "osc",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "DelayC",
+   "LFNoise",
+   "PlayBuf"
+  ]
+ },
+ "schollz__oooooo": {
+  "engines": [
+   "SimpleDelay",
+   "SimpleDelayKolor"
+  ],
+  "sc_engines_defined": [
+   "SimpleDelay",
+   "SimpleDelayKolor"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi",
+   "osc",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "DelayC",
+   "MoogFF",
+   "Onsets",
+   "Phasor",
+   "PlayBuf"
+  ]
+ },
+ "schollz__paracosms": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "schollz__pitter-patter": {
+  "engines": [
+   "MxSamplez"
+  ],
+  "sc_engines_defined": [
+   "MxSamplez"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi"
+  ],
+  "scclasses": [
+   "CombC",
+   "PlayBuf"
+  ]
+ },
+ "schollz__piwip": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "schollz__plonky": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "schollz__rachim": {
+  "engines": [],
+  "sc_engines_defined": [
+   "Rachim"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "AnalogTape",
+   "Fverb",
+   "LFNoise",
+   "LocalIn",
+   "PitchShift"
+  ]
+ },
+ "schollz__sampswap": {
+  "engines": [
+   "Sampswap"
+  ],
+  "sc_engines_defined": [
+   "Sampswap"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "shell"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "Greyhole",
+   "Phasor",
+   "PlayBuf"
+  ]
+ },
+ "schollz__supertonic": {
+  "engines": [
+   "Supertonic"
+  ],
+  "sc_engines_defined": [
+   "Supertonic"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "shell"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "LFNoise"
+  ]
+ },
+ "schollz__synthy": {
+  "engines": [
+   "Synthy"
+  ],
+  "sc_engines_defined": [
+   "Synthy"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "osc"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "DelayC",
+   "LFNoise",
+   "LocalIn",
+   "MoogLadder"
+  ]
+ },
+ "schollz__tapedeck": {
+  "engines": [],
+  "sc_engines_defined": [
+   "Tapedeck"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock"
+  ],
+  "scclasses": [
+   "AnalogTape",
+   "BufRd",
+   "Fverb",
+   "LFNoise",
+   "Phasor"
+  ]
+ },
+ "schollz__thirtythree": {
+  "engines": [
+   "Thirtythree"
+  ],
+  "sc_engines_defined": [
+   "Thirtythree"
+  ],
+  "scx": 1,
+  "elf": 2,
+  "flags": [
+   "_norns",
+   "audio_tape",
+   "clock",
+   "grid",
+   "lattice",
+   "osc",
+   "png",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "Onsets",
+   "Phasor",
+   "Sweep"
+  ]
+ },
+ "schollz__tmi": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "lattice",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "schollz__warmreload": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "mods",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "schollz__wobblewobble": {
+  "engines": [
+   "Wobble"
+  ],
+  "sc_engines_defined": [
+   "Wobble"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "osc"
+  ],
+  "scclasses": [
+   "FBSineC",
+   "Henon",
+   "LFNoise",
+   "Latoocarfian"
+  ]
+ },
+ "schollz__zxcvbn": {
+  "engines": [],
+  "sc_engines_defined": [
+   "Zxcvbn"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi",
+   "osc",
+   "png",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "BHiShelf",
+   "BufRd",
+   "CombC",
+   "Decimator",
+   "DelayC",
+   "DynKlank",
+   "Fverb",
+   "Klank",
+   "LFNoise",
+   "LPG",
+   "LocalIn",
+   "MoogFF",
+   "Phasor",
+   "PitchShift",
+   "PlayBuf",
+   "SinOscFB"
+  ]
+ },
+ "seajaysec__ingenue": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "sixolet__nydl": {
+  "engines": [
+   "NotYourDreamLooper"
+  ],
+  "sc_engines_defined": [
+   "NotYourDreamLooper"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "osc"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "BufRd",
+   "CombC",
+   "Decimator",
+   "Phasor",
+   "PlayBuf",
+   "SVF"
+  ]
+ },
+ "sixolet__phonotype": {
+  "engines": [
+   "Phonotype"
+  ],
+  "sc_engines_defined": [
+   "Phonotype"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi",
+   "osc"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Decimator",
+   "LPG",
+   "MoogFF",
+   "Phasor",
+   "PlayBuf"
+  ]
+ },
+ "skibu__taweeet": {
+  "engines": [
+   "TestSine"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "png",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "smonthms__gridofrings": {
+  "engines": [
+   "KarplusRings_gor"
+  ],
+  "sc_engines_defined": [
+   "KarplusRings_gor"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": [
+   "MoogFF",
+   "Pluck"
+  ]
+ },
+ "sonocircuit__concrete": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "sonocircuit__justharmonicon": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "sonocircuit__midiplayer": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "sonocircuit__mlre": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "link",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "sonocircuit__nb_mxsynths": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "mods",
+   "osc",
+   "shell"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "Decimator",
+   "DelayC",
+   "DynKlank",
+   "Klank",
+   "LFNoise",
+   "LocalIn",
+   "MoogFF",
+   "Phasor"
+  ]
+ },
+ "sonocircuit__nb_plyprc": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "mods",
+   "osc"
+  ],
+  "scclasses": [
+   "MoogFF"
+  ]
+ },
+ "sonocircuit__nb_smpKit": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "mods",
+   "osc"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Phasor"
+  ]
+ },
+ "sonocircuit__sidvagn": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "sonocircuit__streams": {
+  "engines": [
+   "Moonshine"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "sonocircuit__stwnsh": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "lattice",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "speakerdamage__here-there": {
+  "engines": [
+   "HereThere"
+  ],
+  "sc_engines_defined": [
+   "HereThere"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "softcut"
+  ],
+  "scclasses": [
+   "FreeVerb",
+   "GrainBuf",
+   "Phasor"
+  ]
+ },
+ "speakerdamage__tunnels": {
+  "engines": [
+   "Passersby",
+   "TestSine"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "speakerdamage__uhf": {
+  "engines": [
+   "Glut"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "spgarbet__Ygg": {
+  "engines": [
+   "Ygg"
+  ],
+  "sc_engines_defined": [
+   "Ygg"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "lattice",
+   "midi",
+   "png",
+   "shell"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "DelayC",
+   "LocalIn"
+  ]
+ },
+ "spoitras__repeater": {
+  "engines": [
+   "Repeater"
+  ],
+  "sc_engines_defined": [
+   "Repeater"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": []
+ },
+ "stvnrlly__oblique": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "mods"
+  ],
+  "scclasses": []
+ },
+ "subvertnormality__mosaic": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "synthetiv__caliper": {
+  "engines": [
+   "Caliper"
+  ],
+  "sc_engines_defined": [
+   "Caliper"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow"
+  ],
+  "scclasses": [
+   "Amplitude",
+   "Tartini"
+  ]
+ },
+ "synthetiv__euclidigons": {
+  "engines": [
+   "PrimitiveString"
+  ],
+  "sc_engines_defined": [
+   "PrimitiveString"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "midi"
+  ],
+  "scclasses": [
+   "SVF"
+  ]
+ },
+ "szymonkaliski__haze": {
+  "engines": [
+   "Haze"
+  ],
+  "sc_engines_defined": [
+   "Haze"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "midi"
+  ],
+  "scclasses": [
+   "GrainBuf",
+   "Phasor"
+  ]
+ },
+ "tai-studio__haven": {
+  "engines": [
+   "Haven"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "Amplitude",
+   "Dust",
+   "LFNoise",
+   "LocalIn",
+   "MoogLadder",
+   "SinOscFB"
+  ]
+ },
+ "tai-studio__lissadron": {
+  "engines": [
+   "Lissadron"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": [
+   "SinOscFB"
+  ]
+ },
+ "tapecanvas__nornsfetch": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "tehn__ash": {
+  "engines": [
+   "Ack",
+   "Glut",
+   "PolySub"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "tehn__awake": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "tehn__blue": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "tehn__mlr": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "tehn__plasma": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid"
+  ],
+  "scclasses": []
+ },
+ "tehn__ribbons": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "tgk__rangl": {
+  "engines": [
+   "Glut"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "timothy-taylor__constellations": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "timothy-taylor__raft": {
+  "engines": [
+   "Ocean"
+  ],
+  "sc_engines_defined": [
+   "Ocean"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "softcut"
+  ],
+  "scclasses": [
+   "FreqShift"
+  ]
+ },
+ "tlubke__ekombi": {
+  "engines": [
+   "SimplePassThru"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "tlubke__shapes": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow"
+  ],
+  "scclasses": []
+ },
+ "tomwaters__beacon": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "tomwaters__breakthrough": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "tomwaters__get_in_the_sea": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "tomwaters__spirals": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "_norns",
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "toneburst__bline": {
+  "engines": [
+   "Bline_Synth"
+  ],
+  "sc_engines_defined": [
+   "Bline_Synth"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "lattice",
+   "midi",
+   "osc",
+   "png",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "RLPFD"
+  ]
+ },
+ "ulf__jala": {
+  "engines": [
+   "MxSamples",
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "unit-cell__skylines": {
+  "engines": [
+   "PolyPerc"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "vicimity-dndrks__less_concepts": {
+  "engines": [
+   "Passersby"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "whimsicalraps__bowering": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": []
+ },
+ "williamthazard__TetraBobo": {
+  "engines": [
+   "Tetrabobo"
+  ],
+  "sc_engines_defined": [
+   "Tetrabobo"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "hid"
+  ],
+  "scclasses": []
+ },
+ "williamthazard__Tetrabotis": {
+  "engines": [
+   "Tetrabotis"
+  ],
+  "sc_engines_defined": [
+   "Tetrabotis"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "hid",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "Decimator",
+   "Dust",
+   "MoogFF"
+  ]
+ },
+ "williamthazard__carters-delay-norns": {
+  "engines": [
+   "CartersDelay"
+  ],
+  "sc_engines_defined": [
+   "CartersDelay"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "osc"
+  ],
+  "scclasses": [
+   "BufRd",
+   "Dust",
+   "GrainBuf",
+   "LFNoise",
+   "MoogFF",
+   "Phasor"
+  ]
+ },
+ "williamthazard__schicksalslied": {
+  "engines": [],
+  "sc_engines_defined": [
+   "LiedMotor"
+  ],
+  "scx": 1,
+  "elf": 1,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "keyboard",
+   "lattice",
+   "midi",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": [
+   "Pluck"
+  ]
+ },
+ "williamthazard__scryingstone": {
+  "engines": [
+   "scryingstone"
+  ],
+  "sc_engines_defined": [
+   "scryingstone"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "osc"
+  ],
+  "scclasses": []
+ },
+ "williamthazard__shnthsalslied": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "hid",
+   "shell",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "xO-xN__nameless-nightmare": {
+  "engines": [
+   "Nameless_Nightmare"
+  ],
+  "sc_engines_defined": [
+   "Nameless_Nightmare"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": [
+   "CombC",
+   "DelayC",
+   "Dust",
+   "FreeVerb",
+   "FreqShift",
+   "GrainBuf",
+   "LFNoise",
+   "Phasor",
+   "PitchShift"
+  ]
+ },
+ "xmacex__fixed-filter-banking-crisis": {
+  "engines": [
+   "FixedFilterBank"
+  ],
+  "sc_engines_defined": [
+   "FixedFilterBank"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "crow",
+   "grid",
+   "mods",
+   "osc"
+  ],
+  "scclasses": [
+   "AllpassC",
+   "LocalIn"
+  ]
+ },
+ "xmacex__monomaniac": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "mods",
+   "shell"
+  ],
+  "scclasses": []
+ },
+ "xmacex__paranibbles": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "xmacex__serialism": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "lattice",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "xmacex__window-crowparator": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "png"
+  ],
+  "scclasses": []
+ },
+ "yams7457__colorwheel": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "lattice",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "yotamorimoto__grd": {
+  "engines": [
+   "Grd"
+  ],
+  "sc_engines_defined": [
+   "Grd"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "midi"
+  ],
+  "scclasses": [
+   "PlayBuf"
+  ]
+ },
+ "yotamorimoto__interpret": {
+  "engines": [
+   "Interpret"
+  ],
+  "sc_engines_defined": [
+   "Interpret"
+  ],
+  "scx": 0,
+  "elf": 0,
+  "flags": [],
+  "scclasses": []
+ },
+ "ypxk__cccccccc__": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "ypxk__traffic": {
+  "engines": [
+   "MollyThePoly"
+  ],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "arc",
+   "clock",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ },
+ "zjb-s__n.kria": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "grid",
+   "midi",
+   "softcut"
+  ],
+  "scclasses": []
+ },
+ "zjb-s__oilcan": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "mods",
+   "osc",
+   "shell"
+  ],
+  "scclasses": [
+   "SinOscFB"
+  ]
+ },
+ "zjb-s__sempra": {
+  "engines": [],
+  "sc_engines_defined": [],
+  "scx": 0,
+  "elf": 0,
+  "flags": [
+   "clock",
+   "crow",
+   "grid",
+   "midi"
+  ],
+  "scclasses": []
+ }
+}
