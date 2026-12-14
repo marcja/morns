@@ -5,7 +5,7 @@ Inputs (all read-only):
                                           luaL_Reg tables passed to lua_register_norns_class,
                                           and the _norns.* callbacks matron invokes
   third_party/norns/lua/**/*.lua          Lua callers and Lua-side definitions
-  tools/survey/scan.json                  per-repo flags (only repo-level; per-function is #25)
+  tools/survey/scan.json                  per-repo flags, `_norns.*` calls and core modules required
   overlay/**, engine/**                   morns status of each function and module
 
 Status rules: tools/gen/README.md.
@@ -242,14 +242,21 @@ def _strip_lua_comments(text):
 
 
 def load_survey(path):
-    """{"repos": N, "flags": {flag: [repo, ...]}} from tools/survey/scan.json."""
+    """{"repos", "flags", "calls", "modules"} from tools/survey/scan.json.
+
+    flags/calls/modules map a scan flag, `_norns.` name or core module to the sorted repos using it.
+    """
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    flags = {}
+    flags, calls, modules = {}, {}, {}
     for repo in sorted(data):
         for fl in data[repo].get("flags", []):
             flags.setdefault(fl, []).append(repo)
-    return {"repos": len(data), "flags": flags}
+        for name in data[repo].get("norns_calls", []):
+            calls.setdefault(name, []).append(repo)
+        for mod in data[repo].get("core_modules", []):
+            modules.setdefault(mod, []).append(repo)
+    return {"repos": len(data), "flags": flags, "calls": calls, "modules": modules}
 
 
 def scan_lua(root):
@@ -325,8 +332,8 @@ def render(root, pin):
     w("| Lua core modules | %d | %s |" % (len(modules), _status_counts([st(m) for m, _ in modules])))
     w("")
     w("Survey: %d of %d catalog repos call `_norns.*` directly (listed at the end)." % (len(norns_repos), survey["repos"]))
-    w("`tools/survey/scan.json` records this per repo, not per function, so the Survey column")
-    w("of the function tables is an upper bound (≤ %d). Per-function usage is #25." % len(norns_repos))
+    w("The Survey column counts the catalog repos that mention that `_norns.` name in their Lua")
+    w("(`tools/survey/scan.json`, `norns_calls`), comments excluded.")
     w("")
     w("## `_norns.*` functions (%d)" % len(regs))
     w("")
@@ -340,8 +347,9 @@ def render(root, pin):
         cfunc = _code(r["cfunc"]) + (" :%d" % cdef if cdef else "")
         callers = ", ".join(_code(c) for c in sorted(uses.get(r["name"], ()))) or "—"
         where = ":%d" % r["line"] + (" (%s)" % _code(r["via"]) if r["via"] else "")
-        w("| `_norns.%s` | %s | %s | %s | %s | %s | ≤ %d |" % (
-            r["name"], st("_norns." + r["name"]), r["section"], where, cfunc, callers, len(norns_repos)))
+        w("| `_norns.%s` | %s | %s | %s | %s | %s | %d |" % (
+            r["name"], st("_norns." + r["name"]), r["section"], where, cfunc, callers,
+            len(survey["calls"].get(r["name"], ()))))
     w("")
     w("### Methods of classes registered with `lua_register_norns_class`")
     w("")
@@ -382,7 +390,7 @@ def render(root, pin):
     w("")
     w("## Lua core modules (%d)" % len(modules))
     w("")
-    w("Under `%s/core/`. Survey: repos whose scan flag implies the module (`tools/survey/scan.py`)." % LUA)
+    w("Under `%s/core/`. Survey: repos that `require` the module, then repos whose scan flag implies it (`tools/survey/scan.py`)." % LUA)
     w("")
     w("| Module | Status | Lines | Survey |")
     w("|---|---|---|---|")
@@ -390,7 +398,8 @@ def render(root, pin):
     for fl, mod in FLAG_MODULE.items():
         mod_flags.setdefault(mod, []).append(fl)
     for mod, nlines in modules:
-        cells = ["%d (`%s`)" % (len(survey["flags"].get(fl, [])), fl) for fl in sorted(mod_flags.get(mod, []))]
+        cells = ["%d (`require`)" % len(survey["modules"].get(mod, ()))]
+        cells += ["%d (`%s`)" % (len(survey["flags"].get(fl, [])), fl) for fl in sorted(mod_flags.get(mod, []))]
         w("| `%s` | %s | %d | %s |" % (mod, st(mod), nlines, ", ".join(cells) or "—"))
     w("")
     w("## Survey repos that call `_norns.*` directly (%d)" % len(norns_repos))
