@@ -218,7 +218,7 @@ if [ "${MORNS_PORTABLE:-0}" != 1 ] && [ "$(uname -s)" = Darwin ] && [ "$(uname -
   newkey 6
   chk() { MORNS_CHECK_STEPS=deps bash "$repo/scripts/check.sh" >/dev/null 2>&1; }
   MORNS_ALLOW_MISSING_DEPS=1 chk && ok "check: allow masks a missing cache" || bad "check: allow masks a missing cache"
-  chk && bad "check: missing cache fails without allow" || ok "check: missing cache fails without allow"
+  MORNS_ALLOW_MISSING_DEPS=0 chk && bad "check: missing cache fails without allow" || ok "check: missing cache fails without allow"
   echo "fake: fakedep nosuch" > "$repo/scripts/deps/sets.txt"
   MORNS_ALLOW_MISSING_DEPS=1 chk && bad "check: allow never masks a config error" || ok "check: allow never masks a config error"
   echo "fake: fakedep" > "$repo/scripts/deps/sets.txt"
