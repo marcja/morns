@@ -1,0 +1,211 @@
+"""Fixture tests for tools/gen (the docs/generated/ generators).
+
+Run by tests/gen/run.sh (also part of `just check`). stdlib unittest; runs on
+macOS /usr/bin/python3 (3.9).
+"""
+
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+FIX = os.path.join(HERE, "fixtures")
+sys.path.insert(0, os.path.join(ROOT, "tools", "gen"))
+
+import csource  # noqa: E402
+import gen  # noqa: E402
+import norns_api_coverage as cov  # noqa: E402
+import upstream_map as umap  # noqa: E402
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+WEAVER = read(os.path.join(FIX, "weaver", "weaver.c.txt"))
+
+
+class StripComments(unittest.TestCase):
+    def test_keeps_lines_and_strings(self):
+        src = 'a = "http://x"; // gone\n/* one\ntwo */ b;\n'
+        out = csource.strip_comments(src)
+        self.assertEqual(out.count("\n"), src.count("\n"))
+        self.assertIn('"http://x"', out)
+        self.assertNotIn("gone", out)
+        self.assertNotIn("two", out)
+        self.assertTrue(out.split("\n")[2].endswith("b;"))
+
+
+class Symbols(unittest.TestCase):
+    def setUp(self):
+        self.syms = csource.symbols(read(os.path.join(FIX, "symbols", "sample.cpp.txt")))
+        self.names = [(k, n) for _, k, n in self.syms]
+
+    def test_functions(self):
+        funcs = [n for k, n in self.names if k == "func"]
+        self.assertEqual(
+            funcs,
+            ["helper", "SC_Driver::Setup", "clampit", "operator==", "PluginLoad", "inside_namespace"],
+        )
+
+    def test_types(self):
+        types = [n for k, n in self.names if k == "type"]
+        self.assertEqual(types, ["Voice", "SC_Driver", "State"])
+
+    def test_line_numbers(self):
+        lines = {n: ln for ln, _, n in self.syms}
+        self.assertEqual(lines["helper"], 25)
+        self.assertEqual(lines["clampit"], 34)
+        self.assertEqual(lines["Voice"], 14)
+
+    def test_skips_prototypes_comments_macros(self):
+        flat = [n for _, n in self.names]
+        for absent in ("fake_in_comment", "declared_only", "NOT_A_FUNCTION", "anon_t"):
+            self.assertNotIn(absent, flat)
+        self.assertEqual(flat.count("helper"), 1)
+
+
+class Registrations(unittest.TestCase):
+    def setUp(self):
+        self.regs = cov.parse_registrations(WEAVER)
+
+    def test_names_in_order(self):
+        self.assertEqual(
+            [r["name"] for r in self.regs],
+            ["level_adc", "level_dac", "screen_update", "screen_load_png", "screen_create_image", "get_time"],
+        )
+
+    def test_fields(self):
+        by = {r["name"]: r for r in self.regs}
+        self.assertEqual(by["level_adc"]["cfunc"], "_set_level_adc")
+        self.assertEqual(by["level_adc"]["line"], 21)
+        self.assertEqual(by["level_adc"]["section"], "levels")
+        self.assertEqual(by["level_dac"]["cfunc"], "_set_level_dac")
+        self.assertEqual(by["screen_update"]["section"], "register screen funcs")
+        self.assertEqual(by["get_time"]["section"], "get the current high-resolution CPU time")
+
+    def test_class_functions(self):
+        by = {r["name"]: r for r in self.regs}
+        png = by["screen_load_png"]
+        self.assertEqual(png["cfunc"], "_screen_load_png")
+        self.assertEqual(png["line"], 42)  # the luaL_Reg entry
+        self.assertEqual(png["section"], "image")
+        self.assertEqual(png["via"], "_image_functions")
+
+    def test_class_methods(self):
+        methods = cov.parse_class_methods(WEAVER)
+        self.assertEqual([(m["name"], m["cfunc"], m["line"]) for m in methods],
+                         [("__gc", "_image_free", 36), ("extents", "_image_extents", 37)])
+
+    def test_callbacks(self):
+        cbs = cov.parse_callbacks(WEAVER)
+        self.assertEqual([(c["name"], c["line"], c["handler"]) for c in cbs],
+                         [("grid.key", 56, "w_handle_grid_key"), ("key", 61, "w_handle_key")])
+
+
+class Status(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def write(self, rel, text):
+        p = os.path.join(self.tmp, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def test_rules(self):
+        self.write("engine/matron/weaver.c",
+                   'void w_init(void) {\n    lua_register_norns("level_adc", &_set_level_adc);\n}\n'
+                   'void w_handle_key(int n) {\n    _push_norns_func("grid", "key");\n}\n')
+        self.write("engine/matron/stubs.c", "// @morns stubbed _norns.get_time\n")
+        self.write("overlay/lua/core/softcut.lua", "-- wraps upstream softcut\n")
+        self.write("overlay/lua/core/clock.lua", "-- @morns stubbed core/clock\n_norns.level_dac = function() end\n")
+        st = cov.scan_status(self.tmp)
+        self.assertEqual(st.get("_norns.level_adc"), "ported")
+        self.assertEqual(st.get("_norns.grid.key"), "ported")
+        self.assertEqual(st.get("_norns.get_time"), "stubbed")
+        self.assertEqual(st.get("_norns.level_dac"), "shimmed")
+        self.assertEqual(st.get("core/softcut"), "shimmed")
+        self.assertEqual(st.get("core/clock"), "stubbed")
+        self.assertIsNone(st.get("_norns.screen_update"))
+
+    def test_marker_beats_engine(self):
+        self.write("engine/matron/weaver.c",
+                   '// @morns stubbed _norns.level_adc\nvoid w_init(void) {\n'
+                   '    lua_register_norns("level_adc", &_set_level_adc);\n}\n')
+        self.assertEqual(cov.scan_status(self.tmp)["_norns.level_adc"], "stubbed")
+
+    def test_empty_tree_is_all_missing(self):
+        self.assertEqual(cov.scan_status(self.tmp), {})
+
+
+class Survey(unittest.TestCase):
+    def test_flags(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        p = os.path.join(tmp, "scan.json")
+        with open(p, "w") as f:
+            json.dump({"b__two": {"flags": ["_norns", "softcut"]},
+                       "a__one": {"flags": ["_norns"]},
+                       "c__three": {"flags": ["grid"]}}, f)
+        s = cov.load_survey(p)
+        self.assertEqual(s["repos"], 3)
+        self.assertEqual(s["flags"]["_norns"], ["a__one", "b__two"])
+        self.assertEqual(s["flags"]["grid"], ["c__three"])
+
+
+class Driver(unittest.TestCase):
+    def setUp(self):
+        self.out = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.out)
+        self.gens = {"a.md": lambda: "alpha\n", "b.md": lambda: "beta\n"}
+
+    def check(self):
+        return gen.check(self.gens, self.out, tracked=lambda p: True)
+
+    def test_write_then_check_clean(self):
+        gen.write(self.gens, self.out, verbose=False)
+        self.assertEqual(self.check(), [])
+
+    def test_stale_missing_stray_untracked(self):
+        gen.write(self.gens, self.out, verbose=False)
+        with open(os.path.join(self.out, "a.md"), "w") as f:
+            f.write("edited by hand\n")
+        os.remove(os.path.join(self.out, "b.md"))
+        with open(os.path.join(self.out, "stray.md"), "w") as f:
+            f.write("x\n")
+        problems = "\n".join(self.check())
+        self.assertIn("stale: ", problems)
+        self.assertIn("a.md", problems)
+        self.assertIn("missing: ", problems)
+        self.assertIn("not produced by any generator: ", problems)
+        gen.write(self.gens, self.out, verbose=False)
+        os.remove(os.path.join(self.out, "stray.md"))
+        problems = gen.check(self.gens, self.out, tracked=lambda p: not p.endswith("b.md"))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("untracked", problems[0])
+
+
+@unittest.skipUnless(os.path.isfile(os.path.join(ROOT, cov.WEAVER)), "third_party/norns not checked out")
+class RealTree(unittest.TestCase):
+    """Against the pinned norns v2.9.4 sources."""
+
+    def test_173_registrations(self):
+        regs = cov.parse_registrations(read(os.path.join(ROOT, cov.WEAVER)))
+        self.assertEqual(len(regs), 173)
+        self.assertEqual(len({r["name"] for r in regs}), 173)
+
+    def test_rendered_docs_have_no_markdown_links(self):
+        for text in (cov.render(ROOT, "pin"), umap.render(ROOT, {"norns": "pin", "supercollider": "pin"})):
+            self.assertNotIn("](", text)
+            self.assertNotIn("/home/" + "we", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

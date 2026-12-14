@@ -1,0 +1,56 @@
+// Fixture for the upstream-map symbol index.
+#include "sample.h"
+
+/* a block comment with a fake definition:
+int fake_in_comment(void) {
+*/
+
+static int helper(int a);
+
+typedef struct {
+    int x;
+} anon_t;
+
+struct Voice {
+    float phase;
+};
+
+class SC_Driver : public SC_AudioDriver {
+public:
+    bool Setup();
+};
+
+enum class State { Idle, Running };
+
+static int helper(int a) {
+    return a;
+}
+
+bool SC_Driver::Setup() {
+    return true;
+}
+
+template <typename T>
+T clampit(T v,
+          T lo,
+          T hi)
+{
+    return v;
+}
+
+void declared_only(int a,
+                   int b);
+
+bool operator==(const Voice &a, const Voice &b) {
+    return a.phase == b.phase;
+}
+
+#define NOT_A_FUNCTION(x) ((x) + 1)
+
+PluginLoad(Sample) {
+    ft = inTable;
+}
+
+namespace softcut {
+void inside_namespace() {}
+}

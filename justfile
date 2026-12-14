@@ -52,6 +52,10 @@ test name="":
 check:
     bash scripts/check.sh
 
+# Regenerate docs/generated/ (HARNESS §3); `--check` fails on drift (run by `just check`).
+gen *args:
+    python3 -B tools/gen/gen.py {{args}}
+
 # Format our C/C++/Lua in place.
 fmt:
     bash scripts/fmt.sh
