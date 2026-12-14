@@ -12,7 +12,8 @@ Stop cases (hook "stop") pass when stdout carries {"decision": "block"} for
 block and nothing for allow (exit 0 either way); "want" must appear in the
 reason. "marker" is written to out/tickets/8.json first (@HEAD@ and @TREE@
 become the repo's HEAD sha and tree), "dirty" adds an untracked file, and
-@PLAIN@ is a ticket-branch repo without a justfile. writer_cases() then drives
+@PLAIN@ is a ticket-branch repo without a justfile, @MAIN@ is on main.
+Hook "pre-handback" (PreToolUse on SubagentHandback) blocks with exit 2. writer_cases() then drives
 `done_gate.py done|blocked` in a fresh repo with stub `just` and `gh` on PATH:
 markers written by the real writer, then invalidated by edits and commits.
 """
@@ -30,11 +31,12 @@ RULES = [
     "third-party", "adr-accepted", "adr-supersede", "adr-new", "goal-edit", "goal-bash",
     "push-main", "push-force", "push-delete", "reset-hard", "clean-force", "branch-D",
     "discard-all", "unparsed", "post-edit", "marker-edit", "marker-bash",
-    "stop-done", "stop-blocked", "stop-pass", "marker-writer",
+    "stop-done", "stop-blocked", "stop-pass", "stop-claim", "marker-writer", "handback",
 ]
 ALLOW_ONLY = {"stop-pass"}
 GUARD_RULE = {"goal-edit": "goal", "goal-bash": "goal", "adr-supersede": "adr-accepted",
-              "marker-edit": "ticket-marker", "marker-bash": "ticket-marker"}
+              "marker-edit": "ticket-marker", "marker-bash": "ticket-marker",
+              "handback": "done-gate"}
 GIT_ID = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
 
 FILES = {
@@ -291,7 +293,7 @@ def main():
             if ok and want == 2 and c["hook"] == "post-edit":
                 ok = "tools/bad.py:2:" in p.stderr
             inp = c["input"].get("tool_input") or {}
-            what = (inp.get("command") or inp.get("file_path") or inp.get("notebook_path")
+            what = (inp.get("command") or inp.get("file_path") or inp.get("notebook_path") or inp.get("message")
                     or c["input"].get("last_assistant_message", ""))
             label = "%-13s %-5s %s%s" % (c["rule"], c["expect"], what.replace("\n", "\\n"),
                                           " (%s)" % c["note"] if c.get("note") else "")

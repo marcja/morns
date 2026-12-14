@@ -37,9 +37,10 @@ Rules
                   reference bench/ or tests/golden/, except `just bench ...`
                   and `just goal-check ...`
     ticket-marker a redirect into out/tickets/, or a command with an argument
-                  that resolves there (any string naming it, for python/perl/
-                  node/...), except `just done|blocked ...` and the readers
-                  cat/ls/grep/... (ADR 0026; a path built at runtime gets past)
+                  that resolves there or to out/ itself (any string naming
+                  out/tickets, for python/perl/node/...), except `just
+                  done|blocked ...` and the readers cat/ls/grep/... (ADR 0026;
+                  a path built at runtime or held in a variable gets past)
 
 The repo root comes from the hook input's cwd (git rev-parse, promoted to the
 superproject when cwd is inside a submodule), never $CLAUDE_PROJECT_DIR.
@@ -67,6 +68,7 @@ PROTECTED_BRANCH = "main"
 GOAL_MARKER = "bench/.goal-active"
 GOAL_PREFIXES = ("bench", "tests/golden")
 MARKER_PREFIX = "out/tickets"
+MARKER_PARENTS = ("out",)
 MARKER_READERS = {"cat", "ls", "head", "tail", "less", "jq", "wc", "stat", "file", "test", "[",
                   "grep", "rg", "diff"}
 INTERPRETER_RE = re.compile(r"^(python[0-9.]*|perl|ruby|node|osascript|awk|gawk|php|lua[0-9.]*)$")
@@ -638,16 +640,17 @@ def check_git(argv, d, env=None, via_xargs=False):
             raise Blocked("discard-all", "git %s . discards every change in the tree; it stays with Marc (ADR 0024). Name the files." % sub)
 
 
-def references_path(words, root, d, prefixes, needles):
-    """First word naming a path under prefixes (resolved from d), or containing
-    one of needles (inside a string; case-folded on macOS)."""
+def references_path(words, root, d, prefixes, needles, exact=()):
+    """First word naming a path under prefixes or equal to one of exact (resolved
+    from d), or containing one of needles (inside a string; case-folded on macOS)."""
     for w in words:
         for c in [w] + ([w.split("=", 1)[1]] if "=" in w else []):
             if any(n in (c.lower() if FOLD_CASE else c) for n in needles):
                 return c
             if c and not c.startswith("-") and not any(ch.isspace() for ch in c):
                 rel = rel_to(root, os.path.join(d, os.path.expanduser(c)))
-                if rel and any(under(rel, p) for p in prefixes):
+                if rel and (any(under(rel, p) for p in prefixes)
+                            or (rel.lower() if FOLD_CASE else rel) in exact):
                     return c
     return None
 
@@ -659,14 +662,16 @@ def references_goal_path(words, root, d):
 
 def check_marker_write(argv, redir, root, d):
     """ticket-marker: out/tickets/ is written only by just done/blocked (ADR 0026)."""
-    hit = references_path(redir, root, d, (MARKER_PREFIX,), ())
+    # out/ itself counts too: replacing it (cp -r, mv, ln -s, tar -C, find out -exec)
+    # would swap the markers in from elsewhere.
+    hit = references_path(redir, root, d, (MARKER_PREFIX,), (), MARKER_PARENTS)
     prog = os.path.basename(argv[0]) if argv else ""
     if not hit and not (prog == "just" and argv[1:2] in (["done"], ["blocked"])) and prog not in MARKER_READERS:
         # Words that resolve to a path under out/tickets/; for interpreters, also any
         # string naming it (python -c "open('out/tickets/..')"). Not for other
         # commands, so a commit message or a sed pattern that mentions it passes.
         needles = (MARKER_PREFIX,) if INTERPRETER_RE.match(prog) else ()
-        hit = references_path(argv[1:], root, d, (MARKER_PREFIX,), needles)
+        hit = references_path(argv[1:], root, d, (MARKER_PREFIX,), needles, MARKER_PARENTS)
     if hit:
         raise Blocked(
             "ticket-marker",

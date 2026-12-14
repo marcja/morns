@@ -7,6 +7,8 @@ Usage
                                      command and `just check`, then write the marker
   done_gate.py blocked <n> <reason>  `just blocked <n> "<reason>"`: write the marker
   done_gate.py stop                  Stop/SubagentStop hook (hook input JSON on stdin)
+  done_gate.py handback              PreToolUse hook on SubagentHandback (same check on
+                                     tool_input.message, before the report is delivered)
 
 The marker is out/tickets/<n>.json in the worktree:
   {"ticket", "status": "done"|"blocked", "sha", "tree", "check": "PASS"|"FAIL"|null,
@@ -15,15 +17,19 @@ The marker is out/tickets/<n>.json in the worktree:
 not ignored), computed with a throwaway index, so any later edit or commit makes the
 marker stale. Both writers refuse a dirty tree: commit first.
 
-The hook only verifies, in milliseconds. It allows the stop at once when
-stop_hook_active is set, when the worktree has no justfile, when the branch is not
-ticket/<n>-..., when the last message says TESTS RED (test-writer handoff), or when
-it claims neither TICKET DONE nor TICKET BLOCKED. Otherwise it blocks (JSON
-decision "block" on stdout, exit 0) unless out/tickets/<n>.json has the claimed
-status, its sha and tree match HEAD and a clean tree, and, for done, check is PASS.
-For SubagentStop the message also includes the subagent's last SubagentHandback
-report, read from agent_transcript_path (best effort). Any internal error in the
-hook fails open: CI's check job is the backstop. Python 3.9 stdlib only.
+The hooks only verify, in milliseconds. A claim is "TICKET DONE" or "TICKET
+BLOCKED" in any case, optionally naming the ticket ("TICKET DONE #33"). With no
+claim (a test-writer's TESTS RED handoff included), with stop_hook_active set
+(ADR 0026 §3), or with no justfile, the stop is allowed. Otherwise n comes from
+the ticket/<n>-* branch (a claim naming another ticket blocks) or, off a ticket
+branch, from the claim (none: block, saying how to claim), and the stop is blocked
+unless out/tickets/<n>.json records ticket n and the claimed status, its sha and
+tree match HEAD and a clean tree, and, for done, check is PASS. Stop/SubagentStop
+block with JSON decision "block" on stdout (exit 0); the PreToolUse hook on
+SubagentHandback (the subagent's report, tool_input.message) exits 2. SubagentStop
+also reads the last SubagentHandback report from agent_transcript_path, as a
+backup. An internal error fails open before a claim is seen and closed after.
+Python 3.9 stdlib only.
 """
 import datetime
 import json
@@ -40,7 +46,6 @@ from guard import git_out, repo_root  # noqa: E402
 
 MARKER_DIR = os.path.join("out", "tickets")
 TICKET_BRANCH = re.compile(r"^ticket/(\d+)-")
-TRANSCRIPT_TAIL = 4 << 20
 
 
 # ---------------------------------------------------------------- tree state
@@ -190,53 +195,84 @@ def cmd_blocked(root, n, reason):
 # ---------------------------------------------------------------- stop hook
 
 
+CLAIM_RE = re.compile(r"\bticket[ \t]+(done|blocked)\b(?:[ \t]*[:(]?[ \t]*#(\d+))?", re.I)
+HOW_TO_CLAIM = ("Claim from the ticket's worktree on branch ticket/<n>-<slug>, or name the ticket: "
+                "'TICKET DONE #<n>' / 'TICKET BLOCKED #<n>'.")
+
+
 def handback_text(path):
-    """The last SubagentHandback message in a subagent transcript (JSONL)."""
+    """The last SubagentHandback message in a subagent transcript (JSONL). Lines
+    that aren't the expected shape are skipped; an unreadable file gives ""."""
     if not path or not os.path.isfile(path):
         return ""
-    with open(path, "rb") as f:
-        f.seek(0, 2)
-        size = f.tell()
-        f.seek(max(0, size - TRANSCRIPT_TAIL))
-        raw = f.read().decode("utf-8", "replace")
     last = ""
-    for line in raw.splitlines():
-        if "SubagentHandback" not in line:
-            continue
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        content = ((entry.get("message") or {}).get("content")) or []
-        for c in content if isinstance(content, list) else []:
-            if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("name") == "SubagentHandback":
-                last = str((c.get("input") or {}).get("message") or "")
+    with open(path, "rb") as f:
+        for raw in f:
+            if b"SubagentHandback" not in raw:
+                continue
+            try:
+                entry = json.loads(raw.decode("utf-8", "replace"))
+            except ValueError:
+                continue
+            msg = entry.get("message") if isinstance(entry, dict) else None
+            content = msg.get("content") if isinstance(msg, dict) else None
+            for c in content if isinstance(content, list) else []:
+                if not (isinstance(c, dict) and c.get("type") == "tool_use"
+                        and c.get("name") == "SubagentHandback"):
+                    continue
+                inp = c.get("input")
+                last = str(inp.get("message") or "") if isinstance(inp, dict) else str(inp or "")
     return last
 
 
-def verdict(data):
-    """None to allow, or the reason to block."""
-    if data.get("stop_hook_active"):
-        return None
+def claims_in(msg):
+    """{status: set of ticket numbers named} for each TICKET DONE/BLOCKED claim."""
+    out = {}
+    for m in CLAIM_RE.finditer(msg):
+        nums = out.setdefault(m.group(1).lower(), set())
+        if m.group(2):
+            nums.add(int(m.group(2)))
+    return out
+
+
+def message_of(data):
+    if data.get("hook_event_name") == "PreToolUse":
+        ti = data.get("tool_input")
+        return str(ti.get("message") or "") if isinstance(ti, dict) else ""
     msg = str(data.get("last_assistant_message") or "")
     if data.get("hook_event_name") == "SubagentStop":
         try:
             msg += "\n" + handback_text(data.get("agent_transcript_path"))
-        except OSError:
+        except (OSError, ValueError):
             pass
-    if "TESTS RED" in msg:
-        return None
-    claims = [s for s in ("done", "blocked") if "TICKET " + s.upper() in msg]
+    return msg
+
+
+def verdict(data):
+    """None to allow, or the reason to block. Raises only after a claim was seen."""
+    if data.get("stop_hook_active"):
+        return None  # ADR 0026 §3; Claude Code also caps repeated blocks
+    claims = claims_in(message_of(data))
     if not claims:
-        return None
+        return None  # covers the test-writer's TESTS RED handoff (ADR 0026 §3)
     root = repo_root(data.get("cwd") or os.getcwd())
     if not root or not os.path.isfile(os.path.join(root, "justfile")):
         return None
+    named = set().union(*claims.values())
     m = TICKET_BRANCH.match(git_out(["symbolic-ref", "--short", "-q", "HEAD"], root))
-    if not m:
-        return None
-    n = int(m.group(1))
-    claim = " or ".join("TICKET " + c.upper() for c in claims)
+    if m:
+        n = int(m.group(1))
+        if named - {n}:
+            return ("You claimed ticket %s, but this worktree is on branch %s (ticket %d). %s"
+                    % (", ".join("#%d" % x for x in sorted(named)), m.group(0), n, HOW_TO_CLAIM))
+    elif len(named) == 1:
+        n = named.pop()
+    else:
+        return "You claimed %s, but the branch names no ticket%s. %s" % (
+            " or ".join("TICKET " + c.upper() for c in sorted(claims)),
+            " and the claim names several" if named else " and the claim names none", HOW_TO_CLAIM)
+    statuses = sorted(claims)
+    claim = " or ".join("TICKET " + c.upper() for c in statuses)
     how = "just done %d" % n if "done" in claims else 'just blocked %d "<reason>"' % n
     path = marker_path(root, n)
     try:
@@ -247,12 +283,15 @@ def verdict(data):
     except (OSError, ValueError):
         return ("You said %s, but out/tickets/%d.json is missing or unreadable. Commit your work, "
                 "run `%s`, then stop again." % (claim, n, how))
+    if mk.get("ticket") != n:
+        return ("You said %s, but out/tickets/%d.json records ticket %r. Run `%s` again."
+                % (claim, n, mk.get("ticket"), how))
     status = mk.get("status")
     if status not in claims:
         return ("You said %s, but out/tickets/%d.json records status %r. Run `%s` (or say what "
                 "the marker says)." % (claim, n, status, how))
     sha, head_tree, tree, _ = state(root)
-    if tree != head_tree:
+    if not sha or not tree or tree != head_tree:
         return ("You said %s, but the working tree is dirty (uncommitted or untracked files). "
                 "Commit, then run `%s` again." % (claim, how))
     if mk.get("sha") != sha:
@@ -268,14 +307,50 @@ def verdict(data):
     return None
 
 
+def safe_verdict(data):
+    """verdict(), failing open on an internal error before a claim is seen and
+    closed after (a seen claim that can't be verified blocks)."""
+    try:
+        return verdict(data)
+    except Exception as e:
+        try:
+            claimed = bool(claims_in(message_of(data)))
+        except Exception:
+            claimed = False
+        if claimed:
+            return "couldn't verify the claim (%r); run `just done <n>` or `just blocked <n> \"<reason>\"` and try again." % (e,)
+        sys.stderr.write("done_gate.py: internal error, allowing: %r\n" % (e,))
+        return None
+
+
 def cmd_stop():
     try:
-        why = verdict(json.load(sys.stdin))
-    except Exception as e:  # fail open; CI is the backstop
-        sys.stderr.write("done_gate.py: internal error, allowing: %r\n" % (e,))
+        data = json.load(sys.stdin)
+        if not isinstance(data, dict):
+            raise ValueError("hook input is not an object")
+    except ValueError as e:
+        sys.stderr.write("done_gate.py: bad hook input, allowing: %r\n" % (e,))
         return 0
+    why = safe_verdict(data)
     if why:
         print(json.dumps({"decision": "block", "reason": "Done gate (ADR 0026): " + why}))
+    return 0
+
+
+def cmd_handback():
+    """PreToolUse on SubagentHandback: the same check on tool_input.message, before
+    the report is delivered. Exit 2 blocks; the reason goes to stderr."""
+    try:
+        data = json.load(sys.stdin)
+        if not isinstance(data, dict):
+            raise ValueError("hook input is not an object")
+    except ValueError as e:
+        sys.stderr.write("done_gate.py: bad hook input, allowing: %r\n" % (e,))
+        return 0
+    why = safe_verdict(data)
+    if why:
+        sys.stderr.write("BLOCKED by .claude/hooks (done-gate): %s\n" % why)
+        return 2
     return 0
 
 
@@ -283,13 +358,15 @@ def main(argv):
     mode = argv[1] if len(argv) > 1 else ""
     if mode == "stop":
         return cmd_stop()
+    if mode == "handback":
+        return cmd_handback()
     try:
         if mode == "done" and len(argv) == 3:
             n = ticket_arg(argv[2])
         elif mode == "blocked" and len(argv) == 4:
             n = ticket_arg(argv[2])
         else:
-            return fail('usage: done_gate.py done <n> | blocked <n> "<reason>" | stop')
+            return fail('usage: done_gate.py done <n> | blocked <n> "<reason>" | stop | handback')
     except ValueError as e:
         return fail(str(e))
     root = repo_root(os.getcwd())
