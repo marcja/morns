@@ -3,6 +3,10 @@
 *.wav binary
 *.flac binary
 *.scx binary
-# Golden audio/screen files may move to Git LFS in H0 if they grow large.
-# Parallel PRs append to the same logs; union merge keeps both sides (no conflict).
-docs/harness/*.jsonl merge=union
+# Ledger and friction entries are one file per entry (HARNESS §1). If an
+# append-only log is ever added there, union-merge it on local merges/rebases
+# (GitHub's merge button ignores merge drivers).
+docs/harness/**/*.jsonl merge=union
+# Golden audio/screen files may move to Git LFS if they grow large. Decide
+# before the first golden files land (M1): cloud sessions drop uncommitted
+# LFS-managed changes, and LFS bandwidth counts against the CI quota.

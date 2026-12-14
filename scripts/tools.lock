@@ -1,13 +1,18 @@
 # Tool versions shared by macOS (Homebrew), CI and Linux (scripts/setup-linux.sh),
 # so formatters and linters don't fight. Format: name=version, plus
-# <name>_<platform>_url / _sha256 for binaries setup-linux.sh downloads.
+# <name>_<platform>_url / _sha256 for binaries setup-linux.sh and setup-macos.sh
+# (CI) download.
 # clang-format is matched on major.minor: patch releases don't change formatting,
 # and Homebrew and PyPI (setup-linux.sh) don't ship the same patch release.
-# Read by scripts/fmt.sh (version check) and scripts/setup-linux.sh (install).
+# Read by scripts/fmt.sh (version check) and scripts/setup-linux.sh and
+# scripts/setup-macos.sh (install).
 clang_format=23.1
 stylua=2.6.0
 shellcheck=0.12.0
 just=1.59.0
+# Exact PyPI clang-format for CI (setup-macos.sh, pip --require-hashes); must match clang_format.
+clang_format_pypi=23.1.5
+clang_format_pypi_darwin_aarch64_sha256=3fb740335d939dd02252cd5075050fc8858466b16cf9c1efa2f52da3baa816a7
 
 stylua_linux_x86_64_url=https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-linux-x86_64.zip
 stylua_linux_x86_64_sha256=a485f72bbfa22e4642e77a84b5edc2611a5cab7477b34e2e709dd8f78e919895
@@ -21,3 +26,10 @@ just_linux_x86_64_url=https://github.com/casey/just/releases/download/1.59.0/jus
 just_linux_x86_64_sha256=409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e
 just_linux_aarch64_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-unknown-linux-musl.tar.gz
 just_linux_aarch64_sha256=23871b1702bfd550fb5f901778fd4290ecf2ee034a45a889fbe96d89b188086d
+
+stylua_darwin_aarch64_url=https://github.com/JohnnyMorganz/StyLua/releases/download/v2.6.0/stylua-macos-aarch64.zip
+stylua_darwin_aarch64_sha256=dab9b66d340ca5ffc8225211f1dcf89b84783e09b8cbec8c518497eba81f3c42
+shellcheck_darwin_aarch64_url=https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.xz
+shellcheck_darwin_aarch64_sha256=4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a
+just_darwin_aarch64_url=https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-aarch64-apple-darwin.tar.gz
+just_darwin_aarch64_sha256=6574cea774ed4cae12e24b6aa11857de33e80dab4667cf628fd5840df96a2a9d
