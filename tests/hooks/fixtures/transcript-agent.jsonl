@@ -1,0 +1,6 @@
+{"type": "user", "cwd": "/w", "gitBranch": "main", "message": {"role": "user", "content": "go"}}
+{"type": "assistant", "cwd": "/w", "gitBranch": "ticket/32-merge-gate", "message": {"id": "msg_A", "role": "assistant", "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 200, "output_tokens": 5}}}
+{"type": "assistant", "cwd": "/w", "gitBranch": "ticket/32-merge-gate", "message": {"id": "msg_A", "role": "assistant", "usage": {"input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 200, "output_tokens": 50}}}
+{"type": "system", "subtype": "note"}
+{"type": "assistant", "cwd": "/w", "gitBranch": "ticket/32-merge-gate", "message": {"id": "msg_B", "role": "assistant", "usage": {"input_tokens": 20, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 700, "output_tokens": 80}}}
+not json (a partly written line)
