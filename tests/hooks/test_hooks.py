@@ -4,7 +4,8 @@ Builds a throwaway git repo (branch ticket/8-hooks) plus a clone on main,
 substitutes @REPO@/@MAIN@ in each case of fixtures/cases.jsonl, pipes the
 input to .claude/hooks/<hook>.sh and checks the exit code: allow = 0,
 block = 2 (for pre-* hooks, stderr must name the rule). "goal": true creates
-bench/.goal-active for that case. Every rule in RULES needs at least one
+bench/.goal-active for that case; "platform": "darwin" runs the case only there
+(case-insensitive path checks). Every rule in RULES needs at least one
 passing allow case and one passing block case.
 """
 import json
@@ -20,7 +21,7 @@ HOOKS = os.path.join(ROOT, ".claude", "hooks")
 RULES = [
     "third-party", "adr-accepted", "adr-supersede", "adr-new", "goal-edit", "goal-bash",
     "push-main", "push-force", "push-delete", "reset-hard", "clean-force", "branch-D",
-    "discard-all", "post-edit",
+    "discard-all", "unparsed", "post-edit",
 ]
 GUARD_RULE = {"goal-edit": "goal", "goal-bash": "goal", "adr-supersede": "adr-accepted"}
 
@@ -34,6 +35,7 @@ FILES = {
     "tools/ok.py": "x = 1\n",
     "tools/bad.py": "x = 1\ndef broken(:\n    pass\n",
     "docs/notes.md": "notes\n",
+    "docs/decisions/0006-bold.md": "# 0006. Bold\n\n- **Status:** accepted\n\nKeep.\n",
     "bench/targets/cpu.json": "{}\n",
     "tests/golden/a.wav.json": "a\n",
 }
@@ -76,6 +78,9 @@ def main():
         env = dict(os.environ, MORNS_HOOK_NO_BUILD="1")
         fails, covered = 0, set()
         for n, c in enumerate(cases, 1):
+            if c.get("platform") and not sys.platform.startswith(c["platform"]):
+                print("skip %s %s (needs %s)" % (c["rule"], c["expect"], c["platform"]))
+                continue
             if c.get("goal"):
                 open(marker, "w").close()
             elif os.path.exists(marker):
