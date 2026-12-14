@@ -1,0 +1,3 @@
+# Dependency sets for scripts/deps/deps.sh: "<set>: <dep> <dep> ...", built in
+# order into one cache prefix. Each <dep> has a scripts/deps/<dep>.sh.
+base: lua liblo libsndfile

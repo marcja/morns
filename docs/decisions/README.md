@@ -25,6 +25,10 @@ Agents: read the records a ticket lists before starting. If a ticket needs a cho
 | [0018](0018-plain-gui-view-model-split.md) | Plain visual design for now; GUI split into view model and renderer | Accepted |
 | [0019](0019-software-grid.md) | Software grid panel backed by a virtual grid device | Accepted |
 | [0020](0020-goal-ready-benchmark.md) | A `/goal`-ready performance benchmark with a built-in correctness check | Accepted |
+| [0021](0021-pipelined-bridge-option-macos-14-4.md) | Synchronous bridge by default plus a user-selectable pipelined mode; macOS 14.4 minimum (supersedes 0005 in part) | Accepted |
+| [0022](0022-platform-integer-value.md) | `_norns.platform()` returns a new integer value; overlay exposes `norns.is_morns` | Accepted |
+| [0023](0023-path-model-libc-translation-gnu-tools.md) | Lua and sclang see `/home/we`; one path translation layer at the libc boundary; bundled GNU tools | Accepted |
+| [0024](0024-harness-merge-gate-push-rule-auto-capture.md) | Harness: merge-gate hook, narrowed push rule, automatic friction and token capture | Accepted |
 
 ## Template
 

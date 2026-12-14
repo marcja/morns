@@ -30,8 +30,9 @@ Run monome norns scripts, unmodified, inside a DAW on macOS, as a **CLAP plugin.
 | Scripts are Lua 5.3 | Vendor Lua 5.3.x. Don't use 5.4 (seamstress moved to 5.4; we can't). |
 | 61% of scripts need a SuperCollider engine (about 64% counting dynamically named engines), and 41% ship their own engine source (§3) | Precompiled SynthDefs alone won't work. **sclang must run at runtime**, because engines execute sclang code inside `addCommand` handlers. |
 | 17% of scripts hardcode 48 kHz | The internal engine always runs at **48 kHz**. The bridge resamples if the host rate differs. |
-| 25% of scripts hardcode `/home/we/...` paths in code | Paths are translated for Lua, sclang and scsynth (§5.13). Where the translation happens, and what Lua and sclang see, is open (open: #19). |
+| 25% of scripts hardcode `/home/we/...` paths in code | Paths are translated for Lua, sclang and scsynth (§5.13). Lua and sclang see `/home/we/...`; translation happens once, at the libc boundary (D23). |
 | sclang/scsynth hold process-global state, and a crash in either would take down the DAW | All norns runtime pieces run **out of process**, one engine process per plugin instance (§4). |
+| The bridge needs a timed cross-process wait; macOS has no `sem_timedwait` | **[AGREED] D21: macOS 14.4 is the minimum OS**, for `os_sync_wait_on_address_with_timeout` with the shared flag (§5.2). |
 
 ## 3. Evidence: script survey
 
@@ -121,9 +122,9 @@ One shared-memory region per instance, created by the plugin. macOS limits POSIX
 
 Sync model **[AGREED] D5**: synchronous handoff with fixed internal latency. In each host `process()`, the shell writes N input frames and events, wakes the engine, and waits up to a budget (about 60% of the block period) for N output frames. The engine always works in 64-frame blocks, so the shell reports **64 frames + resampler delay** as plugin latency and the host compensates. If the engine misses the deadline, that block is silent and an xrun counter increments; it doesn't block the DAW.
 
-Whether pipelined mode (one extra block of latency) becomes a user-selectable option rather than only an M0 fallback, how the wait budget is set, and the minimum macOS version are open (open: #17).
+**[AGREED] D21** (supersedes D5 in part): synchronous is the default, plus a **user-selectable pipelined mode** that adds one engine block of latency, reported to the host. The synchronous wait budget is configurable (default about 35% of the block period). Pipelined mode is auto-selected when two or more instances run or the host buffer is ≤ 64 frames. The timed wait uses `os_sync_wait_on_address_with_timeout` (macOS 14.4+). The `bridge` bench adds a "2 instances in series" scenario.
 
-Spike before committing (M0): cross-process wake mechanism with a timed wait. Candidates: `os_sync_wait_on_address_with_timeout` with `OS_SYNC_WAIT_ON_ADDRESS_SHARED` (needs macOS 14.4+; see #17), a Mach semaphore (`semaphore_timedwait`, port handed to the engine at spawn), and a bounded spin. POSIX named semaphores are out: macOS has no `sem_timedwait`, and unnamed `sem_init` returns `ENOSYS`. A quick probe on an idle Mac measured p99 47 µs with both threads time-constraint and p99 482 µs without, so the engine RT thread must be a time-constraint thread.
+Spike before committing (M0): cross-process wake mechanism with a timed wait. D21 picks `os_sync_wait_on_address_with_timeout` with `OS_SYNC_WAIT_ON_ADDRESS_SHARED` (needs macOS 14.4+, [ADR 0021](decisions/0021-pipelined-bridge-option-macos-14-4.md)); the spike still measures it against a Mach semaphore (`semaphore_timedwait`, port handed to the engine at spawn), and a bounded spin. POSIX named semaphores are out: macOS has no `sem_timedwait`, and unnamed `sem_init` returns `ENOSYS`. A quick probe on an idle Mac measured p99 47 µs with both threads time-constraint and p99 482 µs without, so the engine RT thread must be a time-constraint thread.
 
 CLAP has no audio-workgroup extension, so the plugin never learns the host's workgroup. The engine creates its own work interval (`AudioWorkIntervalCreate`), joins its RT thread to it, and calls `os_workgroup_interval_start`/`finish` around each wake with the deadline taken from the shell's wake time plus budget. M0(b) measures with and without it.
 
@@ -205,8 +206,8 @@ Tape recordings go to `dust/audio/tape/`, as on norns.
 
 - Add a **`host` clock source** to the existing norns clock sources (internal, MIDI, Link, crow): tempo, beat position and play state from the host transport. **[AGREED] D8:** when the plugin loads and the host provides transport, the default clock source is `host`. A script or user can still switch to another source in PARAMS > CLOCK.
 - Keep Ableton Link (license is compatible with GPL).
-- Lua-side time follows v2.9.4 exactly. The clock scheduler (`clock.sleep`, `clock.sync`, the internal, MIDI and crow sources) runs on **JACK frame time**: `clock_get_system_time()` returns `jack_client_get_current_time()`, a frame counter divided by the sample rate. Only `util.time` (`gettimeofday`) and metros (`CLOCK_MONOTONIC`) use the wall clock. In morns, `clock_get_system_time()` returns the engine's 48 kHz sample counter; `util.time` and metros stay on wall time. sclang Routines and scsynth bundle timestamps are on wall time, as on norns.
-- **Idle ticker.** On norns the JACK clock always runs. In a plugin, the host stops calling `process()` before `activate`, during the D12 restart cycle, on a deactivated track, or with the audio engine off, and a frame-time clock would freeze (an `init()` that calls `clock.sleep` would hang). So when no `process()` call arrives within a few milliseconds, a free-running engine thread keeps running the audio graph in real time with its output discarded. Time, scsynth, softcut and polls then behave like a norns that is always running. Test: a script that calls `clock.sleep(1)` inside `init()` completes while the shell never calls `process()`.
+- Lua-side time follows v2.9.4 exactly. The clock scheduler (`clock.sleep`, `clock.sync`, the internal, MIDI and crow sources) runs on **JACK frame time**: `clock_get_system_time()` returns `jack_client_get_current_time()`, a frame counter divided by the sample rate. Only `util.time` (`gettimeofday`) and metros (`CLOCK_MONOTONIC`) use the wall clock. In morns, `clock_get_system_time()` returns the engine's 48 kHz sample counter (open: #30, revisits ADR 0008); `util.time` and metros stay on wall time. sclang Routines and scsynth bundle timestamps are on wall time, as on norns.
+- **Idle ticker** (open: #30). On norns the JACK clock always runs. In a plugin, the host stops calling `process()` before `activate`, during the D12 restart cycle, on a deactivated track, or with the audio engine off, and a frame-time clock would freeze (an `init()` that calls `clock.sleep` would hang). So when no `process()` call arrives within a few milliseconds, a free-running engine thread keeps running the audio graph in real time with its output discarded. Time, scsynth, softcut and polls then behave like a norns that is always running. Test: a script that calls `clock.sleep(1)` inside `init()` completes while the shell never calls `process()`.
 
 ### 5.8 Screen and controls (GUI)
 
@@ -219,7 +220,7 @@ A restyle replaces the renderer and leaves the view model and its tests alone. U
 Features:
 - **Screen:** the script's 128×64, 16-level framebuffer, scaled to fit the available space while keeping its 2:1 aspect. Integer scale factors when they fit, nearest-neighbor scaling otherwise; never blurred.
 - **Controls:** 3 encoders and 3 keys. Mouse: drag or scroll on an encoder, hold Shift for fine steps, click for keys. Keyboard shortcuts (when the GUI has focus): `1 2 3` for K1–K3; `Q/A`, `W/S`, `E/D` for E1–E3 down/up.
-- **Menus:** the norns menu system (SELECT, PARAMS, SYSTEM) is Lua and comes with the vendored tree, so script selection needs no extra UI. But the vendored core shells out to GNU-only tools: SELECT lists scripts with `find ~/dust/code/ ... -printf`, and `util.scandir` (file browser, file params, PSET list) runs `ls -pL --group-directories-first`. With macOS `find`/`ls` both come back empty. Fixing this (bundled GNU tools as shims, or overlaying those functions) is part of #19 (open: #19). A unit test checks that SELECT lists at least one script and `fileselect` lists `dust/audio`.
+- **Menus:** the norns menu system (SELECT, PARAMS, SYSTEM) is Lua and comes with the vendored tree, so script selection needs no extra UI. But the vendored core shells out to GNU-only tools: SELECT lists scripts with `find ~/dust/code/ ... -printf`, and `util.scandir` (file browser, file params, PSET list) runs `ls -pL --group-directories-first`. With macOS `find`/`ls` both come back empty. D23 fixes this by bundling GNU coreutils and findutils in `shims/` (§5.13). A unit test checks that SELECT lists at least one script and `fileselect` lists `dust/audio`.
 - **[AGREED] D9. Log/REPL drawer:** collapsible; engine log + Lua REPL + sclang REPL.
 - **Software grid panel (§5.8a):** collapsible.
 - **Resizable window [AGREED]:** implement the CLAP `gui` resize calls (`can_resize` returns true, `get_resize_hints`, `adjust_size`, `set_size`). The minimum size fits the screen at ×2 plus the controls. Opening a panel (log drawer, software grid) grows the window when the host allows it, and otherwise takes space from the screen area. Window size and open/closed panels are saved in plugin state.
@@ -302,13 +303,15 @@ Rejected alternative: a fixed bank of 64 generic slots with a HOST MAP mode. It 
 
 ### 5.13 Compatibility shims
 
+**[AGREED] D23.** Lua and sclang always see `/home/we/...` (`os.getenv("HOME")` and `Platform.userHomeDir` return `/home/we`). Translation is one layer at the libc boundary: the engine and sclang link an interposer for `open`/`fopen`/`stat`/`opendir`/`access`/`rename`/`unlink`/`mkdir`/`realpath`/`glob` and similar calls, which calls `morns_path_translate()` and reverse-translates returned paths. Child shells get `HOME=<real root>` and rewritten command strings. GNU coreutils and findutils (and GNU sed) arm64 builds are bundled in `shims/`. This replaces the per-entry-point list below.
+
 Path translation in **one C function, `morns_path_translate()`**, called from:
 - Lua's `io`/`os` file functions (patched in our vendored Lua build), `loadfile`/`dofile`, and the norns `util` file helpers
 - sclang file primitives (`File`, `SoundFile`, `PathName`) — small patch in our SC build
 - scsynth buffer and disk I/O (`b_read`, `b_allocRead`, `b_write`, DiskIn cueing) — small patch in our SC build
 - shell command strings, before they're passed to `/bin/sh`
 
-**Open (open: #19):** the path model, i.e. whether Lua and sclang see `/home/we/...` or the real macOS path, what `HOME` is for the engine, sclang and child shells, and whether translation happens per API (the list above) or once at the libc call layer. Facts the decision must cover, found in the Phase 1 review:
+The path model is decided by D23 ([ADR 0023](decisions/0023-path-model-libc-translation-gnu-tools.md)): Lua and sclang see `/home/we/...`, and translation happens once at the libc call layer. Facts it must cover, found in the Phase 1 review:
 - norns derives most paths from `$HOME`, not from the literal `/home/we`: `_path.*` and `package.path` (`lua/core/config.lua`), `$HOME/version.txt`, fonts at `$HOME/norns/resources` (`screen.c`), and sclang's `Platform.userHomeDir ++ "/dust"`. Core menus use `~` in shell strings (`select.lua`, `reset.lua`).
 - 18 repos do string operations on the literal `/home/we/` prefix (e.g. `string.match(norns.state.script, "/home/we/dust/code/(.*)")`), which break if Lua sees native paths. PSETs and `system.state` store absolute paths as text.
 - Routes the list above misses: matron's `screen_display_png`/`screen_load_png`/`screen_export_png`, `sound_file_inspect` (`audio.file_info`, 40 repos), `system_glob` (results need reverse translation) and `_norns.system_cmd` (C `popen`); crone's softcut `buffer_read/write_*` (51 repos) and tape open; Lua `package.searchpath`/`cpath` (`fopen`/`dlopen`); sclang `unixCmd`/`systemCmd`, `pathMatch`, `String.load`/`executeFile`.
@@ -319,14 +322,14 @@ Shell commands:
 - `PATH` is prefixed with a morns `shims/` directory, set in the engine's environment at spawn so it covers `io.popen`, `util.os_capture`, `os.execute` and `_norns.system_cmd`, and is inherited by the sclang child (Crone.sc runs `jack_connect` through sclang's `Pipe`). Absolute paths bypass it; only 3 catalog commands use them.
 - `jack_connect` / `jack_disconnect` / `jack_lsp [-c]` shims talk to the engine's port graph (§5.5) over a local socket. They identify their instance through an environment variable, support summing (several sources into one input), the `system:*` ports, and print `jack_lsp -c` output in JACK's format (one mod parses it). Startup's `reverse.txt` stereo swap on `system:playback`/`capture` goes through the same graph.
 - `sudo` and `systemctl`: `systemctl restart norns-*` (and `_norns.reset`) respawns the engine or restarts sclang, because installing an engine via maiden (D17) and pressing RESTART must work. `shutdown`/`reboot`, `amixer`, `nmcli`: no-op shims that log a warning. `pkill`/`kill` shims are scoped to the instance's process group; on a Mac `pkill -f` would otherwise match other instances' helpers.
-- Missing tools: `wget` maps to `curl`; `git` fails fast with a message if the Command Line Tools are absent (otherwise macOS opens an install dialog inside the DAW); other missing tools (`sox`, `ffmpeg`, `lame`, `aubioonset`, `pidof`, `nproc`, ...) are stubs that log a distinct compat-log category so the harness can tier them. Which tools to bundle is part of #19.
+- Missing tools: `wget` maps to `curl`; `git` fails fast with a message if the Command Line Tools are absent (otherwise macOS opens an install dialog inside the DAW); other missing tools (`sox`, `ffmpeg`, `lame`, `aubioonset`, `pidof`, `nproc`, ...) are stubs that log a distinct compat-log category so the harness can tier them. D23 bundles GNU coreutils, findutils and sed.
 - Every shell command a script runs is logged to a compat log, which the harness (§9) reads to find GNU-vs-BSD flag failures (`stat -c`, `find -printf`, `sed -i`).
 
 Other shims:
 - `version.txt` in the virtual home carries the update ID of the pinned tag (confirm the v2.9.4 ID; `releases.txt` names `250926` for v2.9.3). Without it `norns.version.update` is `"000000"` and version-gated scripts (mlre, faeng, cheat_codes_2, dreamsequence, terrarium) refuse to load. A test checks that mlre's `init()` runs.
 - lua-cjson (MIT) for arm64 is bundled on the default `package.cpath`, ahead of script-appended paths, so scripts that ship a Linux `cjson.so` load the macOS one (§3). Files with ELF magic are never `dlopen`ed; that gets a clear compat-log message.
 
-`_norns.platform()` on morns is open (open: #18). In v2.9.4 it returns an integer enum (`platform.h`), not a string, and `norns.is_shield` is derived from `platform_factory()`.
+**[AGREED] D22.** `_norns.platform()` returns a **new integer value** (the next free id), not a string, so numeric comparisons keep working. The overlay exposes `norns.is_morns`. In v2.9.4 it returns an integer enum (`platform.h`), and `norns.is_shield` is derived from `platform_factory()`.
 
 ## 6. Repository layout and build
 
@@ -475,7 +478,7 @@ BENCH RESULT: FAIL (1 of 2 targets failed; 0 noisy; correctness PASS)
 
 **Guarding against gaming.** While a performance goal runs, a hook blocks edits to `bench/`, `tests/golden/`, `bench/targets/`, `bench/baselines/` and `bench/goals/`. Edit/Write hooks don't see shell writes (`sed -i`, `rm`, `git checkout --`), so a Bash hook blocks commands that touch those paths too, except `just bench` and `just goal-check` (HARNESS §5a). Hooks reduce the chance of gaming; the guarantee is the **post-run diff check** in `just goal-check`, which fails if any protected path changed since the goal started, whether committed or not.
 
-**Goal check.** The evaluator can't run commands, and a long goal's early output may be compacted away, so the condition must rest on one line printed by one command. `just goal-start <template>` records the base commit and the current compat pass count and prints the exact `/goal` line with those values written in literally. `just goal-check` then runs the bench, `just check`, the compat comparison against that literal count, and `git diff --name-only <base>...HEAD` plus `git status --porcelain` on the protected paths, and ends with one line:
+**Goal check.** The evaluator can't run commands, and a long goal's early output may be compacted away, so the condition must rest on one line printed by one command. `just goal-start <template>` records the base commit and the current compat pass count and prints the exact `/goal` line with those values written in literally. `just goal-check` then runs the bench, `just check`, the compat comparison against that literal count, and `git diff --name-only <base>...HEAD` plus `git status --porcelain` on the protected paths and `third_party/`, and ends with one line:
 
 ```
 GOAL CHECK: PASS (bench PASS; check PASS; compat 41>=41; guard: 0 protected files changed)
@@ -497,8 +500,8 @@ or stop after 30 turns
 
 | Risk | Mitigation |
 |---|---|
-| Cross-process wake jitter causes xruns at small host buffers | M0 spike before building on it. Fallback: pipelined mode with one extra block of latency, reported to the host. Whether pipelined mode is also a user option is open (open: #17). |
-| The synchronous wait budget (D5) is per instance, so two instances in series can together exceed the host's cycle | Measured by the `bridge` bench (2 instances in series). Budget and mode are part of #17. |
+| Cross-process wake jitter causes xruns at small host buffers | M0 spike before building on it. Fallback: pipelined mode with one extra block of latency, reported to the host. D21 makes pipelined mode a user option too, auto-selected for two or more instances or host buffers ≤ 64 frames. |
+| The synchronous wait budget (D5) is per instance, so two instances in series can together exceed the host's cycle | Measured by the `bridge` bench (2 instances in series). D21 sets the default budget to about 35% of the block period and auto-selects pipelined mode for two or more instances. |
 | libscsynth custom-driver embedding is underdocumented | SuperColliderAU and PluginCollider show it can work. Spike it in M0. |
 | sclang boot time per instance (seconds) and memory (~100–200 MB) | Accept for v1. Show a boot screen. Could share one compiled class library cache later. |
 | matron C has more Linux coupling than expected | `platform/` layer on matron's `io_ops` seam. The port inventory in §5.4 lists what is known, including the parts that compile and then fail at runtime. |
@@ -530,3 +533,7 @@ or stop after 30 turns
 | D18 | Plain visual design now, restyle later; view model / renderer split | AGREED |
 | D19 | Software grid panel, backed by a virtual grid device | AGREED |
 | D20 | `/goal`-ready performance benchmark (`just bench`), with built-in correctness check | AGREED |
+| D21 | Synchronous bridge by default plus user-selectable pipelined mode (auto for ≥2 instances or host buffer ≤64); macOS 14.4 minimum; supersedes D5 in part | AGREED |
+| D22 | `_norns.platform()` returns a new integer value; overlay exposes `norns.is_morns` | AGREED |
+| D23 | Lua/sclang see `/home/we`; one libc-boundary path translator; bundled GNU coreutils/findutils/sed in `shims/` | AGREED |
+| D24 | Harness: merge-gate hook, narrowed push rule, automatic friction and token capture | AGREED |

@@ -1,0 +1,95 @@
+# morns task runner (HARNESS §5). Quiet by default: full logs go to out/logs/,
+# the terminal shows failures (first error with file:line + 5 lines) and one
+# summary line.
+set quiet := true
+set shell := ["bash", "-uc"]
+
+build_dir := "build"
+qr := "bash scripts/quiet-run.sh"
+
+# List recipes.
+default:
+    just --list
+
+# Configure (once) and build incrementally; optional target name.
+build target="":
+    if [ ! -f {{build_dir}}/build.ninja ]; then \
+      {{qr}} configure -- cmake -S . -B {{build_dir}} -G Ninja -DCMAKE_BUILD_TYPE=Debug || { echo "BUILD: FAIL (configure) log: out/logs/configure.log"; exit 1; }; \
+    fi
+    {{qr}} --summary BUILD build -- cmake --build {{build_dir}} {{ if target != "" { "--target " + target } else { "" } }}
+
+# Run tests/<name>/ (ctest label <name> for C++, tests/<name>/run.sh otherwise);
+# with no name, every test except fixtures (names starting with "_").
+test name="":
+    #!/usr/bin/env bash
+    set -u
+    qr="{{qr}}"
+    name="{{name}}"
+    if [ -n "$name" ] && [ ! -d "tests/$name" ]; then
+      echo "TEST: FAIL no such test directory: tests/$name"; exit 1
+    fi
+    if [ -n "$name" ] && [ -f "tests/$name/run.sh" ]; then
+      exec $qr --summary TEST "test-$name" -- bash "tests/$name/run.sh"
+    fi
+    if ! out=$(just build 2>&1); then
+      printf '%s\n' "$out" | /usr/bin/grep -v '^error: [Rr]ecipe'; echo "TEST: FAIL (build did not pass)"; exit 1
+    fi
+    if [ -n "$name" ]; then
+      exec $qr --summary "TEST $name" "test-$name" -- ctest --test-dir {{build_dir}} -L "^$name\$" --output-on-failure --no-tests=error
+    fi
+    rc=0
+    $qr ctest -- ctest --test-dir {{build_dir}} -LE '^_' --output-on-failure --no-tests=ignore || rc=1
+    for t in tests/*/run.sh; do
+      [ -f "$t" ] || continue
+      d=$(basename "$(dirname "$t")")
+      case $d in _*) continue ;; esac
+      $qr "test-$d" -- bash "$t" || rc=1
+    done
+    if [ $rc -eq 0 ]; then echo "TEST: PASS"; else echo "TEST: FAIL log: out/logs/"; fi
+    exit $rc
+
+# Format, lint, build and all fast tests; ends with CHECK: PASS|FAIL.
+check:
+    bash scripts/check.sh
+
+# Format our C/C++/Lua in place.
+fmt:
+    bash scripts/fmt.sh
+
+# Rerun one test verbosely to out/logs/why-<test>.log and print the 40 most relevant lines.
+why test:
+    #!/usr/bin/env bash
+    set -u
+    t="{{test}}"
+    log=out/logs/why-$t.log
+    mkdir -p out/logs
+    if [ -f "tests/$t/run.sh" ]; then
+      bash -x "tests/$t/run.sh" > "$log" 2>&1
+    else
+      if ! out=$(just build 2>&1); then printf '%s\n' "$out" | /usr/bin/grep -v '^error: [Rr]ecipe'; exit 1; fi
+      if [ -d "tests/$t" ]; then sel="-L ^$t\$"; else sel="-R $t"; fi
+      # shellcheck disable=SC2086
+      ctest --test-dir {{build_dir}} $sel -V --output-on-failure > "$log" 2>&1
+    fi
+    rc=$?
+    bash scripts/quiet-run.sh --relevant 40 "$log"
+    echo "WHY $t: exit $rc, full log: $log"
+
+# Build dependency sets (lua, liblo, libsndfile: `base`) into the shared cache
+# ~/.cache/morns/deps/<key>; one line per set, logs in out/logs/deps-<dep>.log.
+# Slow on a miss: run it in the background. `--check` never builds; `--prefix`
+# prints the cache dir. See scripts/deps/common.sh.
+deps *args:
+    bash scripts/deps/deps.sh {{args}}
+
+# Initialize submodules in this worktree, borrowing objects from the main checkout.
+worktree-init *args:
+    bash scripts/worktree-init.sh {{args}}
+
+# Run `just check` in a linux/amd64 container (portable subset).
+check-portable:
+    bash scripts/check-portable.sh
+
+# Remove the build tree (keeps ccache and the shared source cache).
+clean:
+    rm -rf {{build_dir}}
