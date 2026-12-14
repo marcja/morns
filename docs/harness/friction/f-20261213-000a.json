@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-000a",
+  "ticket": 22,
+  "time": "2026-12-13",
+  "kind": "docs",
+  "what": "ticket done-when gh run list lacks --repo",
+  "cost": "small",
+  "cause": "ticket wording",
+  "fix": "always pass --repo in done-when",
+  "notes": "migrated from out/coordinator/friction.jsonl:10"
+}

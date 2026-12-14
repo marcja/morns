@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0009",
+  "ticket": 22,
+  "time": "2026-12-13",
+  "kind": "env",
+  "what": "local stylua 2.7.0 vs tools.lock 2.6.0; local clang 21 vs CI Xcode clang 17",
+  "cost": "small",
+  "cause": "toolchain skew between Mac and runner",
+  "fix": "setup-macos.sh locally too, or a just doctor recipe that compares to tools.lock",
+  "notes": "migrated from out/coordinator/friction.jsonl:9"
+}

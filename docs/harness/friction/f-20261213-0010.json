@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0010",
+  "ticket": 3,
+  "time": "2026-12-13",
+  "kind": "missing-info",
+  "what": "clap tags without GH releases; used ls-remote",
+  "cost": "unknown",
+  "cause": "unknown",
+  "fix": "unknown",
+  "notes": "migrated from free text in out/coordinator/ledger.jsonl:3 (kind, cost, cause, fix not recorded)"
+}

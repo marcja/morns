@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-000c",
+  "ticket": 6,
+  "time": "2026-12-13",
+  "kind": "tooling",
+  "what": "tests/*/run.sh run twice in just check (shell_tests and just test)",
+  "cost": "7s per check",
+  "cause": "check.sh duplication",
+  "fix": "dedupe in check.sh",
+  "notes": "migrated from out/coordinator/friction.jsonl:12"
+}

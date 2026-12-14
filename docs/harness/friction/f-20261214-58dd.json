@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-58dd",
+  "ticket": 24,
+  "time": "2026-12-14T05:30:20Z",
+  "kind": "tooling",
+  "what": "FreeType 2.15 auto-enables HVF from the macOS 27 SDK (libhvf.tbd); static link test failed on _HVF_ symbols",
+  "cost": "3m",
+  "cause": "new SDK library picked up by default",
+  "fix": "FT_DISABLE_HVF=ON in freetype.sh"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-d789",
+  "ticket": 14,
+  "time": "2026-12-14T15:11:23Z",
+  "kind": "tooling",
+  "what": "PR #49 CI: job not acquired by a hosted macOS arm64 runner after 15 min",
+  "cost": "one CI cycle (~15 min)",
+  "cause": "GitHub macOS arm64 runner capacity",
+  "fix": "gh run rerun"
+}

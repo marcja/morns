@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-7d8e",
+  "ticket": 33,
+  "time": "2026-12-14T16:00:30Z",
+  "kind": "hook-blocked",
+  "what": "The new ticket-marker rule, live from my worktree, blocked a sed whose pattern text mentioned the marker dir",
+  "cost": "3m",
+  "cause": "First draft matched any word containing the marker path as a substring, so commit messages and sed patterns tripped it",
+  "fix": "Substring match only for interpreters (python -c ...); other commands match words that resolve to a path there; fixtures cover git commit -m and sed patterns"
+}

@@ -8,7 +8,7 @@ Date: 2026-12-13. Status: **AGREED** (v0.3: Phase 1 review fixes (no decision ch
 
 ## 1. What the harness optimizes, and how we measure it
 
-| Goal | Metric (tracked per ticket in `docs/harness/ledger.jsonl`) |
+| Goal | Metric (tracked per ticket in `docs/harness/ledger/`) |
 |---|---|
 | Fewer mistakes | Rework rate: tickets reopened, CI failing after the agent said "done", reverted commits |
 | Fewer tokens | Tokens per ticket (from the Agent tool's usage report), and how many of them went to reading vs. editing vs. waiting on command output |
@@ -18,7 +18,7 @@ Date: 2026-12-13. Status: **AGREED** (v0.3: Phase 1 review fixes (no decision ch
 
 The ledger entry is written by the **coordinator**, in the ticket's own PR before merge, from the implementing subagent's report and the Agent tool's result (`totalTokens`, `usage`, `totalDurationMs`). An agent can't see its own token spend, so it never types the number. The entry holds the ticket id, start/end time, token cost, commands that failed, friction entry ids, and the outcome. A retro (§8.2) uses it to decide what to fix in the harness. Capturing cost and friction automatically with hooks is decided (D24, [ADR 0024](decisions/0024-harness-merge-gate-push-rule-auto-capture.md), §6) but not built yet.
 
-Ledger and friction entries are lines in two append-only logs, `docs/harness/ledger.jsonl` and `docs/harness/friction.jsonl` (#11), with schemas in `docs/harness/schemas/`. `just ledger ...` and `just friction ...` append one schema-checked line; `just ledger --validate` and `just friction --validate` check a whole log, and `just check` runs both. `.gitattributes` marks the logs `merge=union`, so a local `git merge origin/main` keeps both sides' appended lines. GitHub's merge button ignores merge drivers, so a PR that conflicts on a log is updated by merging main locally. If parallel PRs (H2) make that frequent, switch to one file per entry.
+Ledger and friction entries are one JSON file each, in `docs/harness/ledger/` (`<ticket>-<time>-<hex>.json`) and `docs/harness/friction/` (`<id>.json`), with schemas in `docs/harness/schemas/` (#11, #64). One file per entry means parallel PRs never conflict on a shared log (GitHub ignores merge drivers, so an appended-to log made every open PR CONFLICTING after each merge). `just ledger ...` and `just friction ...` write one schema-checked file atomically and never overwrite; `just ledger --validate` and `just friction --validate` check a whole directory, `--export` prints it as JSONL for readers, and `just check` runs the validation.
 
 ## 2. Principles
 
@@ -102,7 +102,7 @@ Performance work, when it's needed, runs as a Claude Code `/goal` session agains
 | PreToolUse on Edit/Write/NotebookEdit | Block edits to ADRs marked accepted | Settled decisions change only through Marc |
 | PreToolUse on Bash | Block push to `main`/`HEAD:main`, force pushes, remote branch deletion, `reset --hard`, `clean -f`, `branch -D`, `checkout .`/`restore .`; allow `git push -u origin <feature-branch>`. A project hook, not the `git-guardrails-claude-code` skill (D24, [ADR 0024](decisions/0024-harness-merge-gate-push-rule-auto-capture.md)) | Keep destructive actions with Marc; implementers must push branches |
 | PreToolUse on Bash (merge gate) | On `gh pr merge` / `gh api .../merge`, run `gh pr diff --name-only` and refuse with "leave for Marc" if the PR touches `.claude/**`, `docs/decisions/**`, lint scripts, `.github/**` or DESIGN §11 (D24, [ADR 0024](decisions/0024-harness-merge-gate-push-rule-auto-capture.md)) | Agents use Marc's `gh` credentials, so CODEOWNERS can't tell them apart; this makes the merge rules a mechanism |
-| PostToolUseFailure; SubagentStop | Append failed commands to `docs/harness/friction.jsonl`; parse `transcript_path` usage fields into the ledger's token cost (D24, [ADR 0024](decisions/0024-harness-merge-gate-push-rule-auto-capture.md)) | Self-reported friction and cost decay |
+| PostToolUseFailure; SubagentStop | Append failed commands to `docs/harness/friction/`; parse `transcript_path` usage fields into the ledger's token cost (D24, [ADR 0024](decisions/0024-harness-merge-gate-push-rule-auto-capture.md)) | Self-reported friction and cost decay |
 | PostToolUse on Edit/Write | Run `clang-format`/`stylua` on the file and an incremental build of its target; feed back only the first error | Catches breakage at the edit that caused it |
 | Stop and SubagentStop | Verify, don't build. If the agent's last message claims `TICKET DONE`, require `out/tickets/<n>.json` written by `just done <n>` with `check: PASS` and a `sha` and tree hash that match the worktree's `HEAD` and a clean tree; if it says `TICKET BLOCKED`, require the file written by `just blocked <n> "<reason>"`. Any other stop is allowed. Exit at once when `stop_hook_active` is set or no `justfile` exists. A test-writer's `TESTS RED` handoff is exempt (D26, [ADR 0026](decisions/0026-stop-done-gate.md)) | Stops "done" claims on a red build, without a 2-minute check on every turn |
 | PreToolUse on Edit/Write/NotebookEdit and Bash | Block writes to `out/tickets/` except through `just done`/`just blocked` (D26, [ADR 0026](decisions/0026-stop-done-gate.md)) | The done markers can't be forged; CI `check` must still be green before merge |
@@ -142,7 +142,7 @@ If a procedure from these is needed in cloud sessions or by subagents, it is ven
 
 ### 8.1 Capturing friction
 
-Agents add a friction entry (`just friction --kind <k> --what .. --cost .. --cause .. --fix ..`, one line in `docs/harness/friction.jsonl`, §1) whenever one of these happens. It prints the entry's id (`f-YYYYMMDD-xxxx`); cite it in the hand-off. Automatic capture of the mechanical kinds (failed commands, hook blocks) is decided (D24, §6) but not built yet; until then entries are self-reported, and a ticket with none says so explicitly in its ledger entry (`friction: []`).
+Agents add a friction entry (`just friction --kind <k> --what .. --cost .. --cause .. --fix ..`, one file in `docs/harness/friction/`, §1) whenever one of these happens. It prints the entry's id (`f-YYYYMMDD-xxxx`); cite it in the hand-off. Automatic capture of the mechanical kinds (failed commands, hook blocks) is decided (D24, §6) but not built yet; until then entries are self-reported, and a ticket with none says so explicitly in its ledger entry (`friction: []`).
 - a command failed for a reason unrelated to the code being written (wrong flags, missing dependency, flaky test)
 - the agent acted on a wrong assumption and had to undo work
 - information was missing, wrong, or hard to find in the docs

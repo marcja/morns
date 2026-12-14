@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-4f39",
+  "ticket": 25,
+  "time": "2026-12-14T20:11:19Z",
+  "kind": "env",
+  "what": "just check fmt step fails: local stylua is 2.7.0, scripts/tools.lock pins 2.6.0",
+  "cost": "just check cannot reach CHECK: PASS locally; 2 runs",
+  "cause": "Host stylua newer than pin",
+  "fix": "Install pinned stylua 2.6.0 or bump tools.lock"
+}

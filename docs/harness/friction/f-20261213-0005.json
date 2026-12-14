@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0005",
+  "ticket": 4,
+  "time": "2026-12-13",
+  "kind": "env",
+  "what": "colima amd64 containers under qemu can't run GHC-built shellcheck (OOM); used native arm64 static shellcheck",
+  "cost": "~20 min",
+  "cause": "qemu-user + GHC runtime",
+  "fix": "setup-linux.sh SHELLCHECK_ARCH",
+  "notes": "migrated from out/coordinator/friction.jsonl:5"
+}

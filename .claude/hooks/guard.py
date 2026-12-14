@@ -8,7 +8,7 @@ outside `-c`/`eval` (a script file that calls git, a git alias defined in
 config), and writes to protected paths made through the shell (sed -i, tee,
 redirects, cp) rather than the Edit tools. CI is the backstop.
 
-Usage: guard.py edit|bash   (hook input JSON on stdin)
+Usage: guard.py edit|bash|tests-only   (hook input JSON on stdin)
 Exit 0 = allow (no opinion), exit 2 = block; the reason goes to stderr, which
 Claude Code shows to the agent. Any internal error fails open (exit 0): CI is
 the real enforcement for third_party/ and the goal guard (HARNESS §6 notes).
@@ -23,6 +23,14 @@ Rules
     goal          while bench/.goal-active exists: nothing under bench/ or
                   tests/golden/
     ticket-marker nothing under out/tickets/ (written only by just done/blocked)
+  tests-only (registered in .claude/agents/test-writer.md frontmatter, not
+  settings.json, so it applies to that agent only; dispatches on tool_name):
+    tests-only    Edit/Write/MultiEdit/NotebookEdit outside tests/ inside the repo,
+                  and Bash redirects (> >> >|), tee, cp/mv/ln/install targets, rm,
+                  touch, mkdir, chmod, truncate, sed -i / perl -i, dd of= whose
+                  repo path is outside tests/. Paths outside the repo (/tmp, the
+                  scratchpad) are allowed. Interpreters (python -c) and scripts
+                  are not inspected; best effort like the rest.
   bash (Bash):
     push-main     git push to main / HEAD:main (incl. a bare push from main)
     push-force    -f, --force, --force-with-lease, +refspec, --mirror
@@ -981,6 +989,116 @@ def check_bash(data):
     check_script(cmd, cwd, root)
 
 
+# ---------------------------------------------------------- tests-only rule
+
+TESTS_PREFIX = "tests"
+# Commands whose every non-option argument is written (or removed).
+WRITE_ALL = {"tee", "rm", "rmdir", "touch", "mkdir", "chmod", "chown", "truncate", "unlink", "mv"}
+# Commands whose last argument (or -t DIR) is the destination.
+WRITE_LAST = {"cp", "ln", "install", "rsync"}
+
+
+def outside_tests(path, d, root):
+    """Repo-relative path if path is inside the repo but outside tests/, else None."""
+    if not path or path.isdigit() or path == "-" or path.startswith("&") or path.startswith("/dev/"):
+        return None
+    full = os.path.join(d, os.path.expanduser(path))
+    if re.search(r"[$`]", path):
+        return None
+    rel = rel_to(root, full)
+    if rel is None or under(rel, TESTS_PREFIX):
+        return None
+    return rel or "."
+
+
+def tests_only_block(rel):
+    raise Blocked(
+        "tests-only",
+        "%s is outside tests/. test-writer may write only under tests/ (and "
+        "tests/<name>/fixtures/); report what implementation change is needed in your "
+        "hand-off instead." % rel,
+    )
+
+
+def check_tests_edit(data):
+    ti = data.get("tool_input") or {}
+    path = ti.get("file_path") or ti.get("notebook_path") or ""
+    if not path:
+        return
+    cwd = data.get("cwd") or os.getcwd()
+    root = repo_root(cwd)
+    if not root:
+        return
+    rel = outside_tests(path, cwd, root)
+    if rel is not None:
+        tests_only_block(rel)
+
+
+def check_tests_script(cmd, d, root, depth=0):
+    if depth > 4:
+        return d
+    try:
+        tokens = tokenize(cmd)
+    except ValueError:
+        return d
+    for argv, redir in simple_commands(tokens):
+        for w in argv + redir:
+            for inner in substitutions(w):
+                check_tests_script(inner, d, root, depth + 1)
+        for t in redir:
+            rel = outside_tests(t, d, root)
+            if rel is not None:
+                tests_only_block(rel)
+        argv, _ = strip_prefix(argv)
+        if not argv:
+            continue
+        prog = os.path.basename(argv[0])
+        args = argv[1:]
+        if prog in ("cd", "pushd"):
+            tgt = args[0] if args else os.path.expanduser("~")
+            if tgt != "-":
+                d = os.path.join(d, os.path.expanduser(tgt))
+            continue
+        if prog in SHELLS:
+            for k in range(1, len(argv) - 1):
+                if argv[k].startswith("-") and not argv[k].startswith("--") and "c" in argv[k]:
+                    check_tests_script(argv[k + 1], d, root, depth + 1)
+                    break
+            continue
+        if prog == "eval":
+            check_tests_script(" ".join(args), d, root, depth + 1)
+            continue
+        targets = []
+        plain = [a for a in args if not a.startswith("-")]
+        if prog in WRITE_ALL:
+            targets = plain
+        elif prog in WRITE_LAST:
+            tdir = [args[i + 1] for i, a in enumerate(args[:-1]) if a in ("-t", "--target-directory")]
+            targets = tdir or plain[-1:]
+        elif prog in ("sed", "perl", "ruby") and any(
+                a.startswith("-i") or (a.startswith("-") and not a.startswith("--") and "i" in a[1:] and prog == "sed")
+                for a in args):
+            targets = plain[1:] if plain else []
+        elif prog == "dd":
+            targets = [a[3:] for a in args if a.startswith("of=")]
+        for t in targets:
+            rel = outside_tests(t, d, root)
+            if rel is not None:
+                tests_only_block(rel)
+    return d
+
+
+def check_tests_only(data):
+    tool = data.get("tool_name", "")
+    if tool == "Bash":
+        cwd = data.get("cwd") or os.getcwd()
+        root = repo_root(cwd)
+        if root:
+            check_tests_script((data.get("tool_input") or {}).get("command") or "", cwd, root)
+    else:
+        check_tests_edit(data)
+
+
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
     try:
@@ -989,6 +1107,8 @@ def main():
             check_edit(data)
         elif mode == "bash":
             check_bash(data)
+        elif mode == "tests-only":
+            check_tests_only(data)
     except Blocked as b:
         sys.stderr.write("BLOCKED by .claude/hooks (%s): %s\n" % (b.rule, b.msg))
         return 2
