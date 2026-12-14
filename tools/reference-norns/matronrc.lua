@@ -1,0 +1,4 @@
+-- Reference norns image (ticket #14): headless matronrc, installed as
+-- ~/matronrc.lua so it wins over norns/matronrc.lua. No GPIO keys or
+-- encoders and no screen device: the screen is read with
+-- _norns.screen_export_png. Input is scripted over matron's stdin.
