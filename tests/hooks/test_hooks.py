@@ -28,7 +28,7 @@ HOOKS = os.path.join(ROOT, ".claude", "hooks")
 RULES = {r: ("allow", "block") for r in [
     "third-party", "adr-accepted", "adr-supersede", "adr-new", "goal-edit", "goal-bash",
     "push-main", "push-force", "push-delete", "reset-hard", "clean-force", "branch-D",
-    "discard-all", "unparsed", "post-edit", "merge-gate",
+    "discard-all", "unparsed", "post-edit", "merge-gate", "tests-only",
 ]}
 RULES.update({"friction-capture": ("allow",), "token-capture": ("allow",)})
 FIX = os.path.join(HERE, "fixtures")
