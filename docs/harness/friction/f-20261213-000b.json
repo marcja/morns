@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-000b",
+  "ticket": 6,
+  "time": "2026-12-13",
+  "kind": "tooling",
+  "what": "quiet-run excerpt latches on first file:line warning when real error is a location-less 'clang: error:'",
+  "cost": "~10 min",
+  "cause": "quiet-run heuristic",
+  "fix": "prefer lines matching 'error:' over warnings in quiet-run excerpt",
+  "notes": "migrated from out/coordinator/friction.jsonl:11"
+}

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "docs/harness/schemas/ledger.schema.json",
-  "title": "Ticket ledger entry (docs/harness/ledger.jsonl, one object per line)",
+  "title": "Ticket ledger entry (docs/harness/ledger/<ticket>-<time>-<hex>.json, one object per file)",
   "description": "HARNESS 1. One entry per ticket attempt (or other agent run), written at the end. Append with `just ledger`. Validated by scripts/harness_log.py.",
   "type": "object",
   "required": ["ticket", "time", "outcome"],

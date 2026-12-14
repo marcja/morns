@@ -1,6 +1,6 @@
 #!/bin/bash
 # PostToolUseFailure hook for Bash: appends a failed command to
-# docs/harness/friction.jsonl as kind command-failed (ADR 0024; HARNESS
+# docs/harness/friction/ as kind command-failed (ADR 0024; HARNESS
 # §8.1). Noise filters and ticket rules: capture.py. Never blocks (exit 0).
 # Registered in .claude/settings.json; tested by tests/hooks/. Bash 3.2.
 py=/usr/bin/python3

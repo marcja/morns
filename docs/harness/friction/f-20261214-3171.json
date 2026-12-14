@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-3171",
+  "ticket": 32,
+  "time": "2026-12-14T20:17:38Z",
+  "kind": "docs",
+  "what": "ticket #32 lists only .claude/hooks/*.sh, but the hook logic lives in python next to them (guard.py from #8); merge gate went into guard.py, capture into new capture.py",
+  "cost": "small",
+  "cause": "ticket written before #8 chose python for hook logic",
+  "fix": "say .claude/hooks/* in hook tickets"
+}

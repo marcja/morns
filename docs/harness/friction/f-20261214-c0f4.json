@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-c0f4",
+  "ticket": 14,
+  "time": "2026-12-14T14:54:29Z",
+  "kind": "env",
+  "what": "just check fmt: stylua 2.6.0 required, found 2.7.0 (Homebrew)",
+  "cost": "one failed check run",
+  "cause": "Homebrew upgraded stylua past the tools.lock pin",
+  "fix": "ran check with the pinned stylua 2.6.0 binary first on PATH; brew pin stylua or reinstall via setup-macos.sh"
+}

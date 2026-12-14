@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0006",
+  "ticket": 4,
+  "time": "2026-12-13",
+  "kind": "env",
+  "what": "legacy docker build (no buildx) fails 'content digest not found' on cross-platform images",
+  "cost": "~10 min",
+  "cause": "no buildx in colima setup",
+  "fix": "install docker-buildx via brew, or keep create/cp/commit workaround",
+  "notes": "migrated from out/coordinator/friction.jsonl:6"
+}

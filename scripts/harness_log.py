@@ -1,15 +1,22 @@
 #!/usr/bin/env python3
-"""Append to and validate the harness logs (HARNESS 1 and 8.1).
+"""Write, validate and export the harness logs (HARNESS 1 and 8.1).
+
+Each entry is its own file, so parallel PRs never conflict on a shared log:
+docs/harness/friction/<id>.json and docs/harness/ledger/<ticket>-<time>-<hex>.json.
 
   harness_log.py friction [add] --kind K --what W --cost C --cause C --fix F [--ticket N] [--dry-run]
   harness_log.py ledger   [add] --outcome O [--ticket N] [--pr N] [--tokens N] [--rework N]
                                 [--friction ID[,ID]] [--failed-cmd CMD]... [--notes T] [--dry-run]
-  harness_log.py friction|ledger --validate [FILE]
+  harness_log.py friction|ledger --validate [DIR|FILE.jsonl]
+  harness_log.py friction|ledger --export       (all entries as JSONL, oldest first)
 
 Entries are checked against docs/harness/schemas/<log>.schema.json before they are
-written, so the logs only ever hold valid lines. --ticket defaults to $MORNS_TICKET,
-then to the number in a `ticket/<n>-...` branch name (a dry run falls
-back to the placeholder "unknown"). Relative paths are taken from the current directory. Errors print as FILE:LINE: msg.
+written, so the logs only ever hold valid entries; a new file is created atomically
+and never replaces an existing one. --validate takes a log directory (default: the
+committed one) or a JSONL file (the format of out/harness/ledger-drafts.jsonl).
+--ticket defaults to $MORNS_TICKET, then to the number in a `ticket/<n>-...` branch
+name (a dry run falls back to the placeholder "unknown"). Relative paths are taken
+from the current directory. Errors print as FILE: msg (FILE:LINE: msg for JSONL).
 Uses only the standard library (python 3.8+); implements the JSON Schema subset the
 two schemas use.
 """
@@ -21,6 +28,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HARNESS = os.path.join(ROOT, "docs", "harness")
@@ -30,8 +38,8 @@ def schema_path(log):
     return os.path.join(HARNESS, "schemas", log + ".schema.json")
 
 
-def default_file(log):
-    return os.path.join(HARNESS, log + ".jsonl")
+def default_dir(log):
+    return os.path.join(HARNESS, log)
 
 
 # --- JSON Schema subset -------------------------------------------------------
@@ -88,16 +96,27 @@ def load_schema(log):
 
 
 def read_entries(path):
-    """Yield (lineno, text) for each line of a JSONL file."""
+    """Yield (label, text, file) for each entry of a log directory or JSONL file.
+
+    label is the FILE or FILE:LINE prefix for error messages; file is the base
+    name (without .json) for a directory entry, else None.
+    """
+    if os.path.isdir(path):
+        for name in sorted(os.listdir(path)):
+            if name.endswith(".json") and not name.startswith("."):
+                full = os.path.join(path, name)
+                with open(full, encoding="utf-8") as f:
+                    yield full, f.read(), name[:-len(".json")]
+        return
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
-            yield n, line.rstrip("\n")
+            yield "%s:%d" % (path, n), line.rstrip("\n"), None
 
 
 def friction_ids(path):
     ids = set()
     if os.path.exists(path):
-        for _, text in read_entries(path):
+        for _, text, _ in read_entries(path):
             try:
                 ids.add(json.loads(text).get("id"))
             except (ValueError, AttributeError):
@@ -119,30 +138,49 @@ def entry_errors(log, entry, schema, seen_ids, known_friction):
     return errs
 
 
-def validate(log, path, friction_file):
+def validate(log, path, friction_dir):
     if not os.path.exists(path):
-        print("%s: no such file" % path)
+        print("%s: no such file or directory" % path)
         return 1
     schema = load_schema(log)
-    known = friction_ids(friction_file) if log == "ledger" else None
+    known = friction_ids(friction_dir) if log == "ledger" else None
     seen, bad, count = set(), 0, 0
-    for n, text in read_entries(path):
+    for label, text, stem in read_entries(path):
         count += 1
         try:
             entry = json.loads(text)
         except ValueError as e:
-            print("%s:%d: not a JSON object: %s" % (path, n, e))
+            print("%s: not a JSON object: %s" % (label, e))
             bad += 1
             continue
-        for err in entry_errors(log, entry, schema, seen, known):
-            print("%s:%d: %s" % (path, n, err))
+        errs = entry_errors(log, entry, schema, seen, known)
+        if log == "friction" and stem is not None and isinstance(entry, dict) \
+                and entry.get("id") != stem and not errs:
+            errs.append("file name must be the entry id %r" % entry.get("id"))
+        for err in errs:
+            print("%s: %s" % (label, err))
             bad += 1
         if isinstance(entry, dict) and "id" in entry:
             seen.add(entry["id"])
+    shown = os.path.relpath(path)
     if bad:
-        print("%s: FAIL (%d error(s) in %d entries)" % (os.path.relpath(path), bad, count))
+        print("%s: FAIL (%d error(s) in %d entries)" % (shown, bad, count))
         return 1
-    print("%s: OK (%d entries)" % (os.path.relpath(path), count))
+    print("%s: OK (%d entries)" % (shown, count))
+    return 0
+
+
+def export(log, path):
+    """Print every entry as one JSON line, oldest first (readers that want JSONL)."""
+    entries = []
+    for label, text, _ in read_entries(path):
+        try:
+            entries.append(json.loads(text))
+        except ValueError as e:
+            sys.exit("%s: not a JSON object: %s" % (label, e))
+    entries.sort(key=lambda e: str(e.get("time", "")))
+    for e in entries:
+        print(json.dumps(e, ensure_ascii=False))
     return 0
 
 
@@ -199,11 +237,30 @@ def build_entry(log, a):
     return e
 
 
+def entry_filename(log, entry):
+    if log == "friction":
+        return entry["id"] + ".json"
+    stamp = re.sub(r"[^0-9TZ]", "", entry["time"])
+    return "%s-%s-%s.json" % (entry["ticket"], stamp, secrets.token_hex(2))
+
+
+def write_new(directory, name, text):
+    """Create directory/name atomically; it must not exist (never overwrites)."""
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".new-", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.link(tmp, os.path.join(directory, name))  # fails if name exists
+    finally:
+        os.unlink(tmp)
+
+
 def add(log, a):
     entry = build_entry(log, a)
-    path = a.file or default_file(log)
-    seen = friction_ids(path) if log == "friction" else set()
-    known = friction_ids(a.friction_file) if log == "ledger" else None
+    directory = a.dir or default_dir(log)
+    seen = friction_ids(directory) if log == "friction" else set()
+    known = friction_ids(a.friction_dir) if log == "ledger" else None
     errs = entry_errors(log, entry, load_schema(log), seen, known)
     line = json.dumps(entry, ensure_ascii=False)
     if errs:
@@ -214,25 +271,32 @@ def add(log, a):
     if a.dry_run:
         print(line)
         return 0
-    needs_nl = os.path.exists(path) and os.path.getsize(path) > 0
-    if needs_nl:
-        with open(path, "rb") as f:
-            f.seek(-1, os.SEEK_END)
-            needs_nl = f.read(1) != b"\n"
-    with open(path, "a", encoding="utf-8") as f:
-        f.write(("\n" if needs_nl else "") + line + "\n")
-    # Print what a caller needs next: the friction id to cite, or the line written.
-    print(entry["id"] if log == "friction" else line)
+    text = json.dumps(entry, ensure_ascii=False, indent=2) + "\n"
+    for _ in range(5):  # a ledger name clash (same ticket, second, 16 bits) is retried
+        name = entry_filename(log, entry)
+        try:
+            write_new(directory, name, text)
+            break
+        except FileExistsError:
+            if log == "friction":
+                print("error: %s already exists" % name, file=sys.stderr)
+                return 1
+    else:
+        print("error: could not create a unique file in %s" % directory, file=sys.stderr)
+        return 1
+    # Print what a caller needs next: the friction id to cite, or the file written.
+    print(entry["id"] if log == "friction" else os.path.join(directory, name))
     return 0
 
 
 def parser(log):
     p = argparse.ArgumentParser(prog="just " + log, description=__doc__.split("\n")[0])
     p.add_argument("action", nargs="?", choices=["add"], help="optional; adding is the default")
-    p.add_argument("--validate", nargs="?", const="", metavar="FILE",
-                   help="validate FILE (default: the committed log) and exit")
-    p.add_argument("--file", help="log to append to (default docs/harness/%s.jsonl)" % log)
-    p.add_argument("--friction-file", default=default_file("friction"),
+    p.add_argument("--validate", nargs="?", const="", metavar="DIR|FILE",
+                   help="validate a log directory or JSONL file (default: the committed log) and exit")
+    p.add_argument("--export", action="store_true", help="print every entry as JSONL and exit")
+    p.add_argument("--dir", help="log directory to write to (default docs/harness/%s/)" % log)
+    p.add_argument("--friction-dir", default=default_dir("friction"),
                    help="friction log that ledger friction ids must exist in")
     p.add_argument("--dry-run", action="store_true", help="print the entry, write nothing")
     p.add_argument("--ticket", help="issue number or slug (default: from MORNS_TICKET or branch)")
@@ -262,8 +326,10 @@ def main(argv):
         sys.exit("usage: harness_log.py friction|ledger [add] [options] | --validate [FILE]")
     log = argv[0]
     a = parser(log).parse_args(argv[1:])
+    if a.export:
+        return export(log, a.dir or default_dir(log))
     if a.validate is not None:
-        return validate(log, a.validate or default_file(log), a.friction_file)
+        return validate(log, a.validate or default_dir(log), a.friction_dir)
     return add(log, a)
 
 
