@@ -183,9 +183,9 @@ def writer_cases(tmp):
     yield ("marker-writer", "allow", "just blocked 5 writes the marker",
            rc == 0 and m.get("status") == "blocked" and m.get("reason") == "waiting on #31"
            and m.get("sha") == git_out(["rev-parse", "HEAD"], w), out)
-    ok, why = stop("Filed it. TICKET BLOCKED", False)
+    ok, why = stop("Filed it.\nTICKET BLOCKED", False)
     yield ("stop-blocked", "allow", "TICKET BLOCKED with the just blocked marker", ok, why)
-    ok, why = stop("All green. TICKET DONE", True, "status 'blocked'")
+    ok, why = stop("All green.\nTICKET DONE", True, "status 'blocked'")
     yield ("stop-done", "block", "TICKET DONE with a blocked marker", ok, why)
 
     rc, out = writer("done", "5", STUB_CHECK="FAIL")

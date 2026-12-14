@@ -17,12 +17,13 @@ The marker is out/tickets/<n>.json in the worktree:
 not ignored), computed with a throwaway index, so any later edit or commit makes the
 marker stale. Both writers refuse a dirty tree: commit first.
 
-The hooks only verify, in milliseconds. A claim is "TICKET DONE" or "TICKET
-BLOCKED" in any case, optionally naming the ticket ("TICKET DONE #33"). With no
+The hooks only verify, in milliseconds. A claim is an uppercase, line-anchored
+"TICKET DONE" or "TICKET BLOCKED" (not followed by "-"; prose such as "ticket done"
+is not a claim), optionally naming the ticket ("TICKET DONE #33"). With no
 claim (a test-writer's TESTS RED handoff included), with stop_hook_active set
 (ADR 0026 §3), or with no justfile, the stop is allowed. Otherwise n comes from
 the ticket/<n>-* branch (a claim naming another ticket blocks) or, off a ticket
-branch, from the claim (none: block, saying how to claim), and the stop is blocked
+branch, from the claim (none: allow; several: block), and the stop is blocked
 unless out/tickets/<n>.json records ticket n and the claimed status, its sha and
 tree match HEAD and a clean tree, and, for done, check is PASS. Stop/SubagentStop
 block with JSON decision "block" on stdout (exit 0); the PreToolUse hook on
@@ -195,7 +196,7 @@ def cmd_blocked(root, n, reason):
 # ---------------------------------------------------------------- stop hook
 
 
-CLAIM_RE = re.compile(r"\bticket[ \t]+(done|blocked)\b(?:[ \t]*[:(]?[ \t]*#(\d+))?", re.I)
+CLAIM_RE = re.compile(r"^\s*TICKET (DONE|BLOCKED)\b(?!-)(?:\s*#(\d+))?", re.M)
 HOW_TO_CLAIM = ("Claim from the ticket's worktree on branch ticket/<n>-<slug>, or name the ticket: "
                 "'TICKET DONE #<n>' / 'TICKET BLOCKED #<n>'.")
 
@@ -267,10 +268,12 @@ def verdict(data):
                     % (", ".join("#%d" % x for x in sorted(named)), m.group(0), n, HOW_TO_CLAIM))
     elif len(named) == 1:
         n = named.pop()
+    elif not named:
+        return None  # no ticket from the branch or the claim: nothing to verify
     else:
         return "You claimed %s, but the branch names no ticket%s. %s" % (
             " or ".join("TICKET " + c.upper() for c in sorted(claims)),
-            " and the claim names several" if named else " and the claim names none", HOW_TO_CLAIM)
+            " and the claim names several", HOW_TO_CLAIM)
     statuses = sorted(claims)
     claim = " or ".join("TICKET " + c.upper() for c in statuses)
     how = "just done %d" % n if "done" in claims else 'just blocked %d "<reason>"' % n
