@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-1b4a",
+  "ticket": 9,
+  "time": "2026-12-14T17:06:43Z",
+  "kind": "env",
+  "what": "just check fmt failed: Homebrew stylua 2.7.0 vs pinned 2.6.0",
+  "cost": "5 min",
+  "cause": "brew installs latest stylua; tools.lock pins 2.6.0",
+  "fix": "downloaded pinned 2.6.0 (sha-verified) to scratch and put it first on PATH"
+}

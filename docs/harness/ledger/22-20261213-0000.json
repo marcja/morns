@@ -1,0 +1,9 @@
+{
+  "ticket": 22,
+  "time": "2026-12-13",
+  "outcome": "pr-open",
+  "pr": 37,
+  "tokens": 175000,
+  "rework": 1,
+  "notes": "migrated from out/coordinator/ledger.jsonl:6; tokens = subagent_tokens; original outcome: ready, owner-merge"
+}

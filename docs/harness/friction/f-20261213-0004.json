@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0004",
+  "ticket": "phase1",
+  "time": "2026-12-13",
+  "kind": "docs",
+  "what": "hooks reference page 305KB, needed 3 offset passes",
+  "cost": "~5 min",
+  "cause": "large upstream doc",
+  "fix": "record hook facts in docs/harness once learned",
+  "notes": "migrated from out/coordinator/friction.jsonl:4"
+}

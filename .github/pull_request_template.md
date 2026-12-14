@@ -15,7 +15,7 @@ Closes #
 - [ ] New behavior has a test
 - [ ] No edits under `third_party/` or the vendored norns `lua/` tree (overlay or `patches/` instead)
 - [ ] Audio-thread changes reviewed by `rt-auditor` (if `engine/rt/` or `engine/bridge/` changed)
-- [ ] Ledger entry written (`docs/harness/ledger.jsonl`)
-- [ ] Friction logged (`docs/harness/friction.jsonl`), or none
+- [ ] Ledger entry written (`just ledger ...`, a file in `docs/harness/ledger/`)
+- [ ] Friction logged (`just friction ...`, a file in `docs/harness/friction/`), or none
 - [ ] ADR added or updated, if a decision was made
 - [ ] Compat / benchmark impact noted, if any

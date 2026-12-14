@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-02bb",
+  "ticket": 39,
+  "time": "2026-12-14T15:24:37Z",
+  "kind": "hook-blocked",
+  "what": "git reset --hard origin/main to sync a fresh worktree was blocked by the pre-bash guard",
+  "cost": "one retry; used git checkout -b ticket/39-... origin/main instead",
+  "cause": "task prompt said sync to origin/main; the guard forbids reset --hard (ADR 0024)",
+  "fix": "tell implementers to branch from origin/main with checkout -b, not reset --hard"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-2b6c",
+  "ticket": 14,
+  "time": "2026-12-14T14:54:23Z",
+  "kind": "wrong-assumption",
+  "what": "ticket says awake lives in monome/dust",
+  "cost": "research only",
+  "cause": "monome/dust is the norns 1.x archive; its awake needs beatclock and mark_eats/musicutil, absent in 2.x",
+  "fix": "pinned tehn/awake 600fc7a in tools/reference-norns/sources.lock"
+}

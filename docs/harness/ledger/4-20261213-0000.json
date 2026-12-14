@@ -1,0 +1,21 @@
+{
+  "ticket": 4,
+  "time": "2026-12-13",
+  "outcome": "merged",
+  "pr": 34,
+  "tokens": 212000,
+  "rework": 1,
+  "notes": "migrated from out/coordinator/ledger.jsonl:4; tokens = subagent_tokens",
+  "extra": {
+    "brew": [
+      "cmake",
+      "ninja",
+      "ccache",
+      "shellcheck",
+      "clang-format",
+      "stylua",
+      "llvm",
+      "llvm@20"
+    ]
+  }
+}

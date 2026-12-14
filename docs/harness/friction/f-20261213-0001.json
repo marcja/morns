@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0001",
+  "ticket": "phase1",
+  "time": "2026-12-13",
+  "kind": "env",
+  "what": "shell grep/find are wrapper functions that undercount; reviewer used /usr/bin/grep",
+  "cost": "~10 min",
+  "cause": "user shell aliases leak into agent Bash",
+  "fix": "hooks/scripts call /usr/bin/grep or rg explicitly; note in CLAUDE.md",
+  "notes": "migrated from out/coordinator/friction.jsonl:1"
+}

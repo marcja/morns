@@ -44,6 +44,23 @@ def check(path, readonly=False):
     return errs
 
 
+def check_tests_only_hook(path, text):
+    """test-writer's frontmatter must register tests-only.sh as a PreToolUse hook for
+    the edit tools and Bash, and the script must exist."""
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    fm = m.group(1) if m else ""
+    errs = []
+    if "hooks:" not in fm or "PreToolUse:" not in fm or "tests-only.sh" not in fm:
+        errs.append("%s: frontmatter must register .claude/hooks/tests-only.sh under hooks: PreToolUse:" % path)
+    mm = re.search(r'matcher:\s*"([^"]*)"', fm)
+    have = set(mm.group(1).split("|")) if mm else set()
+    for t in sorted((WRITE_TOOLS | {"Bash"}) - have):
+        errs.append("%s: tests-only hook matcher does not cover %s" % (path, t))
+    if not os.path.exists(".claude/hooks/tests-only.sh"):
+        errs.append("missing .claude/hooks/tests-only.sh")
+    return errs
+
+
 def main(argv):
     if argv and argv[0] == "--repo":
         files = sorted(glob.glob(".claude/agents/*.md"))
@@ -59,12 +76,19 @@ def main(argv):
                 errs.append("%s: name %r != file name" % (f, fm["name"]))
             if base == "test-writer" and "TESTS RED" not in text:
                 errs.append("%s: must mention the TESTS RED token" % f)
+            if base == "test-writer":
+                errs += check_tests_only_hook(f, text)
             if base in READONLY and "file:line" not in text:
                 errs.append("%s: must require file:line references" % f)
         for e in errs:
             print("FAIL " + e)
         if not errs:
             print("ok   %d agent definitions valid" % len(files))
+        return 1 if errs else 0
+    if argv and argv[0] == "--tests-only-hook":
+        errs = check_tests_only_hook(argv[1], open(argv[1], encoding="utf-8").read())
+        for e in errs:
+            print(e)
         return 1 if errs else 0
     readonly = False
     if argv and argv[0] == "--readonly":
