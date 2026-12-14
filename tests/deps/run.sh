@@ -64,7 +64,12 @@ test_link() { # 2. the `base` set through cmake/deps.cmake
   cmake --build "$link_build" || return 1
   "$link_build/deps_link" "$tmp/t.wav" "$here/link/fixtures" || { echo "tests/deps/link/deps_link.c:1: error: deps_link failed"; return 1; }
   system_only deps_link "$link_build/deps_link" || return 1
-  echo "deps_link: PASS (static lua, liblo, libsndfile with FLAC, Ogg/Vorbis, Opus, MPEG; system libraries only)"
+  # No archive may embed the per-build tmp path (<key>.tmp.<pid>): the prefix map must reach every dep.
+  local base_prefix leaks
+  base_prefix=$(bash "$root/scripts/deps/deps.sh" --prefix base)
+  leaks=$(for a in "$base_prefix"/lib/*.a; do strings -a "$a" | /usr/bin/grep -E '\.tmp\.[0-9]+' | sed "s|^|${a##*/}: |" | head -n 3; done)
+  [ -z "$leaks" ] || { echo "$leaks"; echo "tests/deps/run.sh:1: error: a base archive embeds a .tmp.<pid> build path (above)"; return 1; }
+  echo "deps_link: PASS (static lua, liblo, libsndfile with FLAC, Ogg/Vorbis, Opus, MPEG; system libraries only; no build paths in archives)"
 }
 
 # sclang_run sc-prefix yaml name tag [VAR=value...]: run tests/deps/sc/<name>.scd
