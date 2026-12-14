@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-1b93",
+  "ticket": 55,
+  "time": "2026-12-14T19:54:10Z",
+  "kind": "env",
+  "what": "Test-first self-test needed a cache-path override because fmt.sh would otherwise write to the real ~/.cache",
+  "cost": "5 min",
+  "cause": "no MORNS_TOOLS_CACHE hook existed",
+  "fix": "added MORNS_TOOLS_LOCK/MORNS_TOOLS_CACHE overrides to fmt.sh"
+}
