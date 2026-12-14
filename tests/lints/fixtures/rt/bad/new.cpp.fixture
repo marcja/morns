@@ -1,0 +1,2 @@
+// expect: allocation (new)
+[[clang::nonblocking]] int *f() { return new int(3); }

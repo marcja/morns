@@ -1,0 +1,2 @@
+// expect: blocking (usleep)
+[[clang::nonblocking]] void f() { usleep(10); }
