@@ -8,7 +8,7 @@ Date: 2026-12-13. Status: **AGREED** (v0.3: Phase 1 review fixes (no decision ch
 
 ## 1. What the harness optimizes, and how we measure it
 
-| Goal | Metric (tracked per ticket in `docs/harness/ledger/<ticket>.json`) |
+| Goal | Metric (tracked per ticket in `docs/harness/ledger.jsonl`) |
 |---|---|
 | Fewer mistakes | Rework rate: tickets reopened, CI failing after the agent said "done", reverted commits |
 | Fewer tokens | Tokens per ticket (from the Agent tool's usage report), and how many of them went to reading vs. editing vs. waiting on command output |
@@ -18,7 +18,7 @@ Date: 2026-12-13. Status: **AGREED** (v0.3: Phase 1 review fixes (no decision ch
 
 The ledger entry is written by the **coordinator**, in the ticket's own PR before merge, from the implementing subagent's report and the Agent tool's result (`totalTokens`, `usage`, `totalDurationMs`). An agent can't see its own token spend, so it never types the number. The entry holds the ticket id, start/end time, token cost, commands that failed, friction entry ids, and the outcome. A retro (§8.2) uses it to decide what to fix in the harness. Capturing cost and friction automatically with hooks is decided (D24, [ADR 0024](decisions/0024-harness-merge-gate-push-rule-auto-capture.md), §6) but not built yet.
 
-Ledger and friction entries are **one file per entry** (`docs/harness/ledger/<ticket>.json`, `docs/harness/friction/<ticket>-<utc>.json`), not shared append-only files: up to three parallel PRs (H2) appending to one file would conflict on every merge, and GitHub's merge ignores custom merge drivers. `just ledger --validate` reads the whole directory.
+Ledger and friction entries are lines in two append-only logs, `docs/harness/ledger.jsonl` and `docs/harness/friction.jsonl` (#11), with schemas in `docs/harness/schemas/`. `just ledger ...` and `just friction ...` append one schema-checked line; `just ledger --validate` and `just friction --validate` check a whole log, and `just check` runs both. `.gitattributes` marks the logs `merge=union`, so a local `git merge origin/main` keeps both sides' appended lines. GitHub's merge button ignores merge drivers, so a PR that conflicts on a log is updated by merging main locally. If parallel PRs (H2) make that frequent, switch to one file per entry.
 
 ## 2. Principles
 
@@ -141,7 +141,7 @@ If a procedure from these is needed in cloud sessions or by subagents, it is ven
 
 ### 8.1 Capturing friction
 
-Agents add a friction entry (one file, `docs/harness/friction/<ticket>-<utc>.json`, §1) whenever one of these happens. Automatic capture of the mechanical kinds (failed commands, hook blocks) is decided (D24, §6) but not built yet; until then entries are self-reported, and a ticket with none says so explicitly in its ledger entry (`friction: []`).
+Agents add a friction entry (`just friction --kind <k> --what .. --cost .. --cause .. --fix ..`, one line in `docs/harness/friction.jsonl`, §1) whenever one of these happens. It prints the entry's id (`f-YYYYMMDD-xxxx`); cite it in the hand-off. Automatic capture of the mechanical kinds (failed commands, hook blocks) is decided (D24, §6) but not built yet; until then entries are self-reported, and a ticket with none says so explicitly in its ledger entry (`friction: []`).
 - a command failed for a reason unrelated to the code being written (wrong flags, missing dependency, flaky test)
 - the agent acted on a wrong assumption and had to undo work
 - information was missing, wrong, or hard to find in the docs
@@ -149,7 +149,7 @@ Agents add a friction entry (one file, `docs/harness/friction/<ticket>-<utc>.jso
 - Marc corrected the agent
 - a hook blocked something the agent thought was right (the hook may be wrong)
 
-Each entry: `{ticket, time, kind, what happened, cost (rough minutes or tokens), suspected root cause, suggested fix}`. Writing an entry should take the agent under a minute; a terse entry is better than none.
+Each entry: `{id, ticket, time, kind, what, cost (rough minutes or tokens), cause (suspected root cause), fix (suggested fix)}`; kinds are listed in `docs/harness/schemas/friction.schema.json`. Writing an entry should take the agent under a minute; a terse entry is better than none.
 
 ### 8.2 Turning friction into harness changes
 
@@ -186,7 +186,7 @@ The harness is built first, small, and grows from friction:
 3. Root and per-directory CLAUDE.md, GLOSSARY.md. (ADRs 0001–0020 from the decision log: done.)
 4. Hooks from §6, the RT-safety lint, and the git guardrails.
 5. Generators for `norns-api-coverage.md` and `upstream-map.md`.
-6. Ledger and friction entry directories, their schemas, and the ticket template.
+6. Ledger and friction logs, their schemas and helpers (#11), and the ticket template.
 7. CI on GitHub Actions: macOS arm64 runner for build and tests, running `just check` as soon as a `justfile` exists; a separate `deps` workflow that builds and saves the dependency cache (§5); Linux runner for the reference-norns Docker image (built and cached in H0, used from M1).
 8. Tickets for M0.
 
