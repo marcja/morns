@@ -58,6 +58,14 @@ case "$common" in
   *) mounts="$mounts -v $common:$common" ;;
 esac
 
+# Docker VMs share only some host dirs (colima: ~ only); fail clearly if the
+# repo isn't one of them, instead of running against an empty mount.
+# shellcheck disable=SC2086
+if ! docker run --rm --platform "$platform" $mounts "$image" test -f "$root/justfile"; then
+  echo "PORTABLE: FAIL $root is not shared with the Docker VM (colima shares ~ only)"
+  exit 2
+fi
+
 out=$(mktemp "${TMPDIR:-/tmp}/morns-portable-out.XXXXXX") || exit 2
 # shellcheck disable=SC2086
 docker run --rm --platform "$platform" $mounts -w "$root" \

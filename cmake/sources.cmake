@@ -1,13 +1,13 @@
 # morns_source(<name> <out_dir_var>)
-# Looks up <name> in third_party/sources.lock (name version url sha256),
+# Looks up <name> in cmake/sources.lock (name version url sha256),
 # downloads the archive once into ~/.cache/morns/sources/ (shared by all
 # worktrees), verifies its SHA-256 and extracts it under the build tree.
 # Sets <out_dir_var> to the extracted source directory.
 function(morns_source name out_var)
-  file(STRINGS "${PROJECT_SOURCE_DIR}/third_party/sources.lock" lines REGEX "^${name} ")
+  file(STRINGS "${PROJECT_SOURCE_DIR}/cmake/sources.lock" lines REGEX "^${name} ")
   list(LENGTH lines n)
   if(NOT n EQUAL 1)
-    message(FATAL_ERROR "third_party/sources.lock: expected one '${name}' entry, found ${n}")
+    message(FATAL_ERROR "cmake/sources.lock: expected one '${name}' entry, found ${n}")
   endif()
   string(REGEX REPLACE " +" ";" fields "${lines}")
   list(GET fields 1 version)
