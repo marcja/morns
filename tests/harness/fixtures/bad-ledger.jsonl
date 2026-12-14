@@ -1,0 +1,7 @@
+{"ticket":4,"time":"2026-12-13","outcome":"merged","tokens":"lots"}
+{"ticket":5,"time":"yesterday","outcome":"merged"}
+{"ticket":6,"time":"2026-12-13","outcome":"shipped-it"}
+{"ticket":7,"time":"2026-12-13"}
+{"ticket":8,"time":"2026-12-13","outcome":"merged","subagent_tokens":1000}
+{"ticket":9,"time":"2026-12-13","outcome":"merged","friction":["not an id"]}
+not json
