@@ -29,10 +29,10 @@ job bad failure 2026-12-14T00:00:00Z 2026-12-14T00:01:00Z
 echo '{"conclusion":"success","jobs":[{"name":"lint","conclusion":"success"}]}' > "$tmp/nocheck.json"
 
 fail=0
-expect() { # want_rc args...
+expect() { # want_rc args...: ci-timing.sh must exit exactly want_rc
   want=$1; shift
   out=$(GH="$tmp/gh" bash "$here/ci-timing.sh" "$@" 2>&1); rc=$?
-  if [ "$want" = 0 ] && [ $rc -ne 0 ] || [ "$want" != 0 ] && [ $rc -eq 0 ]; then
+  if [ $rc -ne "$want" ]; then
     echo "scripts/test-ci-timing.sh:1: error: ci-timing.sh $* exited $rc, want $want: $out"
     fail=1
   fi
