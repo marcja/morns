@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-363b",
+  "ticket": 56,
+  "time": "2026-12-14T21:10:35Z",
+  "kind": "docs",
+  "what": "Ticket gave no detail on Bash write detection or frontmatter command form for worktrees",
+  "cost": "~10 min design",
+  "cause": "ticket terse",
+  "fix": "reused settings.json resolver snippet and guard tokenizer"
+}
