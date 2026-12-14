@@ -1,0 +1,20 @@
+Boost.MPL: don't form an out-of-range enum constant in integral_c<enum>::prior.
+Clang 16+ rejects static_cast<Enum>(value - 1) in a constant expression
+(enum-constexpr-conversion, a hard error since clang 20); SC 3.13.0 bundles
+Boost 1.74. This is Boost's own fix, byte-identical to the file in Boost 1.86
+(blob 5f24b79), which SuperCollider 3.14 bundles (commit 10619ee6a7).
+
+diff --git a/external_libraries/boost/boost/mpl/aux_/integral_wrapper.hpp b/external_libraries/boost/boost/mpl/aux_/integral_wrapper.hpp
+index 8748fbb..5f24b79 100644
+--- a/external_libraries/boost/boost/mpl/aux_/integral_wrapper.hpp
++++ b/external_libraries/boost/boost/mpl/aux_/integral_wrapper.hpp
+@@ -56,7 +56,8 @@ struct AUX_WRAPPER_NAME
+ // have to #ifdef here: some compilers don't like the 'N + 1' form (MSVC),
+ // while some other don't like 'value + 1' (Borland), and some don't like
+ // either
+-#if BOOST_WORKAROUND(__EDG_VERSION__, <= 243)
++#if BOOST_WORKAROUND(__EDG_VERSION__, <= 243) \
++    || __cplusplus >= 201103L
+  private:
+     BOOST_STATIC_CONSTANT(AUX_WRAPPER_VALUE_TYPE, next_value = BOOST_MPL_AUX_STATIC_CAST(AUX_WRAPPER_VALUE_TYPE, (N + 1)));
+     BOOST_STATIC_CONSTANT(AUX_WRAPPER_VALUE_TYPE, prior_value = BOOST_MPL_AUX_STATIC_CAST(AUX_WRAPPER_VALUE_TYPE, (N - 1)));

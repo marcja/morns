@@ -9,8 +9,17 @@
 #   - this file, deps.sh, scripts/deps/<dep>.sh and patches/<dep>/** (by hash)
 #   - build flags, arch, MACOSX_DEPLOYMENT_TARGET, `xcrun clang --version`,
 #     the macOS SDK version
+#   - for each set it needs (an "@<set>" member): that set's key
 # Only the set's own deps' entries count, so pinning cairo doesn't rebuild Lua.
 # No absolute paths go into the manifest: every worktree gets the same key.
+#
+# Set dependencies: a member "@<set>" (e.g. "supercollider: @base supercollider")
+# means this set builds against another set's prefix. That set is built first
+# (if missing), its key is part of this set's manifest (so rebuilding it
+# rebuilds this set), and its prefix is on CMAKE_PREFIX_PATH and
+# PKG_CONFIG_LIBDIR and in $DEPS_PREFIX_<SET> (upper case, - as _) during the
+# build. Nothing is copied: a dependent set holds only its own deps' files, so
+# link needed sets statically or ship them alongside. Cycles exit 2.
 #
 # Each dep script scripts/deps/<dep>.sh defines:
 #   DEP_SOURCE=submodule:<path> | lock:<sources.lock name>
@@ -18,7 +27,8 @@
 #               $PREFIX (final cache path: bake it into .pc files etc.),
 #               $DESTDIR (install with DESTDIR=$DESTDIR) and $STAGE
 #               (= $DESTDIR$PREFIX, where files land; earlier deps of the set
-#               are already installed there), $JOBS.
+#               are already installed there), $JOBS, $DEPS_PREFIX_<SET> for
+#               each needed set (see "Set dependencies").
 #
 # A miss builds under a mkdir lock (<key>.lock/owner = "<pid> <start time>";
 # a lock whose owner is gone, or whose pid now names another process, is
@@ -58,12 +68,24 @@ deps_tilde() { case $1 in "$HOME"/*) echo "~${1#"$HOME"}" ;; *) echo "$1" ;; esa
 
 deps_sets() { sed -n 's/^\([A-Za-z0-9_-]*\):.*/\1/p' "$DEPS_ROOT/scripts/deps/sets.txt"; }
 
-deps_members() { # set -> its deps, in build order
+deps_members() { # set -> its members as written ("@<set>" and deps)
   local m
   m=$(sed -n "s/^$1:[[:space:]]*//p" "$DEPS_ROOT/scripts/deps/sets.txt")
   [ -n "$m" ] || deps_die "unknown set '$1' (see scripts/deps/sets.txt)"
   echo "$m"
 }
+
+deps_needs() { # set -> the sets it builds against ("@<set>" members)
+  local m
+  for m in $(deps_members "$1") ; do case $m in @*) echo "${m#@}" ;; esac; done
+}
+
+deps_own() { # set -> its own deps, in build order
+  local m
+  for m in $(deps_members "$1") ; do case $m in @*) ;; *) echo "$m" ;; esac; done
+}
+
+deps_prefix_var() { echo "DEPS_PREFIX_$(echo "$1" | tr 'a-z-' 'A-Z_')"; }
 
 deps_source_of() { # dep -> DEP_SOURCE value
   local f="$DEPS_ROOT/scripts/deps/$1.sh"
@@ -104,13 +126,20 @@ deps_file_hashes() {
 }
 
 deps_manifest() { # set -> manifest text (the key is its hash)
-  local set=$1 members dep src line
+  local set=$1 members dep src line need k
+  case " ${DEPS_CHAIN:-} " in
+    *" $set "*) deps_die "set dependency cycle:${DEPS_CHAIN} $set (scripts/deps/sets.txt)" ;;
+  esac
   members=$(deps_members "$set") || exit 2
   echo "set: $set"
   echo "members: $members"
   deps_toolchain
   deps_file_hashes scripts/deps/common.sh scripts/deps/deps.sh
-  for dep in $members; do
+  for need in $(deps_needs "$set"); do
+    k=$(DEPS_CHAIN="${DEPS_CHAIN:-} $set" deps_key "$need") || exit 2
+    echo "needs $need $k"
+  done
+  for dep in $(deps_own "$set"); do
     src=$(deps_source_of "$dep") || exit 2
     case $src in
       submodule:*)
@@ -239,7 +268,18 @@ deps_build_one() { # set dep tmp prefix
   PREFIX_MAP=$(deps_prefix_map "$tmp")
   export PREFIX DESTDIR STAGE SRC BUILD JOBS PREFIX_MAP
   # The environment was already cleaned by deps_init (same as for the key).
-  export PKG_CONFIG_LIBDIR="$STAGE/lib/pkgconfig"
+  PKG_CONFIG_LIBDIR="$STAGE/lib/pkgconfig"
+  DEPS_NEEDS_PATH=""   # needed sets' prefixes, ;-separated (deps_cmake)
+  local need p var
+  for need in $(deps_needs "$set"); do
+    p="$DEPS_CACHE/$(deps_key "$need")" || return 1
+    deps_complete "$p" || { echo "scripts/deps/sets.txt:1: error: $set needs $need, which is not built"; return 1; }
+    var=$(deps_prefix_var "$need")
+    eval "$var=\$p"; export "${var?}"
+    DEPS_NEEDS_PATH="$DEPS_NEEDS_PATH;$p"
+    PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR:$p/lib/pkgconfig"
+  done
+  export PKG_CONFIG_LIBDIR DEPS_NEEDS_PATH
   echo "== $set/$dep -> $PREFIX"
   deps_fetch "$dep" "$SRC" || return 1
   mkdir -p "$BUILD" "$STAGE"
@@ -259,7 +299,7 @@ deps_cmake() { # srcdir [cmake args...]
     -DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib \
     -DCMAKE_OSX_ARCHITECTURES="$DEPS_ARCH" \
     -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
-    -DCMAKE_PREFIX_PATH="$STAGE" \
+    -DCMAKE_PREFIX_PATH="$STAGE${DEPS_NEEDS_PATH:-}" \
     -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local" \
     -DCMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH=OFF \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
@@ -268,20 +308,28 @@ deps_cmake() { # srcdir [cmake args...]
     "$@" && cmake --build "$BUILD" -j "$JOBS" && DESTDIR="$DESTDIR" cmake --install "$BUILD"
 }
 
-deps_build_set() { # set: build if missing; prints one line
-  local set=$1 key final tmp dep members start secs
+DEPS_DONE=" "   # sets already handled by this deps.sh run
+deps_build_set() { # set: build if missing (needed sets first); one line per set
+  local set=$1 key final tmp dep members start secs need r
+  case $DEPS_DONE in *" $set "*) return 0 ;; esac
   key=$(deps_key "$set") || return 2
   final="$DEPS_CACHE/$key"
   start=$(date +%s)
   if deps_complete "$final"; then
+    DEPS_DONE="$DEPS_DONE$set "
     echo "DEPS $set: PASS (cached, 0s) $(deps_tilde "$final")"; return 0
   fi
-  members=$(deps_members "$set")
+  for need in $(deps_needs "$set"); do
+    deps_build_set "$need"; r=$?
+    deps_cleanup; DEPS_HELD_TMP=""; DEPS_HELD_LOCK=""
+    [ $r -eq 0 ] || { echo "DEPS $set: FAIL (needs $need)"; return $r; }
+  done
+  members=$(deps_own "$set")
   mkdir -p "$DEPS_CACHE"
   deps_lock "$final.lock"
   DEPS_HELD_LOCK="$final.lock"
   if deps_complete "$final"; then   # another worktree built it while we waited
-    deps_unlock "$final.lock"; DEPS_HELD_LOCK=""
+    deps_unlock "$final.lock"; DEPS_HELD_LOCK=""; DEPS_DONE="$DEPS_DONE$set "
     echo "DEPS $set: PASS (cached, $(( $(date +%s) - start ))s) $(deps_tilde "$final")"; return 0
   fi
   # Holding the lock, any other <key>.tmp.* is left over from a killed build.
@@ -304,6 +352,7 @@ deps_build_set() { # set: build if missing; prints one line
     echo "deps: $final appeared during the build without a manifest" >&2; return 1
   fi
   mv "$tmp/stage$final" "$final" || return 1
+  DEPS_DONE="$DEPS_DONE$set "
   secs=$(( $(date +%s) - start ))
   echo "DEPS $set: PASS (built, ${secs}s) $(deps_tilde "$final")"
 }

@@ -8,6 +8,11 @@
 #     morns::lua      liblua.a (Lua 5.3, LUA_COMPAT_5_2)
 #     morns::lo       liblo.a
 #     morns::sndfile  libsndfile.a (no external codecs)
+#   and, for set `supercollider`, the shared imported target
+#     morns::scsynth  libscsynth.dylib (install name @rpath/libscsynth.1.dylib)
+#                     with SC's common, plugin_interface and server headers;
+#   its prefix also has bin/sclang, bin/scsynth and share/SuperCollider/
+#   Resources/ (the binaries, class library, plugins/*.scx).
 #   Reconfigures when the key inputs change or a new key lands in the cache.
 #
 # morns_deps_skip(<target>)
@@ -60,6 +65,13 @@ function(morns_deps set)
           INTERFACE_COMPILE_DEFINITIONS "${defs}")
       endif()
     endforeach()
+  elseif(set STREQUAL "supercollider" AND NOT TARGET morns::scsynth)
+    set(inc "${dir}/include/SuperCollider")
+    add_library(morns::scsynth SHARED IMPORTED GLOBAL)
+    set_target_properties(morns::scsynth PROPERTIES
+      IMPORTED_LOCATION "${dir}/lib/libscsynth.1.dylib"
+      IMPORTED_SONAME "@rpath/libscsynth.1.dylib"
+      INTERFACE_INCLUDE_DIRECTORIES "${inc}/common;${inc}/plugin_interface;${inc}/server")
   endif()
 endfunction()
 
