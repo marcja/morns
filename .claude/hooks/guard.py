@@ -736,8 +736,71 @@ def gate_pr(sel, repo, d, assigns):
                 leave_for_marc(what, "changes the decision log in %s (%s)" % (cur, line.strip()))
 
 
-def check_gh(argv, d, root, env, via_xargs, assigns):
-    words = [w for w in argv[1:]]
+def strip_repo(words):
+    """Remove -R/--repo (any spelling, anywhere) from gh args; return (rest, repo)."""
+    rest, repo, i = [], "", 0
+    while i < len(words):
+        w = words[i]
+        i += 1
+        if w == "--":
+            rest.extend(words[i - 1 :])
+            break
+        if w in ("-R", "--repo"):
+            repo = words[i] if i < len(words) else ""
+            i += 1
+        elif w.startswith("--repo="):
+            repo = w[7:]
+        elif w.startswith("-R") and not w.startswith("--"):
+            repo = w[2:]
+        else:
+            rest.append(w)
+    return rest, repo
+
+
+def graphql_endpoint(ep):
+    ep = re.sub(r"^https?://[^/]+", "", ep).split("?")[0]
+    return ep.strip("/") == "graphql" or ep.strip("/").endswith("/api/graphql")
+
+
+def graphql_gate(opts, d, raw):
+    """Block a `gh api graphql` call that is, or may be, a merge mutation."""
+    fields = opts.get("-f", []) + opts.get("--raw-field", []) + opts.get("-F", []) + opts.get("--field", [])
+    text, unreadable, literal_query = raw, False, False
+    for f in fields:
+        k, _, v = f.partition("=")
+        if v.startswith("@"):
+            try:
+                with open(os.path.join(d, os.path.expanduser(v[1:])), encoding="utf-8") as fh:
+                    v = fh.read()
+            except (OSError, UnicodeDecodeError):
+                unreadable = True
+                continue
+        if "$(" in v or "`" in v:
+            unreadable = True
+        elif k == "query" and v.lstrip().startswith("query") and "mutation" not in v.lower():
+            literal_query = True
+        text += " " + v
+    for inp in opts.get("--input", []):
+        try:
+            with open(os.path.join(d, os.path.expanduser(inp)), encoding="utf-8") as fh:
+                text += fh.read()
+        except (OSError, UnicodeDecodeError):
+            unreadable = True
+    m = GRAPHQL_MERGE.search(text)
+    if m:
+        leave_for_marc("GraphQL %s" % m.group(1), "can't be checked: the hook can't map a "
+                       "node id to the PR's files; use `gh pr merge <n>` for ordinary PRs")
+    if unreadable or (not literal_query and (opts.get("--input") or not fields)):
+        leave_for_marc("a GraphQL call whose query can't be read", "may be a merge mutation and can't be "
+                       "checked (stdin, $(...) or an unreadable file); pass the query literally")
+
+
+def check_gh(argv, d, root, env, via_xargs, assigns, raw=""):
+    words, repo_opt = strip_repo(list(argv[1:]))
+    assigns = dict(assigns)
+    for k in ("GH_REPO", "GH_HOST"):
+        if k not in assigns and env.get(k) and env[k][0]:
+            assigns[k] = env[k][0]
     cmd = [w for w in words if not w.startswith("-")][:2]
     if not os.path.isdir(d):
         d = root or os.getcwd()
@@ -748,10 +811,14 @@ def check_gh(argv, d, root, env, via_xargs, assigns):
             return
         if via_xargs:
             leave_for_marc("gh pr merge under xargs", "can't be checked: the PR comes from stdin")
-        repo = (opts.get("-R") or opts.get("--repo") or [assigns.get("GH_REPO", "")])[-1]
+        repo = repo_opt or assigns.get("GH_REPO", "")
         sel = pos[0] if pos else ""
         sel = (expand(sel, env) or [sel])[0]
         gate_pr(sel, repo, d, assigns)
+        if "--auto" in opts and not any(opts.get("--match-head-commit", [])):
+            raise Blocked("merge-gate", "gh pr merge --auto without --match-head-commit <sha>: a later "
+                          "push to the branch could add owner-merge files and merge unchecked. "
+                          "Add --match-head-commit <sha> of the head you checked.")
     elif cmd[:1] == ["api"]:
         i = words.index("api")
         opts, pos = gh_options(words[i + 1 :], API_VALUE)
@@ -762,19 +829,10 @@ def check_gh(argv, d, root, env, via_xargs, assigns):
         method = (opts.get("-X") or opts.get("--method") or [""])[-1].upper()
         if not method:
             method = "POST" if fields or "--input" in opts else "GET"
-        if endpoint == "graphql":
-            text = " ".join(fields)
-            for inp in opts.get("--input", []):
-                try:
-                    with open(os.path.join(d, inp), encoding="utf-8") as f:
-                        text += f.read()
-                except (OSError, UnicodeDecodeError):
-                    pass
-            m = GRAPHQL_MERGE.search(text)
-            if m:
-                leave_for_marc("GraphQL %s" % m.group(1), "can't be checked: the hook can't map a "
-                               "node id to the PR's files; use `gh pr merge <n>` for ordinary PRs")
+        if graphql_endpoint(endpoint):
+            graphql_gate(opts, d, raw)
             return
+        endpoint = re.sub(r"^https?://[^/]+", "", endpoint)
         m = API_MERGE.search(endpoint)
         if not m or method in ("GET", "HEAD"):
             return
@@ -827,6 +885,11 @@ def check_script(cmd, d, root, depth=0, env=None):
             for w in argv:
                 k, v = w.split("=", 1)
                 env[k] = [v]
+        if argv[:1] in (["export"], ["declare"], ["typeset"], ["readonly"]):
+            for w in argv[1:]:
+                if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w):
+                    k, v = w.split("=", 1)
+                    env[k] = [v]
         if len(argv) >= 3 and argv[0] in ("for", "select") and argv[2] == "in":
             env[argv[1]] = argv[3:] or [""]
         full = argv
@@ -852,7 +915,7 @@ def check_script(cmd, d, root, depth=0, env=None):
         elif prog == "git":
             check_git(argv, d, env, via_xargs)
         elif prog == "gh":
-            check_gh(argv, d, root, env, via_xargs, assigns)
+            check_gh(argv, d, root, env, via_xargs, assigns, cmd)
         elif prog in SHELLS:
             for k in range(1, len(argv) - 1):
                 if argv[k].startswith("-") and not argv[k].startswith("--") and "c" in argv[k]:
