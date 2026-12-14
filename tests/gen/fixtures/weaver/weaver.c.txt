@@ -1,0 +1,78 @@
+// Fixture: a cut-down weaver.c with the shapes the parser must handle.
+static inline void _push_norns_func(const char *field, const char *func) {
+    lua_getglobal(lvm, "_norns");
+    lua_getfield(lvm, -1, field);
+}
+
+static inline void lua_register_norns(const char *name, int (*f)(lua_State *l)) {
+    lua_pushcfunction(lvm, f), lua_setfield(lvm, -2, name);
+}
+
+static void lua_register_norns_class(const char *class_name, const luaL_Reg *methods, const luaL_Reg *functions) {
+    for (const luaL_Reg *function = functions; function->name; function++) {
+        lua_register_norns(function->name, function->func);
+    }
+}
+
+void w_init(void) {
+    lua_newtable(lvm);
+
+    // levels
+    lua_register_norns("level_adc", &_set_level_adc);
+    lua_register_norns("level_dac", _set_level_dac);
+
+    // register screen funcs
+    // lua_register_norns("commented_out", &_nope);
+    lua_register_norns("screen_update", &_screen_update);
+
+    // image
+    lua_register_norns_class(_image_class_name, _image_methods, _image_functions);
+
+    // get the current high-resolution CPU time
+    lua_register_norns("get_time", &_get_time);
+}
+
+static luaL_Reg _image_methods[] = {
+    {"__gc", _image_free},
+    {"extents", _image_extents},
+    {NULL, NULL}
+};
+
+static luaL_Reg _image_functions[] = {
+    {"screen_load_png", _screen_load_png},
+    {"screen_create_image", _screen_create_image},
+    {NULL, NULL}
+};
+
+int _get_time(lua_State *l) {
+    return 1;
+}
+
+static int _set_level_adc(lua_State *l) {
+    return 0;
+}
+
+void w_handle_grid_key(int id, int x, int y, int state) {
+    _push_norns_func("grid", "key");
+    lua_pushinteger(lvm, id + 1);
+}
+
+void w_handle_key(const int n, const int val) {
+    lua_getglobal(lvm, "_norns");
+    lua_getfield(lvm, -1, "key");
+    lua_remove(lvm, -2);
+}
+
+void w_handle_clock_resume(const int coro_id, double value) {
+    lua_getglobal(lvm, "clock");
+    lua_getfield(lvm, -1, "resume");
+}
+
+void w_handle_grid_key_again(int id) {
+    _push_norns_func("grid", "key");
+}
+
+void w_handle_refresh(void) {
+    lua_getglobal(lvm, "refresh");
+    l_report(lvm, l_docall(lvm, 0, 0));
+}

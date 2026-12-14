@@ -18,7 +18,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 qr="$root/scripts/quiet-run.sh"
 
-all_steps="fmt lint_shell lint_python docs budgets submodules harness_logs deps shell_tests build test"
+all_steps="fmt lint_shell lint_python docs gen budgets submodules harness_logs deps shell_tests build test"
 mac_only=" deps build test "
 steps=${MORNS_CHECK_STEPS:-$all_steps}
 
@@ -54,6 +54,7 @@ sys.exit(bad)
 PY
 }
 step_docs()       { bash scripts/check-docs.sh; }
+step_gen()        { python3 -B tools/gen/gen.py --check; }
 step_budgets()    { bash scripts/check-doc-budgets.sh; }
 step_submodules() { bash scripts/check-submodules.sh; }
 step_harness_logs() { python3 scripts/harness_log.py ledger --validate && python3 scripts/harness_log.py friction --validate; }
