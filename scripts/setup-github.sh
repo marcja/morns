@@ -112,7 +112,7 @@ milestone "M6 Compatibility push"     "At least 80% of catalog scripts pass (exc
 
 # ---------------------------------------------------------------- ruleset
 step "Ruleset for main: PRs only, CI 'check' must pass, linear history, no force-push or deletion"
-if gh api "repos/$FULL/rulesets" --jq '.[].name' | grep -qx main; then
+if gh api "repos/$FULL/rulesets" --jq '.[].name' | grep -x main >/dev/null; then
   echo "ruleset 'main' exists; skipping"
 else
   gh api -X POST "repos/$FULL/rulesets" --input - >/dev/null <<'JSON'
