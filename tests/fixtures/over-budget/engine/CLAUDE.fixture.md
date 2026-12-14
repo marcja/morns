@@ -1,4 +1,4 @@
-# Fixture: over-budget per-directory CLAUDE.md (61 lines). Not agent context.
+# Fixture: over-budget per-directory file (61 lines), named CLAUDE.fixture.md so it is never loaded as context.
 filler line 2
 filler line 3
 filler line 4

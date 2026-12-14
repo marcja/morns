@@ -1,4 +1,4 @@
-# Fixture: over-budget root CLAUDE.md (151 lines). Not agent context; used by scripts/test-check-doc-budgets.sh.
+# Fixture: over-budget root file (151 lines), named CLAUDE.fixture.md so it is never loaded as context.
 filler line 2
 filler line 3
 filler line 4

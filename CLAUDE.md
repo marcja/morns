@@ -1,8 +1,8 @@
 # morns
 
 morns runs monome norns scripts, unmodified, inside a DAW as a macOS CLAP plugin.
-A thin plugin shell talks over shared memory to an out-of-process engine (one per
-plugin instance) that hosts a port of matron (Lua), crone/softcut and an embedded scsynth.
+A thin plugin shell talks over shared memory to an out-of-process engine process (one
+per plugin instance) that hosts a port of matron (Lua), crone/softcut and an embedded scsynth.
 Apple Silicon only, CLAP only, norns v2.9.4 baseline.
 Terms (matron, crone, vport, PSET, ...) are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
 
@@ -56,32 +56,35 @@ Coming with #8, not built yet: `just done <ticket>` and `just blocked <ticket> "
 form (options, recommendation, what it blocks), label `status:needs-decision`, and move to other
 unblocked work. Nothing may depend on a decision marked PROPOSED or OPEN in DESIGN.md.
 
-**Ledger and friction:** locations and helpers arrive with #11 (not merged yet). Until then,
+**Ledger and friction:** locations and helpers arrive with #11 (not built yet). Until then,
 report friction (failed commands, wrong assumptions, missing docs) in your hand-off.
 
 ## Decisions
 
 Settled decisions are ADRs in [docs/decisions/](docs/decisions/README.md); read the ones a
-ticket lists and treat them as closed. More are pending merge in PR #35: macOS 14.4 minimum,
+ticket lists and treat them as closed. Decisions #17–#20 become ADRs 0021–0024, pending merge in PR #35: macOS 14.4 minimum and
 pipelined bridge option, `_norns.platform()` value, the norns home path model with libc-level
 translation and bundled GNU tools, and the harness merge gate and push rule.
 Still open: #30 (clock time base), #31 (Stop gate).
 
 ## Invariants (not yet mechanically enforced)
 
-These hold for every change. Hooks (#8) and lints (#9) will take them over; then the line moves
-to "Enforced by".
+These hold for every change. Hooks (#8) and lints (#9) will take over the ones marked with
+their ticket; then the line moves to "Enforced by".
 
 - `third_party/**` and the vendored norns `lua/` tree stay pristine. Change behavior through
-  `overlay/lua/` or a patch file in `patches/`.
+  `overlay/lua/` or a patch file in `patches/`. (#8)
 - Accepted ADRs are append-only history: a change of mind is a new ADR that supersedes the old one.
-- Audio-thread code lives in `engine/rt/` and is `[[clang::nonblocking]]` (see engine/CLAUDE.md).
+  Agents write new ADRs as Proposed; Marc accepts them. (#8)
+- Audio-thread code lives in `engine/rt/` and is `[[clang::nonblocking]]` (see engine/CLAUDE.md). (#9)
 - The literal norns home path appears only in the path translator and its tests. Everywhere
-  else, call the translator.
-- Git: push feature branches freely. Pushing to `main`, force pushes, branch deletion,
-  `reset --hard` and `clean -f` stay with Marc.
+  else, call the translator. (#9)
+- Git: push feature branches freely. Pushing to `main`, force pushes, branch deletion (`branch -D`),
+  `reset --hard`, `clean -f` and `checkout .`/`restore .` stay with Marc (per #20, ADR pending in
+  PR #35). (#8)
 - norns, SuperCollider and CLAP internals come from `third_party/`, not the web. Web lookups are
   for things outside the repo (e.g. a macOS API); write what you learn into a doc.
+  (Stays prose; no hook planned.)
 
 ## Enforced by
 

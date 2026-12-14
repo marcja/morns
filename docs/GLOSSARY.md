@@ -13,7 +13,7 @@ _Avoid_: Lua engine, interpreter
 matron's C file that registers the `_norns.*` Lua bindings.
 
 **crone**:
-The norns audio process: the mixer, tape and effects around softcut and SuperCollider; morns runs a port of its DSP inside the engine process.
+The norns audio process: mixer, tape, effects and softcut, mixing in SuperCollider's output; morns runs a port of its DSP inside the engine process.
 _Avoid_: mixer (when the whole crone is meant)
 
 **softcut**:
@@ -24,7 +24,7 @@ A norns program (a Lua file plus assets) under `dust/code/`, run unmodified by m
 _Avoid_: app, patch, project
 
 **engine**:
-A norns SuperCollider synth definition that a script loads by name (`engine.name = "..."`).
+A SuperCollider class (`CroneEngine` subclass) that a script loads by name (`engine.name = "..."`); it exposes commands and polls to Lua.
 _Avoid_: using "engine" alone for the morns process; say **engine process**.
 
 **dust**:
@@ -42,13 +42,13 @@ A mapping from a MIDI CC to a script param, saved per script.
 _Avoid_: MIDI learn
 
 **vport**:
-One of the 16 virtual MIDI (or grid/arc) slots a script addresses, to which a real device is assigned.
+A numbered virtual slot a script addresses (16 for MIDI, 4 each for grid and arc), to which a real device is assigned.
 _Avoid_: port, device slot
 
 ## SuperCollider
 
 **scsynth**:
-The SuperCollider synthesis server; morns embeds it in the engine process.
+The SuperCollider synthesis server; a separate process on norns, embedded in the engine process on morns.
 
 **World**:
 One running scsynth instance's state; morns calls the World's block function from its RT audio thread.

@@ -6,7 +6,7 @@ It runs the bundled maiden server and relays maiden's REPL to one running instan
 
 ## Rules
 
-- On demand only: the plugin and engine work without the hub running. Quitting the hub
+- On demand only: the plugin and its engine process work without the hub running. Quitting the hub
   stops maiden.
 - maiden runs on localhost only, pointed at the morns dust folder, never a norns home path
   literal.
