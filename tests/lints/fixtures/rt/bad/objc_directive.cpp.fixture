@@ -1,0 +1,3 @@
+// expect: Objective-C
+@interface Foo
+@end

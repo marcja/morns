@@ -1,0 +1,2 @@
+// expect: Objective-C/GCD (NSString)
+[[clang::nonblocking]] void f() { NSString *s = nullptr; }

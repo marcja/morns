@@ -1,0 +1,2 @@
+// expect: std::string (std::string)
+[[clang::nonblocking]] void f() { std::string s("x"); }
