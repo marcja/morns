@@ -12,7 +12,13 @@
 #     morns::scsynth  libscsynth.dylib (install name @rpath/libscsynth.1.dylib)
 #                     with SC's common, plugin_interface and server headers;
 #   its prefix also has bin/sclang, bin/scsynth and share/SuperCollider/
-#   Resources/ (the binaries, class library, plugins/*.scx).
+#   Resources/ (the binaries, class library, plugins/*.scx);
+#   and, for set `cairo`, the static imported targets
+#     morns::cairo     libcairo.a (image surfaces, PNG, FreeType backend)
+#     morns::freetype  libfreetype.a
+#     morns::pixman    libpixman-1.a
+#     morns::png       libpng16.a (+ the SDK's zlib)
+#   where morns::cairo brings in the other three.
 #   Reconfigures when the key inputs change or a new key lands in the cache.
 #
 # morns_deps_skip(<target>)
@@ -72,6 +78,20 @@ function(morns_deps set)
       IMPORTED_LOCATION "${dir}/lib/libscsynth.1.dylib"
       IMPORTED_SONAME "@rpath/libscsynth.1.dylib"
       INTERFACE_INCLUDE_DIRECTORIES "${inc}/common;${inc}/plugin_interface;${inc}/server")
+  elseif(set STREQUAL "cairo" AND NOT TARGET morns::cairo)
+    foreach(spec "png;libpng16.a;libpng16;z" "freetype;libfreetype.a;freetype2;"
+                 "pixman;libpixman-1.a;pixman-1;" "cairo;libcairo.a;cairo;morns::png,morns::freetype,morns::pixman")
+      list(GET spec 0 name)
+      list(GET spec 1 lib)
+      list(GET spec 2 inc)
+      list(GET spec 3 links)
+      string(REPLACE "," ";" links "${links}")
+      add_library(morns::${name} STATIC IMPORTED GLOBAL)
+      set_target_properties(morns::${name} PROPERTIES
+        IMPORTED_LOCATION "${dir}/lib/${lib}"
+        INTERFACE_INCLUDE_DIRECTORIES "${dir}/include/${inc}"
+        INTERFACE_LINK_LIBRARIES "${links}")
+    endforeach()
   endif()
 endfunction()
 
