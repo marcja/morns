@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-d083",
+  "ticket": 27,
+  "time": "2026-12-14T21:28:03Z",
+  "kind": "env",
+  "what": "stylua 2.7.0 on PATH trips fmt; cached 2.6.0 got clobbered by my own bad symlink and was re-downloaded (sha-verified)",
+  "cost": "~10 min",
+  "cause": "Homebrew stylua newer than pin; my ln -sf into the cache dir",
+  "fix": "put the cache dir (the nested stylua-2.6.0-darwin_aarch64/) on PATH; never ln into ~/.cache/morns/tools"
+}
