@@ -7,7 +7,7 @@
 #   set `base`, defines the static imported targets
 #     morns::lua      liblua.a (Lua 5.3, LUA_COMPAT_5_2)
 #     morns::lo       liblo.a
-#     morns::sndfile  libsndfile.a (no external codecs)
+#     morns::sndfile  libsndfile.a (FLAC, Ogg/Vorbis, Opus, MPEG codecs merged in)
 #   and, for set `supercollider`, the shared imported target
 #     morns::scsynth  libscsynth.dylib (install name @rpath/libscsynth.1.dylib)
 #                     with SC's common, plugin_interface and server headers;
