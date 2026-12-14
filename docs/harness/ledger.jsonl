@@ -1,0 +1,8 @@
+{"ticket": "phase1-docs", "time": "2026-12-13", "outcome": "pr-open", "pr": 28, "tokens": 200338, "notes": "migrated from out/coordinator/ledger.jsonl:1; tokens = subagent_tokens; original outcome: PR opened"}
+{"ticket": "phase1-reviews", "time": "2026-12-13", "outcome": "other", "tokens": 725109, "notes": "migrated from out/coordinator/ledger.jsonl:2; tokens = subagent_tokens; original outcome: 4 reviews"}
+{"ticket": 3, "time": "2026-12-13", "outcome": "merged", "pr": 29, "tokens": 186638, "rework": 1, "friction": ["f-20261213-000e"], "notes": "migrated from out/coordinator/ledger.jsonl:3; tokens = subagent_tokens"}
+{"ticket": 4, "time": "2026-12-13", "outcome": "merged", "pr": 34, "tokens": 212000, "rework": 1, "notes": "migrated from out/coordinator/ledger.jsonl:4; tokens = subagent_tokens", "extra": {"brew": ["cmake", "ninja", "ccache", "shellcheck", "clang-format", "stylua", "llvm", "llvm@20"]}}
+{"ticket": 21, "time": "2026-12-13", "outcome": "merged", "pr": 36, "tokens": 222000, "rework": 0, "notes": "migrated from out/coordinator/ledger.jsonl:5; tokens = subagent_tokens"}
+{"ticket": 22, "time": "2026-12-13", "outcome": "pr-open", "pr": 37, "tokens": 175000, "rework": 1, "notes": "migrated from out/coordinator/ledger.jsonl:6; tokens = subagent_tokens; original outcome: ready, owner-merge"}
+{"ticket": 7, "time": "2026-12-13", "outcome": "merged", "pr": 40, "tokens": 187000, "rework": 1, "notes": "migrated from out/coordinator/ledger.jsonl:7; tokens = subagent_tokens"}
+{"ticket": 6, "time": "2026-12-13", "outcome": "merged", "pr": 38, "tokens": 330000, "rework": 2, "notes": "migrated from out/coordinator/ledger.jsonl:8; tokens = subagent_tokens"}

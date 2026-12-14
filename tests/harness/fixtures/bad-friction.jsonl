@@ -1,0 +1,6 @@
+{"id":"f-20261213-0001","ticket":4,"time":"2026-12-13","kind":"no-such-kind","what":"x","cost":"5m","cause":"x","fix":"x"}
+{"id":"f-20261213-0002","ticket":4,"time":"2026-12-13","kind":"env","what":"x","cost":"5m","fix":"x"}
+{"id":"f-20261213-0003","ticket":4,"time":"2026-12-13","kind":"env","what":"x","cost":"5m","cause":"x","fix":"x","root_cause":"old field"}
+{"id":"f-20261213-0003","ticket":4,"time":"2026-12-13","kind":"env","what":"duplicate id","cost":"5m","cause":"x","fix":"x"}
+{"id":"F1","ticket":4,"time":"2026-12-13","kind":"env","what":"x","cost":"5m","cause":"x","fix":"x"}
+{"id":"f-20261213-0006","ticket":4,"time":"2026-12-13","kind":"env","what":"","cost":"5m","cause":"x","fix":"x"}

@@ -75,6 +75,18 @@ why test:
     bash scripts/quiet-run.sh --relevant 40 "$log"
     echo "WHY $t: exit $rc, full log: $log"
 
+# Append a friction entry (HARNESS §8.1), or check the log with --validate [FILE].
+# e.g. just friction --kind env --what "..." --cost 5m --cause "..." --fix "..." [--ticket N] [--dry-run]
+[positional-arguments]
+friction *args:
+    python3 scripts/harness_log.py friction "$@"
+
+# Append a ticket ledger entry (HARNESS §1), or check the log with --validate [FILE].
+# e.g. just ledger --ticket 4 --pr 34 --outcome merged --tokens 212000 --rework 1 --friction f-20261213-0001
+[positional-arguments]
+ledger *args:
+    python3 scripts/harness_log.py ledger "$@"
+
 # Initialize submodules in this worktree, borrowing objects from the main checkout.
 worktree-init *args:
     bash scripts/worktree-init.sh {{args}}

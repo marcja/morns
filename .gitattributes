@@ -4,3 +4,5 @@
 *.flac binary
 *.scx binary
 # Golden audio/screen files may move to Git LFS in H0 if they grow large.
+# Parallel PRs append to the same logs; union merge keeps both sides (no conflict).
+docs/harness/*.jsonl merge=union
