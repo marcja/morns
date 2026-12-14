@@ -1,0 +1,2 @@
+// expect: allocation (delete)
+[[clang::nonblocking]] void f(int *p) { delete p; }

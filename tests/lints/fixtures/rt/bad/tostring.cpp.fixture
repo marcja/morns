@@ -1,0 +1,2 @@
+// expect: std::string (std::to_string)
+[[clang::nonblocking]] void f() { auto s = std::to_string(1); }

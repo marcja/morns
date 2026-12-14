@@ -1,0 +1,2 @@
+// expect: Objective-C file
+void f() {}

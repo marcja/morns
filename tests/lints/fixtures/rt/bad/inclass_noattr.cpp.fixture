@@ -1,0 +1,7 @@
+// expect: lacks [[clang::nonblocking]]
+class C {
+ public:
+  int get() const {
+    return 1;
+  }
+};
