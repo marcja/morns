@@ -43,6 +43,8 @@ Functions: `clock_init` 20, `clock_reference_init` 24, `clock_get_system_time` 2
 
 35 lines
 
+Types: `clock_source_t` 7, `clock_reference_t` 14
+
 ### `third_party/norns/matron/src/clocks/clock_crow.c`
 
 85 lines
@@ -56,6 +58,8 @@ Functions: `clock_crow_in_div` 23, `clock_crow_init` 30, `clock_crow_handle_cloc
 ### `third_party/norns/matron/src/clocks/clock_internal.c`
 
 278 lines
+
+Types: `clock_internal_tempo_t` 16
 
 Functions: `clock_internal_sleep` 41, `clock_internal_thread_run` 68, `clock_internal_start` 147, `clock_internal_init` 163, `clock_internal_set_tempo` 170, `clock_internal_restart` 179, `clock_internal_stop` 183, `clock_internal_get_beat` 187, `clock_internal_get_tempo` 191, `clock_internal_test_enable_threadless` 204, `clock_internal_test_tick_once` 209, `clock_internal_test_set_ticks` 237, `clock_internal_test_get_published_ticks` 242, `clock_internal_test_reset_published_ticks` 247, `clock_internal_test_stop_thread` 252, `clock_internal_test_get_last_sleep_s` 264, `clock_internal_test_get_last_next_tick_time` 268, `clock_internal_test_get_last_current_time` 272, `clock_internal_test_get_last_tick_duration` 276
 
@@ -86,6 +90,8 @@ Functions: `clock_midi_init` 19, `clock_midi_handle_clock` 27, `clock_midi_handl
 ### `third_party/norns/matron/src/clocks/clock_scheduler.c`
 
 270 lines
+
+Types: `clock_scheduler_event_type_t` 13, `clock_scheduler_event_t` 18
 
 Functions: `clock_scheduler_post_clock_resume_event` 37, `clock_scheduler_next_clock_beat` 44, `clock_scheduler_test_next_clock_beat` 59, `clock_scheduler_find_event` 64, `clock_scheduler_tick_thread_run` 87, `clock_scheduler_init` 127, `clock_scheduler_start` 138, `clock_scheduler_stop` 146, `clock_scheduler_join` 150, `clock_scheduler_schedule_sync` 158, `clock_scheduler_schedule_sleep` 193, `clock_scheduler_clear` 214, `clock_scheduler_clear_all` 227, `clock_scheduler_reschedule_sync_events` 238, `clock_scheduler_reset_sync_events` 256
 
@@ -119,7 +125,7 @@ Types: `dev` 15
 
 40 lines
 
-Types: `dev_common` 23
+Types: `device_t` 5, `dev_common` 23
 
 ### `third_party/norns/matron/src/device/device_crow.c`
 
@@ -161,6 +167,8 @@ Functions: `dev_lookup_path` 29, `dev_list_init` 50, `dev_list_add` 87, `dev_lis
 
 359 lines
 
+Types: `midi_input_state_t` 208
+
 Functions: `dev_midi_port_count` 14, `dev_midi_init` 56, `dev_midi_virtual_init` 113, `dev_midi_deinit` 135, `is_status_byte` 150, `is_status_real_time` 154, `midi_msg_len` 158, `midi_input_msg_post` 221, `midi_input_msg_start` 231, `midi_input_msg_end` 245, `midi_input_msg_acc` 250, `midi_input_msg_is_complete` 275, `dev_midi_consume_buffer` 279, `dev_midi_start` 307, `dev_midi_send` 352
 
 ### `third_party/norns/matron/src/device/device_midi.h`
@@ -189,7 +197,7 @@ Functions: `dev_monome_init` 38, `dev_monome_quad_idx` 97, `dev_monome_quad_offs
 
 55 lines
 
-Types: `dev_monome` 16
+Types: `device_monome_type_t` 10, `dev_monome` 16
 
 ### `third_party/norns/matron/src/device/device_serial.c`
 
@@ -213,7 +221,7 @@ Types: `event_custom_ops` 8
 
 445 lines
 
-Types: `event_common` 124, `event_exec_code_line` 129, `event_monome_add` 134, `event_monome_remove` 139, `event_grid_key` 144, `event_grid_tilt` 152, `event_arc_encoder_delta` 161, `event_arc_encoder_key` 168, `event_hid_add` 175, `event_hid_remove` 180, `event_hid_event` 185, `event_midi_add` 193, `event_midi_remove` 198, `event_midi_event` 203, `event_osc` 210, `event_metro` 218, `event_clock_resume` 224, `event_clock_start` 230, `event_clock_stop` 234, `event_key` 238, `event_battery` 244, `event_power` 250, `event_stat` 255, `event_enc` 266, `event_poll_value` 272, `event_poll_io_levels` 278, `event_poll_softcut_phase` 284, `event_tape_status` 290, `event_tape_file` 300, `event_poll_data` 305, `event_poll_wave` 313, `event_startup_ready_ok` 319, `event_startup_ready_timeout` 323, `event_crow_add` 327, `event_crow_remove` 332, `event_crow_event` 337, `event_system_cmd` 343, `event_softcut_render` 348, `event_softcut_position` 357, `event_serial_config` 363, `event_serial_add` 373, `event_serial_remove` 378, `event_serial_event` 384, `event_custom` 395, `event_data` 402
+Types: `event_t` 12, `quad_levels_t` 119, `event_common` 124, `event_exec_code_line` 129, `event_monome_add` 134, `event_monome_remove` 139, `event_grid_key` 144, `event_grid_tilt` 152, `event_arc_encoder_delta` 161, `event_arc_encoder_key` 168, `event_hid_add` 175, `event_hid_remove` 180, `event_hid_event` 185, `event_midi_add` 193, `event_midi_remove` 198, `event_midi_event` 203, `event_osc` 210, `event_metro` 218, `event_clock_resume` 224, `event_clock_start` 230, `event_clock_stop` 234, `event_key` 238, `event_battery` 244, `event_power` 250, `event_stat` 255, `event_enc` 266, `event_poll_value` 272, `event_poll_io_levels` 278, `event_poll_softcut_phase` 284, `event_tape_status` 290, `event_tape_file` 300, `event_poll_data` 305, `event_poll_wave` 313, `event_startup_ready_ok` 319, `event_startup_ready_timeout` 323, `event_crow_add` 327, `event_crow_remove` 332, `event_crow_event` 337, `event_system_cmd` 343, `event_softcut_render` 348, `event_softcut_position` 357, `event_serial_config` 363, `event_serial_add` 373, `event_serial_remove` 378, `event_serial_event` 384, `event_custom` 395, `event_data` 402
 
 ### `third_party/norns/matron/src/events.c`
 
@@ -305,6 +313,8 @@ Functions: `init_platform` 10, `platform` 34, `platform_name` 38, `platform_fact
 
 20 lines
 
+Types: `platform_t` 5
+
 ### `third_party/norns/matron/src/hardware/screen.c`
 
 719 lines
@@ -314,6 +324,8 @@ Functions: `screen_init` 84, `screen_text_right` 111, `screen_text_center` 118, 
 ### `third_party/norns/matron/src/hardware/screen.h`
 
 72 lines
+
+Types: `screen_surface_extents_t` 51
 
 ### `third_party/norns/matron/src/hardware/screen/screens.h`
 
@@ -336,6 +348,8 @@ Functions: `open_spi` 23, `ssd1322_write_command` 46, `ssd1322_thread_run` 106, 
 ### `third_party/norns/matron/src/hardware/screen/ssd1322.h`
 
 94 lines
+
+Types: `ssd1322_display_mode_t` 78
 
 ### `third_party/norns/matron/src/hardware/stat.c`
 
@@ -419,7 +433,7 @@ Functions: `set_need_reports` 133, `get_need_reports` 139, `o_query_startup` 148
 
 174 lines
 
-Types: `engine_command` 23, `engine_poll` 29, `engine_param` 35
+Types: `poll_type_t` 17, `engine_command` 23, `engine_poll` 29, `engine_param` 35
 
 ### `third_party/norns/matron/src/osc.c`
 
@@ -445,7 +459,7 @@ Functions: `screen_events_init` 35, `screen_event_data_init` 42, `screen_event_d
 
 108 lines
 
-Types: `se_int` 61, `se_doubles` 65, `se_buf` 75, `se_buf_doubles` 79, `se_buf_ints` 87, `screen_event_payload` 94, `screen_event_data` 102
+Types: `screen_event_id_t` 7, `se_int` 61, `se_doubles` 65, `se_buf` 75, `se_buf_doubles` 79, `se_buf_ints` 87, `screen_event_payload` 94, `screen_event_data` 102
 
 ### `third_party/norns/matron/src/screen_results.c`
 
@@ -457,7 +471,7 @@ Functions: `screen_results_init` 14, `screen_results_deinit` 19, `screen_results
 
 78 lines
 
-Types: `screen_results_common` 16, `screen_results_text_extents` 20, `screen_results_current_point` 32, `screen_results_peek` 38, `screen_results_context_new` 45, `screen_results_context_get_current` 50, `screen_results_surface_get_extents` 55, `screen_results_data` 60
+Types: `screen_results_t` 7, `screen_results_common` 16, `screen_results_text_extents` 20, `screen_results_current_point` 32, `screen_results_peek` 38, `screen_results_context_new` 45, `screen_results_context_get_current` 50, `screen_results_surface_get_extents` 55, `screen_results_data` 60
 
 ### `third_party/norns/matron/src/snd_file.c`
 
@@ -492,6 +506,8 @@ Functions: `diff` 8, `cpu_time_start` 20, `cpu_time_get_delta_ns` 24, `wall_time
 ### `third_party/norns/matron/src/weaver.c`
 
 3459 lines
+
+Types: `_image_t` 140
 
 Functions: `w_run_code` 66, `w_handle_exec_code_line` 71, `_push_norns_func` 331, `lua_register_norns` 340, `lua_register_norns_class` 344, `w_init` 377, `w_startup` 640, `w_post_startup` 645, `w_deinit` 650, `_screen_update` 673, `_screen_save` 684, `_screen_restore` 695, `_screen_font_face` 706, `_screen_font_size` 720, `_screen_aa` 733, `_screen_gamma` 746, `_screen_brightness` 759, `_screen_contrast` 772, `_screen_invert` 785, `_screen_level` 798, `_screen_line_width` 811, `_screen_line_cap` 824, `_screen_line_join` 837, `_screen_miter_limit` 850, `_screen_move` 864, `_screen_line` 879, `_screen_move_rel` 894, `_screen_line_rel` 909, `_screen_curve` 924, `_screen_curve_rel` 943, `_screen_arc` 962, `_screen_rect` 980, `_screen_stroke` 995, `_screen_fill` 1006, `_screen_text` 1018, `_screen_text_right` 1029, `_screen_text_center` 1040, `_screen_text_trim` 1051, `_screen_clear` 1064, `_screen_close` 1075, `_screen_text_extents` 1087, `_screen_export_png` 1116, `_screen_export_screenshot` 1129, `_screen_display_png` 1142, `_screen_peek` 1160, `_screen_poke` 1189, `_screen_rotate` 1212, `_screen_translate` 1226, `_screen_set_operator` 1240, `_image_new` 1275, `_image_context_focus` 1290, `__image_context_defocus` 1315, `_image_context_defocus` 1324, `_image_check` 1330, `_image_free` 1336, `_image_tostring` 1359, `_image_equals` 1371, `_image_extents` 1378, `_image_name` 1397, `_screen_create_image` 1412, `_screen_load_png` 1432, `_screen_display_image` 1450, `_screen_display_image_region` 1471, `_screen_current_point` 1487, `_gain_hp` 1506, `_adc_rev` 1514, `_osc_send` 1524, `_osc_send_crone` 1612, `_crow_send` 1673, `_serial_send` 1691, `_midi_send` 1714, `_midi_clock_receive` 1747, `_grid_set_led` 1766, `_arc_set_led` 1779, `_grid_all_led` 1798, `_arc_all_led` 1809, `_grid_set_rotation` 1818, `_grid_tilt_enable` 1833, `_grid_tilt_disable` 1847, `_monome_refresh` 1862, `_monome_intensity` 1876, `_grid_rows` 1891, `_grid_cols` 1904, `_load_engine` 1913, `_free_engine` 1921, `_send_command` 1928, `_request_engine_report` 1996, `_metro_start` 2005, `_metro_stop` 2038, `_metro_set_time` 2050, `_get_time` 2063, `_micro_sleep` 2074, `_call_grid_handler` 2087, `_clock_schedule_sleep` 2096, `_clock_schedule_sync` 2110, `_clock_cancel` 2124, `_clock_internal_set_tempo` 2131, `_clock_internal_start` 2138, `_clock_internal_stop` 2143, `_clock_crow_in_div` 2148, `_clock_link_get_number_of_peers` 2156, `_clock_link_set_tempo` 2162, `_clock_link_set_quantum` 2169, `_clock_link_set_transport_start` 2176, `_clock_link_set_transport_stop` 2181, `_clock_link_set_start_stop_sync` 2186, `_clock_set_source` 2194, `_clock_get_time_beats` 2201, `_clock_get_tempo` 2206, `_audio_get_cpu_load` 2211, `_audio_get_xrun_count` 2216, `_push_port_list` 2221, `_audio_get_input_ports` 2240, `_audio_get_output_ports` 2244, `_audio_get_port_connections` 2248, `_audio_connect` 2254, `_audio_disconnect` 2262, `_cpu_time_start_timer` 2270, `_cpu_time_get_delta` 2275, `_wall_time_start_timer` 2280, `_wall_time_get_delta` 2285, `w_handle_monome_add` 2293, `w_handle_monome_remove` 2306, `w_handle_grid_key` 2312, `w_handle_grid_tilt` 2316, `w_handle_arc_encoder_delta` 2326, `w_handle_arc_encoder_key` 2334, `w_handle_hid_add` 2342, `w_handle_hid_remove` 2376, `w_handle_hid_event` 2382, `w_handle_crow_add` 2391, `w_handle_crow_remove` 2403, `w_handle_crow_event` 2409, `w_handle_serial_config` 2417, `w_handle_serial_add` 2436, `w_handle_serial_remove` 2449, `w_handle_serial_event` 2456, `w_handle_midi_add` 2465, `w_handle_midi_remove` 2477, `w_handle_midi_event` 2483, `w_handle_osc_event` 2494, `_push_string_array` 2567, `w_handle_engine_report` 2579, `w_handle_startup_ready_ok` 2585, `w_handle_startup_ready_timeout` 2590, `_push_commands` 2597, `_push_polls` 2621, `w_handle_engine_loaded` 2650, `w_handle_metro` 2666, `w_handle_clock_resume` 2676, `w_handle_clock_start` 2685, `w_handle_clock_stop` 2690, `w_handle_key` 2696, `w_handle_enc` 2706, `w_handle_battery` 2716, `w_handle_power` 2726, `w_handle_stat` 2735, `w_handle_poll_value` 2750, `w_handle_poll_data` 2760, `w_handle_poll_io_levels` 2780, `w_handle_poll_softcut_phase` 2790, `w_handle_tape_status` 2800, `w_handle_tape_play_file` 2813, `w_handle_tape_rec_file` 2826, `w_handle_softcut_render` 2839, `w_handle_softcut_position` 2854, `w_handle_system_cmd` 2864, `w_handle_screen_refresh` 2872, `w_handle_custom_weave` 2877, `poll_set_state` 2884, `_start_poll` 2892, `_stop_poll` 2896, `_set_poll_time` 2900, `_request_poll_value` 2909, `_set_level_adc` 2918, `_set_level_dac` 2926, `_set_level_ext` 2934, `_set_level_monitor` 2942, `_set_monitor_mix_mono` 2950, `_set_monitor_mix_stereo` 2955, `_set_audio_pitch_on` 2960, `_set_audio_pitch_off` 2965, `_set_level_tape` 2970, `_tape_rec_open` 2978, `_tape_rec_start` 2986, `_tape_rec_pause` 2991, `_tape_rec_stop` 3003, `_tape_play_open` 3008, `_tape_play_start` 3016, `_tape_play_pause` 3021, `_tape_play_stop` 3033, `_tape_play_loop` 3038, `_poll_start_vu` 3050, `_poll_stop_vu` 3055, `_poll_start_cut_phase` 3060, `_poll_stop_cut_phase` 3065, `_poll_start_tape` 3070, `_poll_stop_tape` 3076, `_cut_enable` 3082, `_set_level_adc_cut` 3090, `_set_level_ext_cut` 3097, `_set_level_tape_cut` 3104, `_set_level_cut_rev` 3111, `_set_level_cut_master` 3118, `_set_level_cut` 3125, `_set_level_cut_cut` 3133, `_set_pan_cut` 3142, `_cut_buffer_clear` 3150, `_cut_buffer_clear_channel` 3155, `_cut_buffer_clear_region` 3162, `_cut_buffer_clear_region_channel` 3172, `_cut_buffer_copy_mono` 3183, `_cut_buffer_copy_stereo` 3197, `_cut_buffer_read_mono` 3209, `_cut_buffer_read_stereo` 3223, `_cut_buffer_write_mono` 3235, `_cut_buffer_write_stereo` 3245, `_cut_buffer_render` 3254, `_cut_query_position` 3264, `_cut_reset` 3271, `_set_cut_param` 3276, `_set_cut_param_ii` 3285, `_set_cut_param_iif` 3294, `_set_level_input_cut` 3304, `_set_rev_on` 3314, `_set_rev_off` 3319, `_set_level_monitor_rev` 3324, `_set_level_ext_rev` 3331, `_set_level_tape_rev` 3338, `_set_level_rev_dac` 3345, `_set_rev_param` 3352, `_set_comp_on` 3361, `_set_comp_off` 3366, `_set_comp_mix` 3371, `_set_comp_param` 3378, `_start_audio` 3386, `_restart_audio` 3391, `_sound_file_inspect` 3397, `_system_cmd` 3407, `_system_glob` 3414, `_platform` 3441, `_platform_factory` 3447, `_platform_shield` 3453
 
@@ -537,7 +553,7 @@ Functions: `Commands::Commands` 16, `Commands::post` 20, `Commands::post` 25, `C
 
 140 lines
 
-Types: `Commands` 16, `CommandPacket` 102
+Types: `Commands` 16, `Id` 19, `CommandPacket` 102
 
 ### `third_party/norns/crone/src/MixerClient.cpp`
 
@@ -549,7 +565,7 @@ Functions: `MixerClient::MixerClient` 16, `MixerClient::process` 20, `MixerClien
 
 246 lines
 
-Types: `MixerClient` 21, `TapeStatus` 24, `BusList` 63, `SmoothLevelList` 86, `StaticLevelList` 114, `EnabledList` 122
+Types: `MixerClient` 21, `TapeStatus` 24, `SourceId` 33, `SinkId` 36, `BusList` 63, `SmoothLevelList` 86, `StaticLevelList` 114, `EnabledList` 122
 
 ### `third_party/norns/crone/src/OscInterface.cpp`
 
@@ -585,7 +601,7 @@ Functions: `clamp` 12, `clamp` 19, `clamp` 24, `crone::SoftcutClient::SoftcutCli
 
 158 lines
 
-Types: `SoftcutClient` 18
+Types: `SoftcutClient` 18, `SourceId` 26
 
 ### `third_party/norns/crone/src/Tape.h`
 
@@ -629,9 +645,13 @@ Types: `Window` 12
 
 12 lines
 
+Types: `CompressorParam` 4
+
 ### `third_party/norns/crone/src/effects/ReverbParams.h`
 
 11 lines
+
+Types: `ReverbParam` 4
 
 ### `third_party/norns/crone/src/effects/StereoCompressor.h`
 
@@ -661,7 +681,7 @@ Softcut-lib: the buffer/voice DSP crone drives.
 
 54 lines
 
-Types: `FadeCurves` 14
+Types: `FadeCurves` 14, `Shape` 16
 
 ### `third_party/norns/crone/softcut/softcut-lib/include/softcut/Interpolate.h`
 
@@ -697,7 +717,7 @@ Types: `Softcut` 15
 
 87 lines
 
-Types: `SubHead` 22
+Types: `State` 19, `Action` 20, `SubHead` 22
 
 ### `third_party/norns/crone/softcut/softcut-lib/include/softcut/Svf.h`
 
@@ -709,7 +729,7 @@ Types: `Svf` 12
 
 60 lines
 
-Types: `TestBuffers` 12
+Types: `TestBuffers` 12, `Channel` 14
 
 ### `third_party/norns/crone/softcut/softcut-lib/include/softcut/Types.h`
 

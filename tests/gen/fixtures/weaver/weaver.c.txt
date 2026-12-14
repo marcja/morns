@@ -67,3 +67,12 @@ void w_handle_clock_resume(const int coro_id, double value) {
     lua_getglobal(lvm, "clock");
     lua_getfield(lvm, -1, "resume");
 }
+
+void w_handle_grid_key_again(int id) {
+    _push_norns_func("grid", "key");
+}
+
+void w_handle_refresh(void) {
+    lua_getglobal(lvm, "refresh");
+    l_report(lvm, l_docall(lvm, 0, 0));
+}

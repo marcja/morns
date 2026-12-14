@@ -2,7 +2,8 @@
 
   just gen           regenerate every file in docs/generated/
   just gen --check   exit 1 if a generated file is missing, stale, untracked by
-                     git, or if docs/generated/ holds a file no generator makes
+                     git, if docs/generated/ holds a file no generator makes, or
+                     if an `@morns` status marker is malformed, unknown or conflicting
 
 Generators are deterministic (no timestamps; submodule pins come from the
 superproject's gitlinks), so regenerating unchanged inputs is a no-op.
@@ -63,9 +64,15 @@ def _rel(path):
     return path if rel.startswith("..") else rel
 
 
-def check(gens, out, tracked=_git_tracked):
-    """Problems (strings) with the generated files in out; empty means clean."""
-    problems = []
+def marker_problems(root=ROOT):
+    """Bad, unknown or conflicting `@morns` status markers in overlay/ and engine/."""
+    return norns_api_coverage.marker_problems(norns_api_coverage.scan_markers(root),
+                                              norns_api_coverage.known_targets(root))
+
+
+def check(gens, out, tracked=_git_tracked, extra=()):
+    """Problems (strings) with the generated files in out, plus extra; empty means clean."""
+    problems = list(extra)
     for name in sorted(gens):
         path = os.path.join(out, name)
         if not os.path.isfile(path):
@@ -89,10 +96,13 @@ def main(argv):
         print("usage: just gen [--check]", file=sys.stderr)
         return 2
     gens = generators()
+    markers = marker_problems()
     if not argv:
         write(gens, OUT)
+        for p in markers:
+            print("GEN: warning: " + p)
         return 0
-    problems = check(gens, OUT)
+    problems = check(gens, OUT, extra=markers)
     for p in problems:
         print("GEN: " + p)
     if problems:

@@ -8,13 +8,7 @@ Inputs (all read-only):
   tools/survey/scan.json                  per-repo flags (only repo-level; per-function is #25)
   overlay/**, engine/**                   morns status of each function and module
 
-Status rules (first match wins):
-  1. a marker comment `@morns <ported|shimmed|stubbed> <target>` in any file under
-     overlay/ or engine/, where target is `_norns.<name>` or `core/<module>`;
-  2. ported:  engine/ C/C++ registers the function (lua_register_norns or a luaL_Reg
-              entry) or invokes the callback (_push_norns_func / lua_getfield on _norns);
-  3. shimmed: overlay/lua assigns `_norns.<name>`, or overlay/lua/core/<module>.lua exists;
-  4. missing.
+Status rules: tools/gen/README.md.
 
 Run through tools/gen/gen.py (`just gen`). stdlib only; macOS /usr/bin/python3 (3.9).
 """
@@ -46,7 +40,8 @@ _REG_ENTRY = re.compile(r'\{\s*"(\w+)"\s*,\s*&?\s*(\w+)\s*\}')
 _SECTION = re.compile(r"^\s*//\s*([^()]+?)\s*$")
 _CB_PUSH = re.compile(r'\b_push_norns_func\(\s*"(\w+)"\s*,\s*"(\w+)"\s*\)')
 _CB_GET = re.compile(r'\blua_getglobal\(\s*\w+\s*,\s*"_norns"\s*\)\s*;\s*lua_getfield\(\s*\w+\s*,\s*-1\s*,\s*"(\w+)"\s*\)')
-_MARKER = re.compile(r"@morns\s+(ported|shimmed|stubbed)\s+(_norns\.[\w.]+|core/[\w/]+)")
+_MARKER = re.compile(r"@morns\b[ \t]*(\S*)[ \t]*(\S*)")
+_GLOBAL = re.compile(r'\blua_getglobal\(\s*\w+\s*,\s*"(\w+)"\s*\)\s*;(?:\s*lua_getfield\(\s*\w+\s*,\s*-1\s*,\s*"(\w+)"\s*\))?')
 _LUA_DEF = re.compile(r"(?:\b_norns\.([\w.]+)\s*=(?!=)|\bfunction\s+_norns\.([\w.]+))")
 _LUA_USE = re.compile(r"\b_norns\.(\w+)\b(?!\s*=[^=])")
 
@@ -108,20 +103,37 @@ def parse_class_methods(text):
 
 
 def parse_callbacks(text):
-    """_norns.* Lua functions that matron calls: name (dotted), line, handler (C function)."""
+    """_norns.* Lua functions that matron calls: [{name (dotted), sites: [(line, C function)]}]."""
     src = csource.strip_comments(text)
     funcs = [(ln, n) for ln, k, n in csource.symbols(text) if k == "func"]
     found = [(m.start(), m.group(1) + "." + m.group(2)) for m in _CB_PUSH.finditer(src)]
     found += [(m.start(), m.group(1)) for m in _CB_GET.finditer(src)]
-    out = []
+    return _sites(src, funcs, found)
+
+
+def _sites(src, funcs, found):
+    """Merge (pos, name) hits by name: [{name, sites: [(line, enclosing C function)]}]."""
+    out, index = [], {}
     for pos, name in sorted(found):
         line = csource.line_of(src, pos)
         handler = ""
         for fl, fn in funcs:
             if fl <= line:
                 handler = fn
-        out.append({"name": name, "line": line, "handler": handler})
+        if name not in index:
+            index[name] = {"name": name, "sites": []}
+            out.append(index[name])
+        index[name]["sites"].append((line, handler))
     return out
+
+
+def parse_other_globals(text):
+    """Lua globals other than _norns that matron calls (e.g. clock.resume, refresh)."""
+    src = csource.strip_comments(text)
+    funcs = [(ln, n) for ln, k, n in csource.symbols(text) if k == "func"]
+    found = [(m.start(), m.group(1) + ("." + m.group(2) if m.group(2) else ""))
+             for m in _GLOBAL.finditer(src) if m.group(1) != "_norns"]
+    return _sites(src, funcs, found)
 
 
 def _walk(root, rel, exts):
@@ -138,20 +150,68 @@ def _read(path):
         return f.read()
 
 
-def scan_status(root):
-    """{target: status} for `_norns.<name>` and `core/<module>` targets with a non-missing status."""
-    markers, ported, shimmed = {}, set(), set()
+def scan_markers(root):
+    """Every `@morns <status> <target>` marker in overlay/ and engine/ sources.
+
+    [{status, target, where}] in path order; validate with marker_problems.
+    """
+    out = []
     for rel in ("overlay", "engine"):
         for p in _walk(root, rel, _C_EXTS + (".lua",)):
             text = _read(p)
             for m in _MARKER.finditer(text):
-                markers[m.group(2)] = m.group(1)
-            if rel == "engine" and p.endswith(_C_EXTS):
-                ported.update("_norns." + r["name"] for r in parse_registrations(text))
-                ported.update("_norns." + c["name"] for c in parse_callbacks(text))
-            if rel == "overlay" and p.endswith(".lua"):
-                for m in _LUA_DEF.finditer(_strip_lua_comments(text)):
-                    shimmed.add("_norns." + (m.group(1) or m.group(2)))
+                out.append({"status": m.group(1), "target": m.group(2),
+                            "where": "%s:%d" % (os.path.relpath(p, root).replace(os.sep, "/"),
+                                                csource.line_of(text, m.start()))})
+    return out
+
+
+def known_targets(root):
+    """Every valid marker target: registered functions, callbacks, lua/core modules."""
+    text = _read(os.path.join(root, WEAVER))
+    known = {"_norns." + r["name"] for r in parse_registrations(text)}
+    known |= {"_norns." + c["name"] for c in parse_callbacks(text)}
+    known |= {m for m, _ in core_modules(root)}
+    return known
+
+
+def marker_problems(markers, known):
+    """Problem strings for markers with a bad status, an unknown target, or conflicting statuses."""
+    problems, seen = [], {}
+    for mk in markers:
+        if mk["status"] not in STATUSES[:3]:
+            problems.append("bad marker status %r at %s (want ported, shimmed or stubbed)"
+                            % (mk["status"], mk["where"]))
+        elif mk["target"] not in known:
+            problems.append("marker target %r at %s is not a registered _norns function, "
+                            "callback or core module" % (mk["target"], mk["where"]))
+        else:
+            seen.setdefault(mk["target"], []).append(mk)
+    for target in sorted(seen):
+        if len({mk["status"] for mk in seen[target]}) > 1:
+            problems.append("conflicting markers for %s: %s" % (target, ", ".join(
+                "%s at %s" % (mk["status"], mk["where"]) for mk in seen[target])))
+    return problems
+
+
+def scan_status(root, registered=()):
+    """{target: status} for `_norns.<name>` and `core/<module>` targets with a non-missing status.
+
+    registered: names of C-registered _norns functions. Only those count as shimmed when
+    overlay/lua assigns them; callbacks are defined in Lua upstream too, so a Lua definition
+    of one is not a shim.
+    """
+    ported, shimmed = set(), set()
+    registered = set(registered)
+    for p in _walk(root, "engine", _C_EXTS):
+        text = _read(p)
+        ported.update("_norns." + r["name"] for r in parse_registrations(text))
+        ported.update("_norns." + c["name"] for c in parse_callbacks(text))
+    for p in _walk(root, "overlay", (".lua",)):
+        for m in _LUA_DEF.finditer(_strip_lua_comments(_read(p))):
+            name = m.group(1) or m.group(2)
+            if name in registered:
+                shimmed.add("_norns." + name)
     core = os.path.join(root, "overlay", "lua", "core")
     for p in _walk(root, os.path.join("overlay", "lua", "core"), (".lua",)):
         shimmed.add("core/" + os.path.relpath(p, core)[: -len(".lua")].replace(os.sep, "/"))
@@ -160,8 +220,20 @@ def scan_status(root):
         status[t] = "shimmed"
     for t in ported:
         status[t] = "ported"
-    status.update(markers)
+    for mk in scan_markers(root):
+        if mk["status"] in STATUSES[:3]:
+            status[mk["target"]] = mk["status"]
     return status
+
+
+def core_modules(root):
+    """[(core/<module>, line count)] for every lua/core/**/*.lua."""
+    core_dir = os.path.join(root, LUA, "core")
+    out = []
+    for p in _walk(root, LUA + "/core", (".lua",)):
+        rel = os.path.relpath(p, core_dir).replace(os.sep, "/")
+        out.append(("core/" + rel[: -len(".lua")], _read(p).count("\n")))
+    return out
 
 
 def _strip_lua_comments(text):
@@ -186,6 +258,8 @@ def scan_lua(root):
     uses, defs = {}, {}
     for p in _walk(root, LUA, (".lua",)):
         rel = os.path.relpath(p, base).replace(os.sep, "/")
+        if "test" in rel.split("/")[:-1]:
+            continue
         src = _strip_lua_comments(_read(p))
         for m in _LUA_USE.finditer(src):
             uses.setdefault(m.group(1), set()).add(rel)
@@ -199,6 +273,10 @@ def _code(s):
     return "`%s`" % s
 
 
+def _site_list(entry):
+    return ", ".join(":%d (`%s`)" % (ln, h) for ln, h in entry["sites"])
+
+
 def _status_counts(statuses):
     return " · ".join("%s %d" % (s, statuses.count(s)) for s in STATUSES)
 
@@ -209,15 +287,12 @@ def render(root, pin):
     methods = parse_class_methods(text)
     callbacks = parse_callbacks(text)
     defs_c = {n: ln for ln, k, n in csource.symbols(text) if k == "func"}
-    status = scan_status(root)
+    status = scan_status(root, {r["name"] for r in regs})
+    others = parse_other_globals(text)
     survey = load_survey(os.path.join(root, SCAN))
     uses, defs_lua = scan_lua(root)
     norns_repos = survey["flags"].get("_norns", [])
-    core_dir = os.path.join(root, LUA, "core")
-    modules = []
-    for p in _walk(root, LUA + "/core", (".lua",)):
-        rel = os.path.relpath(p, core_dir).replace(os.sep, "/")
-        modules.append(("core/" + rel[: -len(".lua")], _read(p).count("\n")))
+    modules = core_modules(root)
     reg_names = {r["name"] for r in regs}
     cb_names = {c["name"] for c in callbacks}
     lua_only = sorted(n for n in defs_lua if n not in reg_names and n not in cb_names)
@@ -233,12 +308,13 @@ def render(root, pin):
     w("")
     w("Every `_norns.*` function matron registers, every `_norns.*` callback it invokes, and every")
     w("Lua core module, with its morns status. Source: norns at `%s` (`third_party/norns`)." % pin)
-    w("Line numbers point into `%s` unless a path is given; Lua paths are under `%s/`." % (WEAVER, LUA))
+    w("Line numbers point into `%s` unless a path is given; Lua paths are under `%s/`" % (WEAVER, LUA))
+    w("(its `test/` directories are left out).")
     w("")
     w("Status: **ported** (engine/ registers or invokes it), **shimmed** (overlay/lua replaces it),")
     w("**stubbed** (present but does nothing useful), **missing**. A marker comment")
     w("`@morns <status> _norns.<name>` or `@morns <status> core/<module>` in overlay/ or engine/")
-    w("overrides the inferred status. Rules: `tools/gen/norns_api_coverage.py`.")
+    w("overrides the inferred status. Rules: `tools/gen/README.md`.")
     w("")
     w("## Summary")
     w("")
@@ -280,12 +356,20 @@ def render(root, pin):
     w("")
     w("Lua defines these; matron calls them from the C handler named here.")
     w("")
-    w("| Callback | Status | Invoked | C handler | Lua definitions |")
-    w("|---|---|---|---|---|")
+    w("| Callback | Status | Invoked (C handler) | Lua definitions |")
+    w("|---|---|---|---|")
     for c in callbacks:
         ldefs = ", ".join(_code(d) for d in defs_lua.get(c["name"], [])) or "—"
-        w("| `_norns.%s` | %s | :%d | `%s` | %s |" % (c["name"], st("_norns." + c["name"]), c["line"],
-                                                   c["handler"], ldefs))
+        w("| `_norns.%s` | %s | %s | %s |" % (c["name"], st("_norns." + c["name"]), _site_list(c), ldefs))
+    w("")
+    w("### Other Lua globals matron calls (%d)" % len(others))
+    w("")
+    w("Outside `_norns`, so they have no status here; port them with the callbacks above.")
+    w("")
+    w("| Global | Invoked (C handler) |")
+    w("|---|---|")
+    for c in others:
+        w("| `%s` | %s |" % (c["name"], _site_list(c)))
     w("")
     w("## `_norns.*` defined only in Lua (%d)" % len(lua_only))
     w("")

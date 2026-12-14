@@ -4,19 +4,20 @@
 
 Every `_norns.*` function matron registers, every `_norns.*` callback it invokes, and every
 Lua core module, with its morns status. Source: norns at `14bbeae8646c6717f6bb44c8cd60250bf94b6042` (`third_party/norns`).
-Line numbers point into `third_party/norns/matron/src/weaver.c` unless a path is given; Lua paths are under `third_party/norns/lua/`.
+Line numbers point into `third_party/norns/matron/src/weaver.c` unless a path is given; Lua paths are under `third_party/norns/lua/`
+(its `test/` directories are left out).
 
 Status: **ported** (engine/ registers or invokes it), **shimmed** (overlay/lua replaces it),
 **stubbed** (present but does nothing useful), **missing**. A marker comment
 `@morns <status> _norns.<name>` or `@morns <status> core/<module>` in overlay/ or engine/
-overrides the inferred status. Rules: `tools/gen/norns_api_coverage.py`.
+overrides the inferred status. Rules: `tools/gen/README.md`.
 
 ## Summary
 
 | Kind | Count | Status |
 |---|---|---|
 | `_norns.*` functions | 173 | ported 0 · shimmed 0 · stubbed 0 · missing 173 |
-| `_norns.*` callbacks | 44 | ported 0 · shimmed 0 · stubbed 0 · missing 44 |
+| `_norns.*` callbacks | 43 | ported 0 · shimmed 0 · stubbed 0 · missing 43 |
 | Lua core modules | 94 | ported 0 · shimmed 0 · stubbed 0 · missing 94 |
 
 Survey: 28 of 350 catalog repos call `_norns.*` directly (listed at the end).
@@ -48,15 +49,15 @@ C function line is its definition in `weaver.c`.
 | `_norns.comp_off` | missing | fx | :409 | `_set_comp_off` :3366 | `core/audio.lua` | ≤ 28 |
 | `_norns.comp_param` | missing | fx | :410 | `_set_comp_param` :3378 | `core/audio.lua` | ≤ 28 |
 | `_norns.comp_mix` | missing | fx | :411 | `_set_comp_mix` :3371 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_record_open` | missing | tape controls | :414 | `_tape_rec_open` :2978 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
-| `_norns.tape_record_start` | missing | tape controls | :415 | `_tape_rec_start` :2986 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
-| `_norns.tape_record_pause` | missing | tape controls | :416 | `_tape_rec_pause` :2991 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
-| `_norns.tape_record_stop` | missing | tape controls | :417 | `_tape_rec_stop` :3003 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
-| `_norns.tape_play_open` | missing | tape controls | :418 | `_tape_play_open` :3008 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
-| `_norns.tape_play_start` | missing | tape controls | :419 | `_tape_play_start` :3016 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
-| `_norns.tape_play_pause` | missing | tape controls | :420 | `_tape_play_pause` :3021 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
-| `_norns.tape_play_stop` | missing | tape controls | :421 | `_tape_play_stop` :3033 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
-| `_norns.tape_play_loop` | missing | tape controls | :422 | `_tape_play_loop` :3038 | `core/audio.lua`, `test/core/audio_test.lua`, `test/core/menu/tape_test.lua` | ≤ 28 |
+| `_norns.tape_record_open` | missing | tape controls | :414 | `_tape_rec_open` :2978 | `core/audio.lua` | ≤ 28 |
+| `_norns.tape_record_start` | missing | tape controls | :415 | `_tape_rec_start` :2986 | `core/audio.lua` | ≤ 28 |
+| `_norns.tape_record_pause` | missing | tape controls | :416 | `_tape_rec_pause` :2991 | `core/audio.lua` | ≤ 28 |
+| `_norns.tape_record_stop` | missing | tape controls | :417 | `_tape_rec_stop` :3003 | `core/audio.lua` | ≤ 28 |
+| `_norns.tape_play_open` | missing | tape controls | :418 | `_tape_play_open` :3008 | `core/audio.lua` | ≤ 28 |
+| `_norns.tape_play_start` | missing | tape controls | :419 | `_tape_play_start` :3016 | `core/audio.lua` | ≤ 28 |
+| `_norns.tape_play_pause` | missing | tape controls | :420 | `_tape_play_pause` :3021 | `core/audio.lua` | ≤ 28 |
+| `_norns.tape_play_stop` | missing | tape controls | :421 | `_tape_play_stop` :3033 | `core/audio.lua` | ≤ 28 |
+| `_norns.tape_play_loop` | missing | tape controls | :422 | `_tape_play_loop` :3038 | `core/audio.lua` | ≤ 28 |
 | `_norns.poll_start_vu` | missing | polls | :425 | `_poll_start_vu` :3050 | `core/startup.lua` | ≤ 28 |
 | `_norns.poll_stop_vu` | missing | polls | :426 | `_poll_stop_vu` :3055 | — | ≤ 28 |
 | `_norns.poll_start_cut_phase` | missing | polls | :427 | `_poll_start_cut_phase` :3060 | `core/softcut.lua` | ≤ 28 |
@@ -216,56 +217,66 @@ C function line is its definition in `weaver.c`.
 | `extents` | `_image_methods` | :1261 | `_image_extents` :1378 |
 | `name` | `_image_methods` | :1262 | `_image_name` :1397 |
 
-## `_norns.*` callbacks matron invokes (44)
+## `_norns.*` callbacks matron invokes (43)
 
 Lua defines these; matron calls them from the C handler named here.
 
-| Callback | Status | Invoked | C handler | Lua definitions |
-|---|---|---|---|---|
-| `_norns.grid.key` | missing | :2088 | `_call_grid_handler` | `core/grid.lua:215`, `core/norns.lua:30` |
-| `_norns.monome.add` | missing | :2298 | `w_handle_monome_add` | `core/startup.lua:66` |
-| `_norns.monome.remove` | missing | :2307 | `w_handle_monome_remove` | `core/startup.lua:71` |
-| `_norns.grid.tilt` | missing | :2317 | `w_handle_grid_tilt` | `core/grid.lua:233` |
-| `_norns.arc.delta` | missing | :2327 | `w_handle_arc_encoder_delta` | `core/arc.lua:227`, `core/norns.lua:34` |
-| `_norns.arc.key` | missing | :2335 | `w_handle_arc_encoder_key` | `core/arc.lua:245`, `core/norns.lua:35` |
-| `_norns.hid.add` | missing | :2347 | `w_handle_hid_add` | `core/hid.lua:151`, `core/norns.lua:39` |
-| `_norns.hid.remove` | missing | :2377 | `w_handle_hid_remove` | `core/hid.lua:158` |
-| `_norns.hid.event` | missing | :2383 | `w_handle_hid_event` | `core/hid.lua:171`, `core/norns.lua:40` |
-| `_norns.crow.add` | missing | :2396 | `w_handle_crow_add` | `core/crow.lua:9` |
-| `_norns.crow.remove` | missing | :2404 | `w_handle_crow_remove` | `core/crow.lua:21` |
-| `_norns.crow.event` | missing | :2411 | `w_handle_crow_event` | `core/crow.lua:27` |
-| `_norns.serial.match` | missing | :2418 | `w_handle_serial_config` | `core/serial.lua:84` |
-| `_norns.serial.add` | missing | :2441 | `w_handle_serial_add` | `core/serial.lua:103` |
-| `_norns.serial.remove` | missing | :2450 | `w_handle_serial_remove` | `core/serial.lua:107` |
-| `_norns.serial.event` | missing | :2458 | `w_handle_serial_event` | `core/serial.lua:111` |
-| `_norns.midi.add` | missing | :2470 | `w_handle_midi_add` | `core/midi.lua:440` |
-| `_norns.midi.remove` | missing | :2478 | `w_handle_midi_remove` | `core/midi.lua:449` |
-| `_norns.midi.event` | missing | :2484 | `w_handle_midi_event` | `core/midi.lua:461` |
-| `_norns.osc.event` | missing | :2503 | `w_handle_osc_event` | `core/osc.lua:112` |
-| `_norns.report.engines` | missing | :2580 | `w_handle_engine_report` | `core/norns.lua:53` |
-| `_norns.startup_status.ok` | missing | :2586 | `w_handle_startup_ready_ok` | `core/norns.lua:71`, `core/startup.lua:77` |
-| `_norns.startup_status.timeout` | missing | :2591 | `w_handle_startup_ready_timeout` | `core/norns.lua:72`, `core/startup.lua:90` |
-| `_norns.report.commands` | missing | :2651 | `w_handle_engine_loaded` | `core/norns.lua:56` |
-| `_norns.report.polls` | missing | :2655 | `w_handle_engine_loaded` | `core/norns.lua:60` |
-| `_norns.report.did_engine_load` | missing | :2659 | `w_handle_engine_loaded` | `core/engine.lua:94`, `core/engine.lua:100`, `core/norns.lua:67` |
-| `_norns.metro` | missing | :2667 | `w_handle_metro` | `core/metro.lua:165` |
-| `_norns.clock.start` | missing | :2686 | `w_handle_clock_start` | `core/clock.lua:198` |
-| `_norns.clock.stop` | missing | :2691 | `w_handle_clock_stop` | `core/clock.lua:204` |
-| `_norns.key` | missing | :2697 | `w_handle_key` | `core/menu.lua:128`, `core/norns.lua:24` |
-| `_norns.enc` | missing | :2707 | `w_handle_enc` | `core/norns.lua:26`, `core/norns.lua:140` |
-| `_norns.battery` | missing | :2717 | `w_handle_battery` | `core/norns.lua:105` |
-| `_norns.power` | missing | :2727 | `w_handle_power` | `core/norns.lua:117` |
-| `_norns.stat` | missing | :2737 | `w_handle_stat` | `core/norns.lua:123` |
-| `_norns.poll` | missing | :2752 | `w_handle_poll_value` | `core/norns.lua:75` |
-| `_norns.poll` | missing | :2761 | `w_handle_poll_data` | `core/norns.lua:75` |
-| `_norns.vu` | missing | :2781 | `w_handle_poll_io_levels` | `core/norns.lua:86`, `core/menu/mix.lua:127`, `core/menu/mix.lua:142` |
-| `_norns.softcut_phase` | missing | :2792 | `w_handle_poll_softcut_phase` | `core/norns.lua:90`, `core/softcut.lua:372` |
-| `_norns.tape_status` | missing | :2801 | `w_handle_tape_status` | `core/norns.lua:96`, `core/startup.lua:38`, `test/core/menu/tape_test.lua:131` |
-| `_norns.tape_play_file` | missing | :2814 | `w_handle_tape_play_file` | `core/norns.lua:97`, `core/startup.lua:41`, `test/core/menu/tape_test.lua:132` |
-| `_norns.tape_rec_file` | missing | :2827 | `w_handle_tape_rec_file` | `core/norns.lua:98`, `core/startup.lua:44`, `test/core/menu/tape_test.lua:133` |
-| `_norns.softcut_render` | missing | :2840 | `w_handle_softcut_render` | `core/norns.lua:92`, `core/softcut.lua:386` |
-| `_norns.softcut_position` | missing | :2855 | `w_handle_softcut_position` | `core/norns.lua:93`, `core/softcut.lua:396` |
-| `_norns.system_cmd_capture` | missing | :2865 | `w_handle_system_cmd` | `core/norns.lua:229` |
+| Callback | Status | Invoked (C handler) | Lua definitions |
+|---|---|---|---|
+| `_norns.grid.key` | missing | :2088 (`_call_grid_handler`) | `core/grid.lua:215`, `core/norns.lua:30` |
+| `_norns.monome.add` | missing | :2298 (`w_handle_monome_add`) | `core/startup.lua:66` |
+| `_norns.monome.remove` | missing | :2307 (`w_handle_monome_remove`) | `core/startup.lua:71` |
+| `_norns.grid.tilt` | missing | :2317 (`w_handle_grid_tilt`) | `core/grid.lua:233` |
+| `_norns.arc.delta` | missing | :2327 (`w_handle_arc_encoder_delta`) | `core/arc.lua:227`, `core/norns.lua:34` |
+| `_norns.arc.key` | missing | :2335 (`w_handle_arc_encoder_key`) | `core/arc.lua:245`, `core/norns.lua:35` |
+| `_norns.hid.add` | missing | :2347 (`w_handle_hid_add`) | `core/hid.lua:151`, `core/norns.lua:39` |
+| `_norns.hid.remove` | missing | :2377 (`w_handle_hid_remove`) | `core/hid.lua:158` |
+| `_norns.hid.event` | missing | :2383 (`w_handle_hid_event`) | `core/hid.lua:171`, `core/norns.lua:40` |
+| `_norns.crow.add` | missing | :2396 (`w_handle_crow_add`) | `core/crow.lua:9` |
+| `_norns.crow.remove` | missing | :2404 (`w_handle_crow_remove`) | `core/crow.lua:21` |
+| `_norns.crow.event` | missing | :2411 (`w_handle_crow_event`) | `core/crow.lua:27` |
+| `_norns.serial.match` | missing | :2418 (`w_handle_serial_config`) | `core/serial.lua:84` |
+| `_norns.serial.add` | missing | :2441 (`w_handle_serial_add`) | `core/serial.lua:103` |
+| `_norns.serial.remove` | missing | :2450 (`w_handle_serial_remove`) | `core/serial.lua:107` |
+| `_norns.serial.event` | missing | :2458 (`w_handle_serial_event`) | `core/serial.lua:111` |
+| `_norns.midi.add` | missing | :2470 (`w_handle_midi_add`) | `core/midi.lua:440` |
+| `_norns.midi.remove` | missing | :2478 (`w_handle_midi_remove`) | `core/midi.lua:449` |
+| `_norns.midi.event` | missing | :2484 (`w_handle_midi_event`) | `core/midi.lua:461` |
+| `_norns.osc.event` | missing | :2503 (`w_handle_osc_event`) | `core/osc.lua:112` |
+| `_norns.report.engines` | missing | :2580 (`w_handle_engine_report`) | `core/norns.lua:53` |
+| `_norns.startup_status.ok` | missing | :2586 (`w_handle_startup_ready_ok`) | `core/norns.lua:71`, `core/startup.lua:77` |
+| `_norns.startup_status.timeout` | missing | :2591 (`w_handle_startup_ready_timeout`) | `core/norns.lua:72`, `core/startup.lua:90` |
+| `_norns.report.commands` | missing | :2651 (`w_handle_engine_loaded`) | `core/norns.lua:56` |
+| `_norns.report.polls` | missing | :2655 (`w_handle_engine_loaded`) | `core/norns.lua:60` |
+| `_norns.report.did_engine_load` | missing | :2659 (`w_handle_engine_loaded`) | `core/engine.lua:94`, `core/engine.lua:100`, `core/norns.lua:67` |
+| `_norns.metro` | missing | :2667 (`w_handle_metro`) | `core/metro.lua:165` |
+| `_norns.clock.start` | missing | :2686 (`w_handle_clock_start`) | `core/clock.lua:198` |
+| `_norns.clock.stop` | missing | :2691 (`w_handle_clock_stop`) | `core/clock.lua:204` |
+| `_norns.key` | missing | :2697 (`w_handle_key`) | `core/menu.lua:128`, `core/norns.lua:24` |
+| `_norns.enc` | missing | :2707 (`w_handle_enc`) | `core/norns.lua:26`, `core/norns.lua:140` |
+| `_norns.battery` | missing | :2717 (`w_handle_battery`) | `core/norns.lua:105` |
+| `_norns.power` | missing | :2727 (`w_handle_power`) | `core/norns.lua:117` |
+| `_norns.stat` | missing | :2737 (`w_handle_stat`) | `core/norns.lua:123` |
+| `_norns.poll` | missing | :2752 (`w_handle_poll_value`), :2761 (`w_handle_poll_data`) | `core/norns.lua:75` |
+| `_norns.vu` | missing | :2781 (`w_handle_poll_io_levels`) | `core/norns.lua:86`, `core/menu/mix.lua:127`, `core/menu/mix.lua:142` |
+| `_norns.softcut_phase` | missing | :2792 (`w_handle_poll_softcut_phase`) | `core/norns.lua:90`, `core/softcut.lua:372` |
+| `_norns.tape_status` | missing | :2801 (`w_handle_tape_status`) | `core/norns.lua:96`, `core/startup.lua:38` |
+| `_norns.tape_play_file` | missing | :2814 (`w_handle_tape_play_file`) | `core/norns.lua:97`, `core/startup.lua:41` |
+| `_norns.tape_rec_file` | missing | :2827 (`w_handle_tape_rec_file`) | `core/norns.lua:98`, `core/startup.lua:44` |
+| `_norns.softcut_render` | missing | :2840 (`w_handle_softcut_render`) | `core/norns.lua:92`, `core/softcut.lua:386` |
+| `_norns.softcut_position` | missing | :2855 (`w_handle_softcut_position`) | `core/norns.lua:93`, `core/softcut.lua:396` |
+| `_norns.system_cmd_capture` | missing | :2865 (`w_handle_system_cmd`) | `core/norns.lua:229` |
+
+### Other Lua globals matron calls (4)
+
+Outside `_norns`, so they have no status here; port them with the callbacks above.
+
+| Global | Invoked (C handler) |
+|---|---|
+| `_startup` | :641 (`w_startup`) |
+| `_post_startup` | :646 (`w_post_startup`) |
+| `clock.resume` | :2677 (`w_handle_clock_resume`) |
+| `refresh` | :2873 (`w_handle_screen_refresh`) |
 
 ## `_norns.*` defined only in Lua (21)
 

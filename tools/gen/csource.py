@@ -58,20 +58,46 @@ _TYPE_RE = re.compile(
     r"^\s*(?:typedef\s+)?(?:class|struct|union|enum(?:\s+class)?)\s+"
     r"([A-Za-z_]\w*)\s*(?:final\s*)?(?::[^;{]*)?(?:\{.*)?$"
 )
+_ANON_TYPEDEF = re.compile(r"^\s*typedef\s+(?:struct|union|enum)\s*(?:\{.*)?$")
 _NAME_BEFORE_PAREN = re.compile(r"((?:[A-Za-z_~]\w*::)*(?:operator\s*\S+?|~?[A-Za-z_]\w*))\s*$")
+
+
+def _typedef_name(src, pos):
+    """The name after the closing brace of the typedef body starting at or after pos."""
+    i = src.find("{", pos)
+    depth = 0
+    while 0 <= i < len(src):
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+            if depth == 0:
+                m = re.match(r"\s*([A-Za-z_]\w*)\s*[;,\[]", src[i + 1:])
+                return m.group(1) if m else None
+        i += 1
+    return None
 
 
 def symbols(text, lookahead=12):
     """Return [(line, kind, name)] for definitions in C/C++ source text.
 
-    kind is "type" (class/struct/union/enum with a body) or "func" (a function
+    kind is "type" (class/struct/union/enum with a body; an anonymous
+    `typedef struct {...} name;` is listed under name) or "func" (a function
     definition starting in column 0). Prototypes, macros, variables and code in
     comments are skipped. Sorted by line.
     """
     src = strip_comments(text)
     lines = src.split("\n")
+    starts = [0]
+    for line in lines:
+        starts.append(starts[-1] + len(line) + 1)
     found = []
     for i, line in enumerate(lines):
+        if _ANON_TYPEDEF.match(line):
+            name = _typedef_name(src, starts[i])
+            if name:
+                found.append((i + 1, "type", name))
+            continue
         m = _TYPE_RE.match(line)
         if m:
             found.append((i + 1, "type", m.group(1)))

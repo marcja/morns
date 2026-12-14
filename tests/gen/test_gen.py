@@ -55,17 +55,19 @@ class Symbols(unittest.TestCase):
 
     def test_types(self):
         types = [n for k, n in self.names if k == "type"]
-        self.assertEqual(types, ["Voice", "SC_Driver", "State"])
+        self.assertEqual(types, ["anon_t", "Voice", "SC_Driver", "State", "event_t"])
 
     def test_line_numbers(self):
         lines = {n: ln for ln, _, n in self.syms}
         self.assertEqual(lines["helper"], 25)
         self.assertEqual(lines["clampit"], 34)
         self.assertEqual(lines["Voice"], 14)
+        self.assertEqual(lines["anon_t"], 10)  # the typedef line, named from `} anon_t;`
+        self.assertEqual(lines["event_t"], 58)
 
     def test_skips_prototypes_comments_macros(self):
         flat = [n for _, n in self.names]
-        for absent in ("fake_in_comment", "declared_only", "NOT_A_FUNCTION", "anon_t"):
+        for absent in ("fake_in_comment", "declared_only", "NOT_A_FUNCTION"):
             self.assertNotIn(absent, flat)
         self.assertEqual(flat.count("helper"), 1)
 
@@ -104,8 +106,16 @@ class Registrations(unittest.TestCase):
 
     def test_callbacks(self):
         cbs = cov.parse_callbacks(WEAVER)
-        self.assertEqual([(c["name"], c["line"], c["handler"]) for c in cbs],
-                         [("grid.key", 56, "w_handle_grid_key"), ("key", 61, "w_handle_key")])
+        # one entry per name; every call site listed
+        self.assertEqual([(c["name"], c["sites"]) for c in cbs],
+                         [("grid.key", [(56, "w_handle_grid_key"), (72, "w_handle_grid_key_again")]),
+                          ("key", [(61, "w_handle_key")])])
+
+    def test_other_globals(self):
+        others = cov.parse_other_globals(WEAVER)
+        self.assertEqual([(c["name"], c["sites"]) for c in others],
+                         [("clock.resume", [(67, "w_handle_clock_resume")]),
+                          ("refresh", [(76, "w_handle_refresh")])])
 
 
 class Status(unittest.TestCase):
@@ -126,7 +136,7 @@ class Status(unittest.TestCase):
         self.write("engine/matron/stubs.c", "// @morns stubbed _norns.get_time\n")
         self.write("overlay/lua/core/softcut.lua", "-- wraps upstream softcut\n")
         self.write("overlay/lua/core/clock.lua", "-- @morns stubbed core/clock\n_norns.level_dac = function() end\n")
-        st = cov.scan_status(self.tmp)
+        st = cov.scan_status(self.tmp, {"level_adc", "level_dac", "get_time", "screen_update"})
         self.assertEqual(st.get("_norns.level_adc"), "ported")
         self.assertEqual(st.get("_norns.grid.key"), "ported")
         self.assertEqual(st.get("_norns.get_time"), "stubbed")
@@ -134,6 +144,32 @@ class Status(unittest.TestCase):
         self.assertEqual(st.get("core/softcut"), "shimmed")
         self.assertEqual(st.get("core/clock"), "stubbed")
         self.assertIsNone(st.get("_norns.screen_update"))
+
+    def test_overlay_callback_definition_is_not_a_shim(self):
+        # A copied upstream core/norns.lua defines callbacks; only C-registered names shim.
+        self.write("overlay/lua/core/norns.lua",
+                   "_norns.key = function(n, z) end\n_norns.grid.key = function() end\n"
+                   "_norns.level_adc = function() end\n")
+        st = cov.scan_status(self.tmp, {"level_adc"})
+        self.assertIsNone(st.get("_norns.key"))
+        self.assertIsNone(st.get("_norns.grid.key"))
+        self.assertEqual(st.get("_norns.level_adc"), "shimmed")
+        self.assertEqual(st.get("core/norns"), "shimmed")
+
+    def test_marker_problems(self):
+        self.write("overlay/lua/a.lua", "-- @morns ported _norns.screen_txt\n-- @morns stubbed _norns.get_time.\n"
+                   "-- @morns done core/clock\n-- @morns stubbed core/clock\n")
+        self.write("engine/matron/b.c", "// @morns ported core/clock\n// @morns ported _norns.key\n")
+        known = {"_norns.get_time", "_norns.key", "core/clock"}
+        markers = cov.scan_markers(self.tmp)
+        self.assertEqual([m["where"] for m in markers][:2], ["overlay/lua/a.lua:1", "overlay/lua/a.lua:2"])
+        problems = cov.marker_problems(markers, known)
+        self.assertEqual(len(problems), 4, problems)
+        self.assertIn("'_norns.screen_txt'", problems[0])
+        self.assertIn("'_norns.get_time.'", problems[1])
+        self.assertIn("bad marker status 'done'", problems[2])
+        self.assertIn("conflicting markers for core/clock", problems[3])
+        self.assertEqual(cov.marker_problems([markers[4]], known), [])
 
     def test_marker_beats_engine(self):
         self.write("engine/matron/weaver.c",
@@ -190,6 +226,8 @@ class Driver(unittest.TestCase):
         problems = gen.check(self.gens, self.out, tracked=lambda p: not p.endswith("b.md"))
         self.assertEqual(len(problems), 1)
         self.assertIn("untracked", problems[0])
+        self.assertEqual(gen.check(self.gens, self.out, tracked=lambda p: True, extra=["bad marker"]),
+                         ["bad marker"])
 
 
 @unittest.skipUnless(os.path.isfile(os.path.join(ROOT, cov.WEAVER)), "third_party/norns not checked out")
@@ -200,6 +238,15 @@ class RealTree(unittest.TestCase):
         regs = cov.parse_registrations(read(os.path.join(ROOT, cov.WEAVER)))
         self.assertEqual(len(regs), 173)
         self.assertEqual(len({r["name"] for r in regs}), 173)
+
+    def test_lua_test_dirs_excluded(self):
+        uses, defs = cov.scan_lua(ROOT)
+        files = set(f for v in uses.values() for f in v) | set(d for v in defs.values() for d in v)
+        self.assertTrue(files)
+        self.assertFalse([f for f in files if "test/" in f])
+
+    def test_no_marker_problems(self):
+        self.assertEqual(gen.marker_problems(ROOT), [])
 
     def test_rendered_docs_have_no_markdown_links(self):
         for text in (cov.render(ROOT, "pin"), umap.render(ROOT, {"norns": "pin", "supercollider": "pin"})):

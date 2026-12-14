@@ -54,3 +54,9 @@ PluginLoad(Sample) {
 namespace softcut {
 void inside_namespace() {}
 }
+
+typedef enum
+{
+    EVENT_A,
+    EVENT_B,
+} event_t;

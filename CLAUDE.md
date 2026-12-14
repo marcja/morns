@@ -37,6 +37,7 @@ Read the log file named in a failure before rerunning with more output.
 | `just check` | Everything a PR needs; last line is `CHECK: PASS` or `CHECK: FAIL (steps)` |
 | `just fmt` | Rewrite our C/C++/Lua with clang-format and stylua |
 | `just check-portable` | `just check` in a linux/amd64 container |
+| `just gen [--check]` | Regenerate `docs/generated/` (never hand-edit it); `--check` fails on drift (`tools/gen/`) |
 | `just friction ...` / `just ledger ...` | Append a validated entry to `docs/harness/*.jsonl`; `--validate [file]` checks |
 
 On Linux (or `MORNS_PORTABLE=1`), `just check` runs a **portable subset**: `build` and `test`
@@ -97,6 +98,7 @@ Mechanically checked today; no need to remember these, just run `just check`:
 - `lint_shell`: shellcheck on every `*.sh` we own; `lint_python`: syntax of every `*.py`
 - `docs`: required docs exist and relative Markdown links resolve (`scripts/check-docs.sh`)
 - `budgets`: this file ≤ 150 lines, per-directory CLAUDE.md ≤ 60 (`scripts/check-doc-budgets.sh`)
+- `gen`: `docs/generated/` matches its generators; `@morns` status markers are valid (`tools/gen/gen.py`)
 - `harness_logs`: `docs/harness/{ledger,friction}.jsonl` match their schemas (`scripts/harness_log.py`)
 - `submodules`: every submodule initialized, at an exact tag or listed in `third_party/PINS.md`;
   scaffold directories exist (`scripts/check-submodules.sh`)
