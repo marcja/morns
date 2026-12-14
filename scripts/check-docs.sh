@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Placeholder CI check until H0 adds `just check`.
+# `just check` step "docs" (was the placeholder CI check, scripts/ci-check.sh).
 # Verifies the required docs exist and relative Markdown links resolve.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,6 +21,6 @@ while IFS= read -r md; do
 done < <(git ls-files '*.md')
 
 if [[ $fail -ne 0 ]]; then
-  echo "CI CHECK: FAIL"; exit 1
+  echo "DOCS: FAIL"; exit 1
 fi
-echo "CI CHECK: PASS"
+echo "DOCS: PASS"

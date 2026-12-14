@@ -92,7 +92,7 @@ Mechanically checked today; no need to remember these, just run `just check`:
 
 - `fmt`: clang-format and stylua formatting, versions pinned in `scripts/tools.lock`
 - `lint_shell`: shellcheck on every `*.sh` we own; `lint_python`: syntax of every `*.py`
-- `docs`: required docs exist and relative Markdown links resolve (`scripts/ci-check.sh`)
+- `docs`: required docs exist and relative Markdown links resolve (`scripts/check-docs.sh`)
 - `budgets`: this file ≤ 150 lines, per-directory CLAUDE.md ≤ 60 (`scripts/check-doc-budgets.sh`)
 - `submodules`: every submodule initialized, at an exact tag or listed in `third_party/PINS.md`;
   scaffold directories exist (`scripts/check-submodules.sh`)

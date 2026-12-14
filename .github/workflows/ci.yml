@@ -8,16 +8,64 @@ on:
 permissions:
   contents: read
 
+# Superseded PR runs are cancelled; runs on main never are.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Job name "check" is a required status check in the main-branch ruleset.
-  # H0 replaces the body with `just check`; keep the job name.
+  # Job name "check" is a required status check in the main-branch ruleset; keep it.
   check:
     runs-on: macos-15
     timeout-minutes: 30
+    env:
+      # No dependency cache until #13: dependency-linked targets print SKIP
+      # instead of failing. #13 removes this.
+      MORNS_ALLOW_MISSING_DEPS: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
-      - uses: actions/checkout@v7
-      - run: bash scripts/ci-check.sh
+      # Shallow: depth 1 for the repo and every submodule (no history). The
+      # submodule working trees are needed: scripts/check-submodules.sh checks
+      # that every (nested) submodule is initialized at its pinned SHA.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      # Pinned Xcode; record changes in docs/harness/toolchain.md.
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
+          clang --version
+          cmake --version | head -n 1
+          echo "ninja $(ninja --version)"
+
+      # just, shellcheck, stylua and clang-format at the scripts/tools.lock
+      # versions (SHA-256-verified binaries; clang-format from PyPI).
+      # ccache is unversioned (Homebrew); its version doesn't affect results.
+      - name: Install tools
+        run: |
+          PREFIX="$RUNNER_TEMP/morns-tools" bash scripts/setup-macos.sh
+          echo "$RUNNER_TEMP/morns-tools/bin" >> "$GITHUB_PATH"
+          brew install --quiet ccache >/dev/null
+          ccache --version | head -n 1
+
+      - name: Restore ccache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/morns/ccache
+          key: ccache-macos15-xcode26.3-${{ github.sha }}
+          restore-keys: ccache-macos15-xcode26.3-
+
+      - name: just check
+        run: just check
+
+      - name: Print full logs on failure
+        if: failure()
+        run: |
+          for f in out/logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; cat "$f"; echo "::endgroup::"
+          done

@@ -53,7 +53,7 @@ for f in sys.argv[1:]:
 sys.exit(bad)
 PY
 }
-step_docs()       { bash scripts/ci-check.sh; }
+step_docs()       { bash scripts/check-docs.sh; }
 step_budgets()    { bash scripts/check-doc-budgets.sh; }
 step_submodules() { bash scripts/check-submodules.sh; }
 step_shell_tests() {
