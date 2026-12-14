@@ -178,11 +178,42 @@ echo "$live Thu Jan  1 00:00:00 1970" > "$cache/$ks.lock/owner"
 deps fake >/dev/null 2>&1 && [ "$(builds)" = 1 ] && ok "lock held by a reused pid is broken" || bad "lock held by a reused pid is broken"
 kill $live 2>/dev/null
 
-# --- 6. unknown set ----------------------------------------------------------
+# --- 6. set dependencies ("@<set>" members) -----------------------------------
+cat > "$repo/scripts/deps/usedep.sh" <<'EOS'
+DEP_SOURCE=lock:fakedep
+dep_build() {
+  echo "use $$" >> "$FAKE_COUNTER"
+  mkdir -p "$STAGE/share"
+  cp "$DEPS_PREFIX_FAKE/share/hello.txt" "$STAGE/share/from-fake.txt"
+  case $DEPS_NEEDS_PATH in *";$DEPS_PREFIX_FAKE") ;; *) echo "usedep.sh:1: error: needs path '$DEPS_NEEDS_PATH'"; return 1 ;; esac
+}
+EOS
+printf 'fake: fakedep\nuser: @fake usedep\n' > "$repo/scripts/deps/sets.txt"
+newkey 7
+ku=$(deps --key user)
+deps --manifest user | grep "^needs fake $ks\$" >/dev/null && ok "manifest records the needed set's key" || bad "manifest records the needed set's key"
+out=$(deps user); rc=$?
+[ $rc -eq 0 ] && [ "$(grep -c build "$FAKE_COUNTER")" = 1 ] && [ "$(grep -c use "$FAKE_COUNTER")" = 1 ] \
+  && ok "dependent set builds its need first" || bad "dependent set builds its need first (rc $rc: $out)"
+[ "$(printf '%s\n' "$out" | sed -n 's/^DEPS \([a-z]*\): PASS.*/\1/p' | tr '\n' ' ')" = "fake user " ] \
+  && ok "one line per set, need first" || bad "one line per set, need first ($out)"
+[ -f "$cache/$ku/share/from-fake.txt" ] && [ ! -e "$cache/$ku/share/hello.txt" ] \
+  && ok "need's prefix visible, not copied" || bad "need's prefix visible, not copied"
+out=$(deps fake user)
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 2 ] && ok "need is reported once per run" || bad "need is reported once per run ($out)"
+newkey 8
+[ "$(deps --key user)" != "$ku" ] && ok "key changes: needed set's key" || bad "key changes: needed set's key"
+printf 'fake: @user fakedep\nuser: @fake usedep\n' > "$repo/scripts/deps/sets.txt"
+deps --key user >/dev/null 2>&1; rc=$?
+[ $rc -eq 2 ] && ok "set dependency cycle exits 2" || bad "set dependency cycle exits 2 (got $rc)"
+echo "fake: fakedep" > "$repo/scripts/deps/sets.txt"
+rm "$repo/scripts/deps/usedep.sh"
+
+# --- 7. unknown set ----------------------------------------------------------
 deps nosuchset >/dev/null 2>&1; rc=$?
 [ $rc -eq 2 ] && ok "unknown set exits 2" || bad "unknown set exits 2 (got $rc)"
 
-# --- 7. check.sh: MORNS_ALLOW_MISSING_DEPS masks a miss, not a config error --
+# --- 8. check.sh: MORNS_ALLOW_MISSING_DEPS masks a miss, not a config error --
 if [ "${MORNS_PORTABLE:-0}" != 1 ] && [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
   newkey 6
   chk() { MORNS_CHECK_STEPS=deps bash "$repo/scripts/check.sh" >/dev/null 2>&1; }
