@@ -1,0 +1,10 @@
+# Pinned sources for the reference norns image (ticket #14), beyond the
+# third_party/ submodules (norns, supercollider, sc3-plugins), which the build
+# copies from the working tree at their recorded SHAs.
+# Format: name  git-url  sha  note. Read by Dockerfile build args (via run.sh).
+#
+# awake: monome/dust holds only the norns 1.x copy (scripts/tehn/awake.lua,
+# 2018; needs beatclock and mark_eats/musicutil, gone in 2.x). The 2.x script
+# lives in tehn/awake; pinned to its last commit before norns v2.9.4 (2026-01-02).
+awake     https://github.com/tehn/awake          600fc7a65f145664d1f8a4dc6dd98f46c4195b57  2025-11-01 "Welcome, Arc 2025"
+libmonome https://github.com/monome/libmonome    dfff2bec1ce7655a21a5f3fdae1b14c5cd786f17  tag v1.4.9 (as upstream norns CI)
