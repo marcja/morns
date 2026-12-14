@@ -1,0 +1,33 @@
+// Clean RT code: mentions of malloc, new, std::mutex and printf in comments
+// or strings are fine, and so is std::string_view.
+#include <cstdint>
+#include <string_view>
+
+namespace morns::rt {
+
+struct Ring {
+  Ring(const Ring &) = delete;
+  Ring &operator=(const Ring &) = delete;
+  [[clang::nonblocking]] int size() const { return n_; }
+  [[clang::nonblocking]] void push(int v) {
+    if (v > 0) {
+      for (int i = 0; i < 4; ++i) {
+        n_ += v;
+      }
+    }
+  }
+  int n_ = 0;
+};
+
+[[clang::nonblocking]] static int
+process(const float *in, float *out, int frames) {
+  const char *s = "malloc(3) new delete std::mutex printf(\"x\")";
+  std::string_view v = s;
+  auto gain = [](float x) { return x * 2.0f; };
+  for (int i = 0; i < frames; ++i) {
+    out[i] = gain(in[i]);
+  }
+  return static_cast<int>(v.size());
+}
+
+} // namespace morns::rt

@@ -1,0 +1,5 @@
+// expect: allocation (new)
+[[clang::nonblocking]] void f() {
+  auto g = [] { return new int; };
+  (void)g;
+}

@@ -1,0 +1,2 @@
+// expect: lock (std::lock_guard)
+[[clang::nonblocking]] void f() { std::lock_guard<int> g(1); }

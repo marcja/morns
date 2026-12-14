@@ -1,0 +1,2 @@
+// expect: heap/blocking type (std::vector)
+[[clang::nonblocking]] void f() { std::vector<int> v; }

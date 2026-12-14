@@ -1,0 +1,3 @@
+// expect: allocation (malloc)
+#define ALLOC(n) \
+  malloc(n)

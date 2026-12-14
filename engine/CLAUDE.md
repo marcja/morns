@@ -20,7 +20,7 @@ Architecture: DESIGN §4–§5. Terms: docs/GLOSSARY.md.
 - RT safety: code in `rt/` is `[[clang::nonblocking]]`. No allocation (`malloc`, `new`,
   `std::string` construction), no locks (`std::mutex`), no Objective-C, no `printf`/logging,
   no unbounded loops. Pass data in and out through preallocated lock-free rings.
-  The RT-safety lint (#9) and RTSan at test time will enforce this.
+  `just check` enforces the basics with `scripts/lint-rt.py` (text-based); RTSan at test time will enforce the rest.
 - Any diff touching `rt/` or `bridge/` gets an `rt-auditor` review before the PR is marked ready.
 - Port matron and crone by copying upstream C/C++ from `third_party/norns` into `matron/` or
   `crone/` and changing the copy. Linux-isms (evdev, udev, ALSA, JACK, `clock_nanosleep`)
