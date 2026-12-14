@@ -30,6 +30,7 @@ Run monome norns scripts, unmodified, inside a DAW on macOS, as a **CLAP plugin.
 | 17% of scripts hardcode 48 kHz | The internal engine always runs at **48 kHz**. The bridge resamples if the host rate differs. |
 | 27% of scripts hardcode `/home/we/...` paths | Paths are translated at the C boundary in Lua, sclang and scsynth (§5.13). |
 | sclang/scsynth hold process-global state, and a crash in either would take down the DAW | All norns runtime pieces run **out of process**, one engine process per plugin instance (§4). |
+| The bridge needs a timed cross-process wait; macOS has no `sem_timedwait` | **[AGREED] D21: macOS 14.4 is the minimum OS**, for `os_sync_wait_on_address_with_timeout` with the shared flag (§5.2). |
 
 ## 3. Evidence: script survey
 
@@ -112,6 +113,8 @@ One shared-memory region per instance, created by the plugin. Its name includes 
 - Framebuffer: 128×64 bytes (4-bit levels stored in 8 bits) with a sequence counter. The GUI reads it lock-free.
 
 Sync model **[AGREED] D5**: synchronous handoff with fixed internal latency. In each host `process()`, the shell writes N input frames and events, wakes the engine, and waits up to a budget (about 60% of the block period) for N output frames. The engine always works in 64-frame blocks, so the shell reports **64 frames + resampler delay** as plugin latency and the host compensates. If the engine misses the deadline, that block is silent and an xrun counter increments; it doesn't block the DAW.
+
+**[AGREED] D21** (supersedes D5 in part): synchronous is the default, plus a **user-selectable pipelined mode** that adds one engine block of latency, reported to the host. The synchronous wait budget is configurable (default about 35% of the block period). Pipelined mode is auto-selected when two or more instances run or the host buffer is ≤ 64 frames. The timed wait uses `os_sync_wait_on_address_with_timeout` (macOS 14.4+). The `bridge` bench adds a "2 instances in series" scenario.
 
 Spike before committing (M0): cross-process wake mechanism (POSIX named semaphore vs `os_sync_wait_on_address` with shared flag on macOS 14.4+ vs bounded spin). Also make the engine RT thread a time-constraint thread, and join the host audio workgroup where the format exposes one.
 
@@ -246,6 +249,8 @@ Rejected alternative: a fixed bank of 64 generic slots with a HOST MAP mode. It 
 
 ### 5.13 Compatibility shims
 
+**[AGREED] D23.** Lua and sclang always see `/home/we/...` (`os.getenv("HOME")` and `Platform.userHomeDir` return `/home/we`). Translation is one layer at the libc boundary: the engine and sclang link an interposer for `open`/`fopen`/`stat`/`opendir`/`access`/`rename`/`unlink`/`mkdir`/`realpath`/`glob` and similar calls, which calls `morns_path_translate()` and reverse-translates returned paths. Child shells get `HOME=<real root>` and rewritten command strings. GNU coreutils and findutils (and GNU sed) arm64 builds are bundled in `shims/`. This replaces the per-entry-point list below.
+
 Path translation in **one C function, `morns_path_translate()`**, called from:
 - Lua's `io`/`os` file functions (patched in our vendored Lua build), `loadfile`/`dofile`, and the norns `util` file helpers
 - sclang file primitives (`File`, `SoundFile`, `PathName`) — small patch in our SC build
@@ -258,7 +263,7 @@ Shell commands:
 - `sudo`, `systemctl`, `amixer`, `nmcli`: no-op shims that log a warning.
 - Every shell command a script runs is logged to a compat log, which the harness (§9) reads to find GNU-vs-BSD flag failures (`stat -c`, `find -printf`, `sed -i`).
 
-`_norns.platform()` returns a new value (proposed `"morns"`). This lets future scripts detect morns, and it's a known risk if a script branches on the existing values.
+**[AGREED] D22.** `_norns.platform()` returns a **new integer value** (the next free id), not a string, so numeric comparisons keep working. The overlay exposes `norns.is_morns`.
 
 ## 6. Repository layout and build
 
@@ -435,3 +440,7 @@ tests/golden/ are modified; or stop after 30 turns
 | D18 | Plain visual design now, restyle later; view model / renderer split | AGREED |
 | D19 | Software grid panel, backed by a virtual grid device | AGREED |
 | D20 | `/goal`-ready performance benchmark (`just bench`), with built-in correctness check | AGREED |
+| D21 | Synchronous bridge by default plus user-selectable pipelined mode (auto for ≥2 instances or host buffer ≤64); macOS 14.4 minimum; supersedes D5 in part | AGREED |
+| D22 | `_norns.platform()` returns a new integer value; overlay exposes `norns.is_morns` | AGREED |
+| D23 | Lua/sclang see `/home/we`; one libc-boundary path translator; bundled GNU coreutils/findutils/sed in `shims/` | AGREED |
+| D24 | Harness: merge-gate hook, narrowed push rule, automatic friction and token capture | AGREED |
