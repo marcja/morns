@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-c931",
+  "ticket": 12,
+  "time": "2026-12-14T17:13:38Z",
+  "kind": "tooling",
+  "what": "just check fmt fails: Homebrew stylua 2.7.0 vs pinned 2.6.0",
+  "cost": "5 min",
+  "cause": "brew ahead of scripts/tools.lock",
+  "fix": "setup-macos.sh or brew pin to 2.6.0"
+}

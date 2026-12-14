@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-91ab",
+  "ticket": 32,
+  "time": "2026-12-14T20:17:38Z",
+  "kind": "env",
+  "what": "just check fmt failed again: Homebrew stylua 2.7.0 on PATH, tools.lock wants 2.6.0 (third occurrence, see f-20261213-0009, f-20261214-c0f4)",
+  "cost": "one failed check run",
+  "cause": "the pinned stylua sits in ~/.cache/morns/tools/stylua-2.6.0-darwin_aarch64 but scripts/fmt.sh only looks on PATH",
+  "fix": "have fmt.sh prefer the cached pinned binary (or setup put it on PATH)"
+}

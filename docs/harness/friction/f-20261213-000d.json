@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-000d",
+  "ticket": 6,
+  "time": "2026-12-13",
+  "kind": "env",
+  "what": "CMake PATH search pulled Homebrew; had to disable and pass ninja/clang explicitly",
+  "cost": "~10 min",
+  "cause": "Homebrew on PATH",
+  "fix": "documented in deps common.sh",
+  "notes": "migrated from out/coordinator/friction.jsonl:13"
+}

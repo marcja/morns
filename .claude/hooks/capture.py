@@ -6,7 +6,7 @@ Always exits 0 and prints nothing: capture must never get in an agent's way, so
 any error is swallowed (the agent can still log by hand with `just friction`).
 
 failure  (PostToolUseFailure, matcher Bash): appends a `kind: command-failed`
-         entry to docs/harness/friction.jsonl of the repo the command ran in,
+         entry file under docs/harness/friction/ of the repo the command ran in,
          through scripts/harness_log.py (so it is schema-checked and gets an id).
          The ticket comes from $MORNS_TICKET or a ticket/<n>-... branch; with
          neither (e.g. the coordinator on main) nothing is written. Skipped as
@@ -82,18 +82,22 @@ def clip(s, n):
     return s if len(s) <= n else s[: n - 3] + "..."
 
 
-def already_logged(path, what_prefix):
+def already_logged(directory, what_prefix):
     try:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                try:
-                    e = json.loads(line)
-                except ValueError:
-                    continue
-                if e.get("kind") == "command-failed" and e.get("what", "").startswith(what_prefix):
-                    return True
+        names = os.listdir(directory)
     except OSError:
-        pass
+        return False
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(directory, name), encoding="utf-8") as f:
+                e = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(e, dict) and e.get("kind") == "command-failed" \
+                and e.get("what", "").startswith(what_prefix):
+            return True
     return False
 
 
@@ -114,7 +118,7 @@ def on_failure(data):
     if not tool or not os.path.isfile(tool):
         return
     head = "`%s` failed" % clip(cmd, 200)
-    if already_logged(os.path.join(root, "docs", "harness", "friction.jsonl"), head):
+    if already_logged(os.path.join(root, "docs", "harness", "friction"), head):
         return
     detail = "; ".join(clip(x, 200) for x in lines[:2]) or "no error text"
     ms = data.get("duration_ms")

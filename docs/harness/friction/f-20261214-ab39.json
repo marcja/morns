@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-ab39",
+  "ticket": 39,
+  "time": "2026-12-14T15:41:00Z",
+  "kind": "env",
+  "what": "CI macOS job not acquired by runner after 15 min (run 49321464062)",
+  "cost": "15 min wait, then gh run rerun",
+  "cause": "macOS arm64 hosted runner capacity",
+  "fix": "rerun; no code change"
+}

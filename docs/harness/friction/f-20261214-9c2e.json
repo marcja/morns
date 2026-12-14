@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-9c2e",
+  "ticket": 14,
+  "time": "2026-12-14T14:43:27Z",
+  "kind": "wrong-assumption",
+  "what": "debian:bullseye apt install 404s on debian-security packages",
+  "cost": "1 failed image build",
+  "cause": "bullseye LTS ended 2026-08; live mirrors drop packages",
+  "fix": "apt pinned to a snapshot.debian.org date in tools/reference-norns/Dockerfile"
+}
