@@ -31,7 +31,14 @@ Rules
     branch-D      git branch -D / --delete --force
     discard-all   git checkout . / git restore . (worktree), git checkout -f,
                   git switch -f/--discard-changes
-    unparsed      a command that mentions git but can't be tokenized (fail closed)
+    merge-gate    gh pr merge / gh api .../pulls/<n>/merge (non-GET) / GraphQL
+                  mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest
+                  for a PR touching an owner-merge path (OWNER_PREFIXES, plus a
+                  decision-log row in DESIGN §11 / HARNESS §11): leave for Marc
+                  (ADR 0024). Files come from `gh pr diff --name-only` with the
+                  same selector and -R; when they can't be determined the merge
+                  is blocked (fail closed). The only rule that runs a network call.
+    unparsed      a command that mentions git or gh but can't be tokenized (fail closed)
     goal          while bench/.goal-active exists: any command whose words
                   reference bench/ or tests/golden/, except `just bench ...`
                   and `just goal-check ...`
@@ -48,8 +55,10 @@ eval, $(...), variables set by VAR=x or a for list, git's long-option prefixes
 bypasses (best effort only): git aliases, scripts/functions that run git,
 heredocs fed to a shell (`bash <<EOF`), variables from elsewhere (a push to an
 unknown $VAR is blocked, other git commands are not), and any shell write for
-the Edit rules. Edits to .claude/** are allowed on purpose (#32/#33 change it);
-the ADR 0024 merge gate keeps such PRs owner-only. Python 3.9 stdlib only.
+the Edit rules. Merge-gate bypasses: gh aliases (`gh alias set`), merges through
+curl or the web UI, and a merge selector held in a variable set elsewhere (the
+gate then fails closed because gh can't resolve it). Edits to .claude/** are
+allowed on purpose; the merge gate keeps such PRs owner-only. Python 3.9 stdlib only.
 """
 import json
 import os
@@ -257,10 +266,10 @@ HEREDOC_RE = re.compile(r"<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|\\?([^\s;&|<>()'\"]
 # Shell reserved words that can precede a command name.
 KEYWORDS = {"{", "}", "!", "if", "then", "elif", "else", "fi", "do", "done", "while", "until",
             "case", "esac", "in", "select", "coproc", "function", "[[", "]]"}
-GIT_RE = re.compile(r"(^|[^A-Za-z0-9_-])git([^A-Za-z0-9_-]|$)")
+GIT_RE = re.compile(r"(^|[^A-Za-z0-9_-])(git|gh)([^A-Za-z0-9_-]|$)")
 WRAPPERS = {"sudo", "command", "exec", "nohup", "time", "builtin", "nice", "caffeinate", "xargs"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
-SCAN_TARGETS = SHELLS | {"git", "eval"}
+SCAN_TARGETS = SHELLS | {"git", "gh", "eval"}
 
 
 def strip_heredocs(cmd):
@@ -622,6 +631,224 @@ def check_git(argv, d, env=None, via_xargs=False):
             raise Blocked("discard-all", "git %s . discards every change in the tree; it stays with Marc (ADR 0024). Name the files." % sub)
 
 
+# ---------------------------------------------------------------- merge gate
+
+# Owner-merge paths (ADR 0024), compared lowercased (APFS folds case).
+OWNER_PREFIXES = (".claude/", "docs/decisions/", ".github/", "scripts/lint-")
+# Files whose decision-log table (DESIGN §11 / HARNESS §11) is owner-merge too;
+# a changed line matching the regex is a change to that table.
+DECISION_LOG = {
+    "docs/design.md": re.compile(r"^\|\s*D\d+\s*\||^#+\s*11\.\s"),
+    "docs/harness.md": re.compile(r"^\|\s*H\d+\s*\||^#+\s*11\.\s"),
+}
+GH_TIMEOUT = 20
+MERGE_PR_VALUE = {"-A", "--author-email", "-b", "--body", "-F", "--body-file", "-t", "--subject",
+                  "--match-head-commit", "-R", "--repo"}
+API_VALUE = {"-X", "--method", "-f", "--raw-field", "-F", "--field", "-H", "--header", "--input",
+             "-q", "--jq", "-t", "--template", "--hostname", "--cache", "-p", "--preview"}
+GRAPHQL_MERGE = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b")
+API_MERGE = re.compile(r"(?:^|/)repos/([^/]+)/([^/]+)/pulls/([^/?]+)/merge/?(?:\?.*)?$")
+
+
+def gh_options(args, with_value):
+    """Split gh args into ({option: [values]}, positionals). Handles --opt=v, -Xv,
+    combined short booleans (-sd) and `--`."""
+    opts, pos, i = {}, [], 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a == "--":
+            pos.extend(args[i:])
+            break
+        if a.startswith("--"):
+            name, eq, val = a.partition("=")
+            if name in with_value and not eq:
+                val = args[i] if i < len(args) else ""
+                i += 1
+            opts.setdefault(name, []).append(val)
+        elif a.startswith("-") and a != "-":
+            for j, ch in enumerate(a[1:], 1):
+                name = "-" + ch
+                if name in with_value:
+                    val = a[j + 1 :]
+                    if not val:
+                        val = args[i] if i < len(args) else ""
+                        i += 1
+                    opts.setdefault(name, []).append(val)
+                    break
+                opts.setdefault(name, []).append("")
+        else:
+            pos.append(a)
+    return opts, pos
+
+
+def leave_for_marc(what, why):
+    raise Blocked("merge-gate", "%s %s. Owner-merge paths (.claude/**, docs/decisions/**, "
+                  ".github/**, scripts/lint-*, the DESIGN §11 / HARNESS §11 decision logs) "
+                  "are merged by Marc only (ADR 0024): leave for Marc." % (what, why))
+
+
+def gh_run(args, d, assigns):
+    env = dict(os.environ)
+    env.update(assigns)
+    env.update(GH_PROMPT_DISABLED="1", NO_COLOR="1", GH_PAGER="cat", PAGER="cat")
+    try:
+        p = subprocess.run(["gh"] + args, cwd=d, env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           universal_newlines=True, timeout=GH_TIMEOUT)
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, str(e)
+    if p.returncode != 0:
+        return None, (p.stderr.strip().splitlines() or ["exit %d" % p.returncode])[-1]
+    return p.stdout, ""
+
+
+def gate_pr(sel, repo, d, assigns):
+    """Block the merge of PR sel (number/URL/branch; '' = current branch) if it
+    touches an owner-merge path, or if its files can't be determined."""
+    what = "merging PR %s" % (sel or "(current branch)")
+    if repo:
+        what += " in %s" % repo
+    if "$" in sel or "`" in sel or "$" in repo:
+        leave_for_marc(what, "can't be checked: the PR is named by a shell expression")
+    base = ["pr", "diff"] + ([sel] if sel else []) + (["-R", repo] if repo else [])
+    out, err = gh_run(base + ["--name-only"], d, assigns)
+    if out is None:
+        leave_for_marc(what, "can't be checked: `gh pr diff --name-only` failed (%s)" % err)
+    files = [f.strip() for f in out.splitlines() if f.strip()]
+    for f in files:
+        fl = f.lower()
+        if any(fl.startswith(pfx) for pfx in OWNER_PREFIXES):
+            leave_for_marc(what, "touches %s" % f)
+    logs = [f for f in files if f.lower() in DECISION_LOG]
+    if not logs:
+        return
+    patch, err = gh_run(base + ["--color=never"], d, assigns)
+    if not patch:
+        leave_for_marc(what, "touches %s and its diff can't be read (%s)" % (logs[0], err or "empty"))
+    cur = None
+    for line in patch.splitlines():
+        if line.startswith("diff --git "):
+            m = re.match(r"^diff --git a/(.*) b/(.*)$", line)
+            cur = m.group(2).lower() if m else None
+        elif cur in DECISION_LOG and line[:1] in "+-" and not line.startswith(("+++", "---")):
+            if DECISION_LOG[cur].search(line[1:]):
+                leave_for_marc(what, "changes the decision log in %s (%s)" % (cur, line.strip()))
+
+
+def strip_repo(words):
+    """Remove -R/--repo (any spelling, anywhere) from gh args; return (rest, repo)."""
+    rest, repo, i = [], "", 0
+    while i < len(words):
+        w = words[i]
+        i += 1
+        if w == "--":
+            rest.extend(words[i - 1 :])
+            break
+        if w in ("-R", "--repo"):
+            repo = words[i] if i < len(words) else ""
+            i += 1
+        elif w.startswith("--repo="):
+            repo = w[7:]
+        elif w.startswith("-R") and not w.startswith("--"):
+            repo = w[2:]
+        else:
+            rest.append(w)
+    return rest, repo
+
+
+def graphql_endpoint(ep):
+    ep = re.sub(r"^https?://[^/]+", "", ep).split("?")[0]
+    return ep.strip("/") == "graphql" or ep.strip("/").endswith("/api/graphql")
+
+
+def graphql_gate(opts, d, raw):
+    """Block a `gh api graphql` call that is, or may be, a merge mutation."""
+    fields = opts.get("-f", []) + opts.get("--raw-field", []) + opts.get("-F", []) + opts.get("--field", [])
+    text, unreadable, literal_query = raw, False, False
+    for f in fields:
+        k, _, v = f.partition("=")
+        if v.startswith("@"):
+            try:
+                with open(os.path.join(d, os.path.expanduser(v[1:])), encoding="utf-8") as fh:
+                    v = fh.read()
+            except (OSError, UnicodeDecodeError):
+                unreadable = True
+                continue
+        if "$(" in v or "`" in v:
+            unreadable = True
+        elif k == "query" and v.lstrip().startswith("query") and "mutation" not in v.lower():
+            literal_query = True
+        text += " " + v
+    for inp in opts.get("--input", []):
+        try:
+            with open(os.path.join(d, os.path.expanduser(inp)), encoding="utf-8") as fh:
+                text += fh.read()
+        except (OSError, UnicodeDecodeError):
+            unreadable = True
+    m = GRAPHQL_MERGE.search(text)
+    if m:
+        leave_for_marc("GraphQL %s" % m.group(1), "can't be checked: the hook can't map a "
+                       "node id to the PR's files; use `gh pr merge <n>` for ordinary PRs")
+    if unreadable or (not literal_query and (opts.get("--input") or not fields)):
+        leave_for_marc("a GraphQL call whose query can't be read", "may be a merge mutation and can't be "
+                       "checked (stdin, $(...) or an unreadable file); pass the query literally")
+
+
+def check_gh(argv, d, root, env, via_xargs, assigns, raw=""):
+    words, repo_opt = strip_repo(list(argv[1:]))
+    assigns = dict(assigns)
+    for k in ("GH_REPO", "GH_HOST"):
+        if k not in assigns and env.get(k) and env[k][0]:
+            assigns[k] = env[k][0]
+    cmd = [w for w in words if not w.startswith("-")][:2]
+    if not os.path.isdir(d):
+        d = root or os.getcwd()
+    if cmd == ["pr", "merge"]:
+        i = words.index("merge")
+        opts, pos = gh_options(words[i + 1 :], MERGE_PR_VALUE)
+        if "-h" in opts or "--help" in opts or "--disable-auto" in opts:
+            return
+        if via_xargs:
+            leave_for_marc("gh pr merge under xargs", "can't be checked: the PR comes from stdin")
+        repo = repo_opt or assigns.get("GH_REPO", "")
+        sel = pos[0] if pos else ""
+        sel = (expand(sel, env) or [sel])[0]
+        gate_pr(sel, repo, d, assigns)
+        if "--auto" in opts and not any(opts.get("--match-head-commit", [])):
+            raise Blocked("merge-gate", "gh pr merge --auto without --match-head-commit <sha>: a later "
+                          "push to the branch could add owner-merge files and merge unchecked. "
+                          "Add --match-head-commit <sha> of the head you checked.")
+    elif cmd[:1] == ["api"]:
+        i = words.index("api")
+        opts, pos = gh_options(words[i + 1 :], API_VALUE)
+        if not pos:
+            return
+        endpoint = pos[0]
+        fields = opts.get("-f", []) + opts.get("--raw-field", []) + opts.get("-F", []) + opts.get("--field", [])
+        method = (opts.get("-X") or opts.get("--method") or [""])[-1].upper()
+        if not method:
+            method = "POST" if fields or "--input" in opts else "GET"
+        if graphql_endpoint(endpoint):
+            graphql_gate(opts, d, raw)
+            return
+        endpoint = re.sub(r"^https?://[^/]+", "", endpoint)
+        m = API_MERGE.search(endpoint)
+        if not m or method in ("GET", "HEAD"):
+            return
+        if via_xargs:
+            leave_for_marc("gh api merge under xargs", "can't be checked")
+        owner, name, num = m.groups()
+        repo = "" if owner.startswith(("{", ":")) or name.startswith(("{", ":")) else owner + "/" + name
+        host = (opts.get("--hostname") or [""])[-1]
+        if repo and host and host != "github.com":
+            repo = host + "/" + repo
+        num = (expand(num, env) or [num])[0]
+        if not num.isdigit():
+            leave_for_marc("merging PR %s" % num, "can't be checked: not a PR number")
+        gate_pr(num, repo, d, assigns)
+
+
 def references_goal_path(words, root, d):
     """First word naming bench/ or tests/golden/ (as a path, or inside a string)."""
     for w in words:
@@ -646,7 +873,7 @@ def check_script(cmd, d, root, depth=0, env=None):
         # command too, and rephrasing costs the agent little.
         if GIT_RE.search(cmd):
             raise Blocked("unparsed", "can't parse this command (unbalanced quotes?), and it "
-                          "mentions git; simplify it or split it into separate commands.")
+                          "mentions git or gh; simplify it or split it into separate commands.")
         return d
     goal = goal_active(root)
     for argv, redir in simple_commands(tokens):
@@ -658,9 +885,17 @@ def check_script(cmd, d, root, depth=0, env=None):
             for w in argv:
                 k, v = w.split("=", 1)
                 env[k] = [v]
+        if argv[:1] in (["export"], ["declare"], ["typeset"], ["readonly"]):
+            for w in argv[1:]:
+                if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w):
+                    k, v = w.split("=", 1)
+                    env[k] = [v]
         if len(argv) >= 3 and argv[0] in ("for", "select") and argv[2] == "in":
             env[argv[1]] = argv[3:] or [""]
+        full = argv
         argv, via_xargs = strip_prefix(argv)
+        assigns = dict(w.split("=", 1) for w in full[: len(full) - len(argv)]
+                       if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w))
         if goal and not (argv[:1] == ["just"] and argv[1:2] in (["bench"], ["goal-check"])):
             hit = references_goal_path(argv + redir, root, d)
             if hit:
@@ -679,6 +914,8 @@ def check_script(cmd, d, root, depth=0, env=None):
                 d = os.path.join(d, os.path.expanduser(tgt))
         elif prog == "git":
             check_git(argv, d, env, via_xargs)
+        elif prog == "gh":
+            check_gh(argv, d, root, env, via_xargs, assigns, cmd)
         elif prog in SHELLS:
             for k in range(1, len(argv) - 1):
                 if argv[k].startswith("-") and not argv[k].startswith("--") and "c" in argv[k]:
