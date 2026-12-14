@@ -40,6 +40,9 @@ for bad in '{}' '{"format":"morns-inputs/1","events":[{"frame":5,"type":"key","n
   '{"format":"morns-inputs/1","events":[{"frame":0,"type":"enc","n":4,"d":1}]}' \
   '{"format":"morns-inputs/1","events":[{"frame":0,"type":"midi","data":[1,2,3,4]}]}' \
   '{"format":"morns-inputs/1","events":[{"frame":0,"type":"bogus"}]}' \
+  '{"format":"morns-inputs/1","evnets":[],"events":[]}' \
+  '{"format":"morns-inputs/1","events":[{"frame":0,"type":"key","n":1,"z":1,"extra":1}]}' \
+  '{"format":"morns-inputs/1","events":[{"frame":0,"type":"screen","n":1}]}' \
   '{"format":"morns-inputs/1","duration_frames":1,"events":[{"frame":9,"type":"screen"}]}' 'not json'; do
   n=$((n + 1)); printf '%s' "$bad" > "$tmpd/bad$n.json"
   python3 -I "$drive" --validate "$tmpd/bad$n.json" >/dev/null 2>&1 && err "invalid input $n accepted: $bad"

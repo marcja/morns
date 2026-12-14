@@ -16,6 +16,9 @@ import sys
 import time
 
 FORMAT = "morns-inputs/1"
+TOP_KEYS = {"format", "sample_rate", "duration_frames", "events"}
+EVENT_KEYS = {"enc": {"n", "d"}, "key": {"n", "z"}, "midi": {"data"},
+              "grid": {"x", "y", "z"}, "screen": set()}
 MATRON_IN = "/tmp/matron.in"
 MATRON_LOG = "/tmp/norns-logs/matron.log"
 
@@ -29,6 +32,9 @@ def load(path):
         raise SystemExit("input: cannot read %s: %s" % (path, e))
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
         raise SystemExit("input: 'format' must be %r" % FORMAT)
+    extra = sorted(set(doc) - TOP_KEYS)
+    if extra:
+        raise SystemExit("input: unknown top-level key(s): %s" % ", ".join(map(repr, extra)))
     rate = doc.get("sample_rate", 48000)
     if not isinstance(rate, int) or rate <= 0:
         raise SystemExit("input: bad sample_rate")
@@ -47,6 +53,11 @@ def load(path):
             raise SystemExit("input: %s.frame goes backwards" % where)
         last = fr
         t = e.get("type")
+        if t in EVENT_KEYS:
+            extra = sorted(set(e) - EVENT_KEYS[t] - {"frame", "type"})
+            if extra:
+                raise SystemExit("input: %s (%s) has unknown field(s): %s" % (
+                    where, t, ", ".join(map(repr, extra))))
         if t in ("enc", "key"):
             ok = _int(e.get("n"), 1, 3) and (
                 _int(e.get("d"), -(1 << 20), 1 << 20) if t == "enc" else _int(e.get("z"), 0, 1))

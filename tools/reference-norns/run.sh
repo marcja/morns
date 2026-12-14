@@ -114,7 +114,6 @@ if [ -n "$inputs" ]; then
   # shellcheck disable=SC2086
   cid=$(docker create $pflag -e "SETTLE=$((secs + 2))" -e "REC_SECONDS=$((secs + 1))" \
     --entrypoint /tmp/ref/capture.sh "$image" "$script" /tmp/ref/inputs.json) || exit 1
-  trap 'docker rm -f "$cid" >/dev/null 2>&1' EXIT INT TERM
   docker cp "$here" "$cid:/tmp/ref" >/dev/null && docker cp "$inputs" "$cid:/tmp/ref/inputs.json" >/dev/null || exit 1
 else
   mkdir -p "$(dirname "$png")" || exit 2
@@ -126,7 +125,9 @@ timeout=${REFNORNS_TIMEOUT:-240}
 flag="$logs/.timed-out"
 docker start -a "$cid" > "$logs/run.log" 2>&1 &
 spid=$!
-( sleep "$timeout"; : > "$flag"; docker stop -t 5 "$cid" >/dev/null 2>&1 ) &
+( sleep "$timeout" & sp=$!
+  trap 'kill "$sp" 2>/dev/null; exit 0' TERM INT
+  wait "$sp" && { : > "$flag"; docker stop -t 5 "$cid" >/dev/null 2>&1; } ) &
 wpid=$!
 wait "$spid"
 kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null

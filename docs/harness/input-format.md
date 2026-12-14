@@ -28,6 +28,9 @@ audio frames at `sample_rate`, never wall time.
 | `duration_frames` | no | Run length. Default: last event frame + `sample_rate` (1 s tail). Must be >= the last event frame. |
 | `events` | yes | Array, sorted by `frame` (non-decreasing). Events on the same frame run in array order. |
 
+Unknown top-level keys and unknown per-event fields are errors (exit 2 from `run.sh`,
+with a message naming them), so a typo such as `evnets` or `dd` never passes silently.
+
 Frame 0 is the moment the script has finished `init`. Frames are integers >= 0.
 
 ## Event types
@@ -50,5 +53,18 @@ Frame 0 is the moment the script has finished `init`. Frames are integers >= 0.
   PNGs are transparent with dark marks only; composite on black to view.
 - `audio.wav`: the stereo output of the run (JACK dummy backend, 48 kHz, 16-bit).
 
+Lua-side (`src: lua`) frame numbers are derived from `/proc/uptime`, which ticks in 10 ms
+steps, while the driver's come from its own monotonic clock. The two can differ by up to a few
+hundred frames. Consumers must join driver and Lua records on the `scheduled` id/order (the
+n-th driver event is the n-th Lua event of that type), never on `frame`.
+
 Frames in reference outputs come from wall time (`frame = seconds * sample_rate`), so they carry
 jitter; the canonical reference is linux/amd64 (CI).
+
+## Limits for M1
+
+- MIDI and grid are virtual devices (vport 1) injected from Lua; no real device code runs.
+- Grid LED output, `midi_send` and `monome_refresh` are no-ops, so scripts' outbound device
+  traffic is not recorded or compared.
+- A `screen` event calls `redraw()` immediately before exporting the PNG, so a script that
+  redraws lazily still shows current state; this is one extra redraw a real run would not do.
