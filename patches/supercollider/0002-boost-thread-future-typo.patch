@@ -1,0 +1,19 @@
+Boost.Thread: fix the typo x.that -> x.that_ in run_it's move assignment.
+Clang 19+ checks member access in templates that are never instantiated
+and rejects it ("no member named 'that'"). SC 3.13.0 bundles Boost 1.74.
+The copy constructor just above already reads x.that_; this makes the
+assignment match.
+
+diff --git a/external_libraries/boost/boost/thread/future.hpp b/external_libraries/boost/boost/thread/future.hpp
+index bbf0ffc..989baba 100644
+--- a/external_libraries/boost/boost/thread/future.hpp
++++ b/external_libraries/boost/boost/thread/future.hpp
+@@ -4669,7 +4669,7 @@ namespace detail
+       }
+       run_it& operator=(BOOST_THREAD_RV_REF(run_it) x) BOOST_NOEXCEPT {
+         if (this != &x) {
+-          that_=x.that;
++          that_=x.that_;
+           x.that_.reset();
+         }
+         return *this;

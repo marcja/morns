@@ -1,3 +1,6 @@
-# Dependency sets for scripts/deps/deps.sh: "<set>: <dep> <dep> ...", built in
-# order into one cache prefix. Each <dep> has a scripts/deps/<dep>.sh.
+# Dependency sets for scripts/deps/deps.sh: "<set>: <member> <member> ...".
+# A member is a <dep> (with a scripts/deps/<dep>.sh), built in order into the
+# set's one cache prefix, or "@<set>": another set this one builds against
+# (built first; its key is part of this set's key; see common.sh).
 base: lua liblo libsndfile
+supercollider: @base supercollider
