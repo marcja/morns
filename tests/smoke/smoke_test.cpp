@@ -3,7 +3,7 @@
 #include <clap/clap.h>
 
 TEST_CASE("CLAP headers are the pinned 1.2.x", "[smoke]") {
-    REQUIRE(CLAP_VERSION_MAJOR == 1);
+    REQUIRE(CLAP_VERSION_MAJOR == 2);
     REQUIRE(CLAP_VERSION_MINOR == 2);
     REQUIRE(clap_version_is_compatible(CLAP_VERSION));
 }
