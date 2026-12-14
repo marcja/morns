@@ -159,10 +159,10 @@ def cmd_done(root, n):
         return fail("just done: issue #%d has no '### Done when' code block; no marker written." % n)
     check = "PASS"
     if when:
-        print("just done: running the done-when of #%d" % n)
+        print("just done: running the done-when of #%d" % n, flush=True)
         if subprocess.run(["bash", "-e", "-c", when], cwd=root).returncode != 0:
             check = "FAIL"
-            print("DONE-WHEN: FAIL")
+            print("DONE-WHEN: FAIL", flush=True)
     if check == "PASS":
         if subprocess.run(["just", "check"], cwd=root).returncode != 0:
             check = "FAIL"
