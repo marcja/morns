@@ -75,6 +75,13 @@ why test:
     bash scripts/quiet-run.sh --relevant 40 "$log"
     echo "WHY $t: exit $rc, full log: $log"
 
+# Build dependency sets (lua, liblo, libsndfile: `base`) into the shared cache
+# ~/.cache/morns/deps/<key>; one line per set, logs in out/logs/deps-<dep>.log.
+# Slow on a miss: run it in the background. `--check` never builds; `--prefix`
+# prints the cache dir. See scripts/deps/common.sh.
+deps *args:
+    bash scripts/deps/deps.sh {{args}}
+
 # Initialize submodules in this worktree, borrowing objects from the main checkout.
 worktree-init *args:
     bash scripts/worktree-init.sh {{args}}

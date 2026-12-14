@@ -6,6 +6,11 @@
 # On anything but macOS arm64 (or with MORNS_PORTABLE=1) it runs the portable
 # subset: each mac-only step prints "SKIP <step> (needs macOS arm64)" and the
 # final line is "CHECK: PASS (portable subset) in Ns".
+# Step "deps" only verifies the dependency cache (scripts/deps/) holds the
+# current key for every set; it never builds. When a set is missing it prints
+# "SKIP <set> deps (dependency cache missing: run just deps)" and fails, unless
+# MORNS_ALLOW_MISSING_DEPS=1 (then the dependency-linked tests skip too).
+# Configuration errors (deps.sh exit 2) fail regardless.
 # MORNS_CHECK_STEPS overrides the step list (used by tests/quiet_output).
 # Portable: bash 3.2/5.
 set -u
@@ -13,8 +18,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 qr="$root/scripts/quiet-run.sh"
 
-all_steps="fmt lint_shell lint_python docs budgets submodules shell_tests build test"
-mac_only=" build test "
+all_steps="fmt lint_shell lint_python docs budgets submodules deps shell_tests build test"
+mac_only=" deps build test "
 steps=${MORNS_CHECK_STEPS:-$all_steps}
 
 portable=0
@@ -62,7 +67,9 @@ step_shell_tests() {
   return $rc
 }
 step_build() { just build; }
-step_test()  { just test; }
+# C++ tests only: tests/*/run.sh already ran in shell_tests (which also runs
+# in the portable subset), so `just check` runs each test once.
+step_test()  { ctest --test-dir build -LE '^_' --output-on-failure --no-tests=ignore; }
 if [ "${MORNS_CHECK_FAKE:-0}" = 1 ]; then
   step_fake_pass() { echo "fine"; }
   step_fake_fail() { echo "tests/fake/fake.cpp:3: FAILED:"; echo "  REQUIRE( false )"; return 1; }
@@ -79,6 +86,24 @@ failed=""
 for s in $steps; do
   if [ $portable = 1 ] && case "$mac_only" in *" $s "*) true ;; *) false ;; esac; then
     echo "SKIP $s (needs macOS arm64)"
+    continue
+  fi
+  if [ "$s" = deps ]; then
+    # Shown on the terminal (not just logged), so a missing cache is never silent.
+    # MORNS_ALLOW_MISSING_DEPS masks only a missing cache (exit 1), never a
+    # configuration error (exit 2: unknown set, missing script, bad pin...).
+    missing=$(bash scripts/deps/deps.sh --check 2>&1); drc=$?
+    if [ $drc -ne 0 ]; then
+      printf '%s\n' "$missing" | sed -n 's/^DEPS \([^:]*\): MISSING.*/SKIP \1 deps (dependency cache missing: run just deps)/p'
+      printf '%s\n' "$missing" | /usr/bin/grep -v '^DEPS ' || true
+      if [ $drc -ne 1 ]; then
+        echo "FAIL deps (scripts/deps/deps.sh --check exited $drc)"
+        failed="$failed deps"
+      elif [ "${MORNS_ALLOW_MISSING_DEPS:-0}" != 1 ]; then
+        echo "FAIL deps (run just deps, or set MORNS_ALLOW_MISSING_DEPS=1)"
+        failed="$failed deps"
+      fi
+    fi
     continue
   fi
   if [ "$s" = test ] && case "$failed " in *" build "*) true ;; *) false ;; esac; then
