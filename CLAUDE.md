@@ -71,14 +71,10 @@ translation and bundled GNU tools, and the harness merge gate and push rule. Dec
 are ADRs 0025 and 0026 (D25, D26): the Lua clock runs on the engine's sample counter with an idle
 ticker, and the Stop/SubagentStop done gate checks `just done`/`just blocked` markers.
 
-## Invariants (not yet mechanically enforced)
+## Invariants (prose only)
 
-These hold for every change. Lints (#9) will take over the ones marked with
-their ticket; then the line moves to "Enforced by".
+These hold for every change and have no mechanical check.
 
-- Audio-thread code lives in `engine/rt/` and is `[[clang::nonblocking]]` (see engine/CLAUDE.md). (#9)
-- The literal norns home path appears only in the path translator and its tests. Everywhere
-  else, call the translator. (#9)
 - norns, SuperCollider and CLAP internals come from `third_party/`, not the web. Web lookups are
   for things outside the repo (e.g. a macOS API); write what you learn into a doc.
   (Stays prose; no hook planned.)
@@ -102,6 +98,10 @@ Mechanically checked today; no need to remember these, just run `just check`:
     `reset --hard`, `clean -f`, `branch -D`, `checkout .`/`restore .` stay with Marc (ADR 0024)
   - While `bench/.goal-active` exists, `bench/` and `tests/golden/` change only via `just bench`
   - After each Edit/Write the file is formatted and checked; the first error is fed back
+- `lint_rt`: `engine/rt/` functions carry `[[clang::nonblocking]]`; no allocation, locks, Objective-C,
+  `printf` or `std::string` there (text-based, `scripts/lint-rt.py`; RTSan and `-Wfunction-effects` come later)
+- `lint_paths`: the literal norns home path appears only in the path translator, its tests,
+  `tools/reference-norns/` and prose (`scripts/lint-paths.sh`; fixtures in `tests/lints/`, run by `just test lints`)
 - `submodules`: every submodule initialized, at an exact tag or listed in `third_party/PINS.md`;
   scaffold directories exist (`scripts/check-submodules.sh`)
 
