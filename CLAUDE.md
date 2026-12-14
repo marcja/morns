@@ -1,0 +1,108 @@
+# morns
+
+morns runs monome norns scripts, unmodified, inside a DAW as a macOS CLAP plugin.
+A thin plugin shell talks over shared memory to an out-of-process engine (one per
+plugin instance) that hosts a port of matron (Lua), crone/softcut and an embedded scsynth.
+Apple Silicon only, CLAP only, norns v2.9.4 baseline.
+Terms (matron, crone, vport, PSET, ...) are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
+
+## Repo map
+
+| Path | What lives there | Local rules |
+|---|---|---|
+| `engine/` | C/C++ engine process: `platform/ matron/ crone/ sc_host/ bridge/ devices/ rt/` | [engine/CLAUDE.md](engine/CLAUDE.md) |
+| `plugin/` | C++ CLAP shell, AppKit GUI | [plugin/CLAUDE.md](plugin/CLAUDE.md) |
+| `overlay/lua/` | morns Lua overlay, ahead of vendored norns `lua/` on `package.path` | [overlay/CLAUDE.md](overlay/CLAUDE.md) |
+| `hub/` | On-demand companion app: maiden + console relay | [hub/CLAUDE.md](hub/CLAUDE.md) |
+| `shims/` | `jack_*` and no-op shell shims put first on the script `PATH` | |
+| `patches/` | Patch files applied to upstream; the only way upstream code changes | |
+| `third_party/` | Pinned submodules (norns, supercollider, sc3-plugins, mi-UGens, lua, clap, ...) | read-only |
+| `tests/` | `tests/<name>/`: ctest label `<name>` or `run.sh`; `_*` and `fixtures/` are fixtures | |
+| `scripts/` | Scripts behind the `just` recipes; `scripts/test-*.sh` are self-tests | |
+| `tools/` | `survey/` (script catalog scanner), `compat-harness/` | |
+| `bench/` | Performance benchmark (DESIGN §9.5) | |
+| `docs/` | `DESIGN.md`, `HARNESS.md`, `decisions/` (ADRs), `research/`, `GLOSSARY.md` | |
+
+## Commands
+
+Output is quiet: full logs go to `out/logs/`; the terminal shows the first error and one summary line.
+Read the log file named in a failure before rerunning with more output.
+
+| Command | Use it to |
+|---|---|
+| `just worktree-init` | First thing in a new worktree: init submodules, borrowing objects from the main checkout |
+| `just build [target]` | Configure once, then build incrementally |
+| `just test [name]` | Run `tests/<name>/` (or all tests except fixtures) |
+| `just why <test>` | Rerun one failing test verbosely; prints the 40 most relevant lines |
+| `just check` | Everything a PR needs; last line is `CHECK: PASS` or `CHECK: FAIL (steps)` |
+| `just fmt` | Rewrite our C/C++/Lua with clang-format and stylua |
+| `just check-portable` | `just check` in a linux/amd64 container |
+
+On Linux (or `MORNS_PORTABLE=1`), `just check` runs a **portable subset**: `build` and `test`
+print `SKIP` and the last line says `(portable subset)`. CI's macOS runner covers the rest.
+
+Coming with #8, not built yet: `just done <ticket>` and `just blocked <ticket> "<reason>"`.
+
+## Working a ticket
+
+1. Read the ticket (`gh issue view <n> --repo marcja/morns`) and the ADRs it lists. The ticket is authoritative.
+2. Work in the ticket's worktree on branch `ticket/<n>-<slug>`; run `just worktree-init` first.
+3. Stay inside the ticket's "Files expected to change"; its "Out of scope" is binding.
+4. Done means: the ticket's "Done when" command passes verbatim, `just check` passes,
+   new behavior has a test. Paste the done-when output into the PR.
+5. Open the PR with `.github/pull_request_template.md` and `Closes #<n>`.
+
+**A choice the design doesn't cover:** stop guessing. Open an issue with the *Decision request*
+form (options, recommendation, what it blocks), label `status:needs-decision`, and move to other
+unblocked work. Nothing may depend on a decision marked PROPOSED or OPEN in DESIGN.md.
+
+**Ledger and friction:** locations and helpers arrive with #11 (not merged yet). Until then,
+report friction (failed commands, wrong assumptions, missing docs) in your hand-off.
+
+## Decisions
+
+Settled decisions are ADRs in [docs/decisions/](docs/decisions/README.md); read the ones a
+ticket lists and treat them as closed. More are pending merge in PR #35: macOS 14.4 minimum,
+pipelined bridge option, `_norns.platform()` value, the norns home path model with libc-level
+translation and bundled GNU tools, and the harness merge gate and push rule.
+Still open: #30 (clock time base), #31 (Stop gate).
+
+## Invariants (not yet mechanically enforced)
+
+These hold for every change. Hooks (#8) and lints (#9) will take them over; then the line moves
+to "Enforced by".
+
+- `third_party/**` and the vendored norns `lua/` tree stay pristine. Change behavior through
+  `overlay/lua/` or a patch file in `patches/`.
+- Accepted ADRs are append-only history: a change of mind is a new ADR that supersedes the old one.
+- Audio-thread code lives in `engine/rt/` and is `[[clang::nonblocking]]` (see engine/CLAUDE.md).
+- The literal norns home path appears only in the path translator and its tests. Everywhere
+  else, call the translator.
+- Git: push feature branches freely. Pushing to `main`, force pushes, branch deletion,
+  `reset --hard` and `clean -f` stay with Marc.
+- norns, SuperCollider and CLAP internals come from `third_party/`, not the web. Web lookups are
+  for things outside the repo (e.g. a macOS API); write what you learn into a doc.
+
+## Enforced by
+
+Mechanically checked today; no need to remember these, just run `just check`:
+
+- `fmt`: clang-format and stylua formatting, versions pinned in `scripts/tools.lock`
+- `lint_shell`: shellcheck on every `*.sh` we own; `lint_python`: syntax of every `*.py`
+- `docs`: required docs exist and relative Markdown links resolve (`scripts/ci-check.sh`)
+- `budgets`: this file ≤ 150 lines, per-directory CLAUDE.md ≤ 60 (`scripts/check-doc-budgets.sh`)
+- `submodules`: every submodule initialized, at an exact tag or listed in `third_party/PINS.md`;
+  scaffold directories exist (`scripts/check-submodules.sh`)
+
+## Where to look
+
+- Architecture and why: `docs/DESIGN.md` §4–§6 (components in §5, layout in §6), tests in §9.
+- How agents work here (tickets, hooks, friction): `docs/HARNESS.md`.
+- Upstream behavior: read around the symbol in `third_party/norns` or `third_party/supercollider`.
+- The shm protocol (once it exists): `engine/bridge/protocol.h` is the spec.
+
+## Gotchas
+
+- Your Bash may inherit the user's shell wrappers for `grep`/`find`. Scripts call
+  `/usr/bin/grep` (or `rg`) and `/usr/bin/find` explicitly; do the same in new scripts.
+- Scripts must run on macOS bash 3.2 and Linux bash 5: no GNU-only flags.

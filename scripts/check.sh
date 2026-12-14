@@ -13,7 +13,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 qr="$root/scripts/quiet-run.sh"
 
-all_steps="fmt lint_shell lint_python docs submodules shell_tests build test"
+all_steps="fmt lint_shell lint_python docs budgets submodules shell_tests build test"
 mac_only=" build test "
 steps=${MORNS_CHECK_STEPS:-$all_steps}
 
@@ -49,6 +49,7 @@ sys.exit(bad)
 PY
 }
 step_docs()       { bash scripts/ci-check.sh; }
+step_budgets()    { bash scripts/check-doc-budgets.sh; }
 step_submodules() { bash scripts/check-submodules.sh; }
 step_shell_tests() {
   rc=0
