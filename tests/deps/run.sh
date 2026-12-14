@@ -64,24 +64,43 @@ test_link() { # 2. the `base` set through cmake/deps.cmake
 # "<tag>: PASS" and exits 0. sclang's user dirs (HOME, and on macOS
 # XDG_DATA_HOME before HOME) stay out of the real home: the XDG dirs of the
 # calling environment point at a sentinel that must stay empty.
+# sclang runs under a pty (script(1)) so its output is line-buffered: a compile
+# error reaches the log at once and the wait stops early, not after 120s.
 sclang_run() {
-  local sc=$1 yaml=$2 name=$3 tag=$4 pid i r log="$tmp/$3.log"; shift 4
+  local sc=$1 yaml=$2 name=$3 tag=$4 pid kids k i r err log="$tmp/$3.log"; shift 4
   rm -rf "${tmp:?}/home" "${tmp:?}/sentinel"; mkdir -p "$tmp/home" "$tmp/sentinel"
   (cd "$tmp" && export XDG_DATA_HOME="$tmp/sentinel/data" XDG_CONFIG_HOME="$tmp/sentinel/config" \
       XDG_STATE_HOME="$tmp/sentinel/state" XDG_CACHE_HOME="$tmp/sentinel/cache" &&
     exec env HOME="$tmp/home" XDG_DATA_HOME="$tmp/home/.local/share" XDG_CONFIG_HOME="$tmp/home/.config" \
     XDG_STATE_HOME="$tmp/home/.local/state" XDG_CACHE_HOME="$tmp/home/.cache" SC_SMOKE_OUT="$tmp/$name.wav" \
-    "$@" "$sc/bin/sclang" -D -l "$yaml" "$here/sc/$name.scd") > "$log" 2>&1 &
+    "$@" /usr/bin/script -q /dev/null "$sc/bin/sclang" -D -l "$yaml" "$here/sc/$name.scd") \
+    < /dev/null > "$log.pty" 2>&1 &
   pid=$!
   i=0
-  while kill -0 $pid 2>/dev/null && [ $i -lt 120 ]; do sleep 1; i=$((i + 1)); done
+  # Stop early on a class-library or script compile error: sclang would
+  # otherwise sit in its interpreter until the timeout.
+  err=""
+  while kill -0 $pid 2>/dev/null && [ $i -lt 120 ]; do
+    err=$(tr -d '\r' < "$log.pty" | /usr/bin/grep -m 1 -E '^ERROR: (Class not defined|Parse error|syntax error)')
+    [ -n "$err" ] && break
+    sleep 1; i=$((i + 1))
+  done
   if kill -0 $pid 2>/dev/null; then
-    # sclang's children (the NRT scsynth) first, then sclang; KILL after a grace.
-    pkill -TERM -P $pid 2>/dev/null; kill -TERM $pid 2>/dev/null; sleep 2
-    pkill -KILL -P $pid 2>/dev/null; kill -KILL $pid 2>/dev/null
+    # Innermost first: the NRT scsynth, then sclang (script exits with it);
+    # KILL after a grace.
+    kids=$(pgrep -P $pid)
+    for k in $kids; do pkill -TERM -P "$k" 2>/dev/null; kill -TERM "$k" 2>/dev/null; done; sleep 2
+    for k in $kids; do pkill -KILL -P "$k" 2>/dev/null; kill -KILL "$k" 2>/dev/null; done
+    kill -0 $pid 2>/dev/null && kill -KILL $pid 2>/dev/null
+    wait $pid 2>/dev/null
+    tr -d '\r' < "$log.pty" > "$log"
+    if [ -n "$err" ]; then
+      echo "$err"; echo "tests/deps/sc/$name.scd:1: error: sclang compile error (above)"; return 1
+    fi
     tail -n 20 "$log"; echo "tests/deps/sc/$name.scd:1: error: sclang timed out (120s)"; return 1
   fi
   wait $pid; r=$?
+  tr -d '\r' < "$log.pty" > "$log"
   /usr/bin/grep -E "^(sclang |$tag|compiled|ERROR)" "$log"
   if [ $r -ne 0 ] || ! /usr/bin/grep -q "^$tag: PASS" "$log"; then
     tail -n 20 "$log"; echo "tests/deps/sc/$name.scd:1: error: $name failed (sclang exit $r)"; return 1
