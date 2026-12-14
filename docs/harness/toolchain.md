@@ -10,7 +10,7 @@ arm64 only (ADR 0015). Tool versions for formatting and linting are pinned in
 |---|---|---|
 | Runner | `macos-15` arm64 (image 20261130.0572.1 when recorded) | `runs-on` |
 | Xcode | 26.3 (17C529) | `sudo xcode-select -s /Applications/Xcode_26.3.app` |
-| Compiler | Apple clang from Xcode 26.3 | printed by the "Select Xcode" step |
+| Compiler | Apple clang 17.0.0 (clang-1700.6.4.2) | printed by the "Select Xcode" step |
 | CMake, Ninja | 4.5.1, 1.13.2 (runner image) | not pinned; printed in the log |
 | just, shellcheck, stylua, clang-format | `scripts/tools.lock` | `scripts/setup-macos.sh` (verified binaries; clang-format 23.1.x from PyPI) |
 | ccache | latest Homebrew | `brew install ccache`; cache dir `~/.cache/morns/ccache` restored with `actions/cache` |

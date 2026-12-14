@@ -49,7 +49,7 @@ jobs:
         run: |
           PREFIX="$RUNNER_TEMP/morns-tools" bash scripts/setup-macos.sh
           echo "$RUNNER_TEMP/morns-tools/bin" >> "$GITHUB_PATH"
-          brew install --quiet ccache
+          brew install --quiet ccache >/dev/null
           ccache --version | head -n 1
 
       - name: Restore ccache
