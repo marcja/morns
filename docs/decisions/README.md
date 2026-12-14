@@ -29,6 +29,8 @@ Agents: read the records a ticket lists before starting. If a ticket needs a cho
 | [0022](0022-platform-integer-value.md) | `_norns.platform()` returns a new integer value; overlay exposes `norns.is_morns` | Accepted |
 | [0023](0023-path-model-libc-translation-gnu-tools.md) | Lua and sclang see `/home/we`; one path translation layer at the libc boundary; bundled GNU tools | Accepted |
 | [0024](0024-harness-merge-gate-push-rule-auto-capture.md) | Harness: merge-gate hook, narrowed push rule, automatic friction and token capture | Accepted |
+| [0025](0025-lua-clock-sample-counter.md) | Lua clock time base is the engine's 48 kHz sample counter, with an idle ticker (supersedes 0008 in part) | Accepted |
+| [0026](0026-stop-done-gate.md) | Harness: marker-based Stop/SubagentStop done gate | Accepted |
 
 ## Template
 
