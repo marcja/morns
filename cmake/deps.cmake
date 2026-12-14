@@ -12,7 +12,11 @@
 #     morns::scsynth  libscsynth.dylib (install name @rpath/libscsynth.1.dylib)
 #                     with SC's common, plugin_interface and server headers;
 #   its prefix also has bin/sclang, bin/scsynth and share/SuperCollider/
-#   Resources/ (the binaries, class library, plugins/*.scx);
+#   Resources/ (the binaries, class library, plugins/*.scx).
+#   For set `ugens` (sc3-plugins, mi-UGens; built against `supercollider`)
+#   it also sets MORNS_DEPS_UGENS_EXTENSIONS, the Extensions folder to pass
+#   to scsynth (-U, with Resources/plugins) and sclang (includePaths):
+#     SC3plugins/[<group>/]*.scx, mi-UGens/Mi*.scx, and their class files;
 #   and, for set `cairo`, the static imported targets
 #     morns::cairo     libcairo.a (image surfaces, PNG, FreeType backend)
 #     morns::freetype  libfreetype.a
@@ -71,6 +75,8 @@ function(morns_deps set)
           INTERFACE_COMPILE_DEFINITIONS "${defs}")
       endif()
     endforeach()
+  elseif(set STREQUAL "ugens")
+    set(MORNS_DEPS_UGENS_EXTENSIONS "${dir}/share/SuperCollider/Extensions" PARENT_SCOPE)
   elseif(set STREQUAL "supercollider" AND NOT TARGET morns::scsynth)
     set(inc "${dir}/include/SuperCollider")
     add_library(morns::scsynth SHARED IMPORTED GLOBAL)

@@ -4,4 +4,5 @@
 # (built first; its key is part of this set's key; see common.sh).
 base: lua liblo libsndfile
 supercollider: @base supercollider
+ugens: @supercollider sc3-plugins mi-ugens
 cairo: libpng freetype pixman cairo
