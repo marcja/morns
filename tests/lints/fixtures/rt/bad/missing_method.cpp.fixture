@@ -1,0 +1,4 @@
+// expect: lacks [[clang::nonblocking]]
+struct S {
+  void tick() { }
+};
