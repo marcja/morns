@@ -2,7 +2,7 @@
 # A member is a <dep> (with a scripts/deps/<dep>.sh), built in order into the
 # set's one cache prefix, or "@<set>": another set this one builds against
 # (built first; its key is part of this set's key; see common.sh).
-base: lua liblo libsndfile
+base: lua liblo ogg vorbis flac opus mpg123 lame libsndfile
 supercollider: @base supercollider
 ugens: @supercollider sc3-plugins mi-ugens
 cairo: libpng freetype pixman cairo
