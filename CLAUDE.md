@@ -43,7 +43,7 @@ Read the log file named in a failure before rerunning with more output.
 On Linux (or `MORNS_PORTABLE=1`), `just check` runs a **portable subset**: `build` and `test`
 print `SKIP` and the last line says `(portable subset)`. CI's macOS runner covers the rest.
 
-Coming with #8, not built yet: `just done <ticket>` and `just blocked <ticket> "<reason>"`.
+Coming with #33, not built yet: `just done <ticket>` and `just blocked <ticket> "<reason>"`.
 
 ## Working a ticket
 
@@ -73,19 +73,12 @@ ticker, and the Stop/SubagentStop done gate checks `just done`/`just blocked` ma
 
 ## Invariants (not yet mechanically enforced)
 
-These hold for every change. Hooks (#8) and lints (#9) will take over the ones marked with
+These hold for every change. Lints (#9) will take over the ones marked with
 their ticket; then the line moves to "Enforced by".
 
-- `third_party/**` and the vendored norns `lua/` tree stay pristine. Change behavior through
-  `overlay/lua/` or a patch file in `patches/`. (#8)
-- Accepted ADRs are append-only history: a change of mind is a new ADR that supersedes the old one.
-  Agents write new ADRs as Proposed; Marc accepts them. (#8)
 - Audio-thread code lives in `engine/rt/` and is `[[clang::nonblocking]]` (see engine/CLAUDE.md). (#9)
 - The literal norns home path appears only in the path translator and its tests. Everywhere
   else, call the translator. (#9)
-- Git: push feature branches freely. Pushing to `main`, force pushes, branch deletion (`branch -D`),
-  `reset --hard`, `clean -f` and `checkout .`/`restore .` stay with Marc (D24, ADR 0024).
-  (#8)
 - norns, SuperCollider and CLAP internals come from `third_party/`, not the web. Web lookups are
   for things outside the repo (e.g. a macOS API); write what you learn into a doc.
   (Stays prose; no hook planned.)
@@ -100,6 +93,15 @@ Mechanically checked today; no need to remember these, just run `just check`:
 - `budgets`: this file ≤ 150 lines, per-directory CLAUDE.md ≤ 60 (`scripts/check-doc-budgets.sh`)
 - `gen`: `docs/generated/` matches its generators; `@morns` status markers are valid (`tools/gen/gen.py`)
 - `harness_logs`: `docs/harness/{ledger,friction}.jsonl` match their schemas (`scripts/harness_log.py`)
+- Claude Code hooks (`.claude/hooks/`, registered in `.claude/settings.json`, tested by
+  `just test hooks`; a block exits 2 with the rule name, so log it as `hook-blocked` friction):
+  - `third_party/**` (incl. the vendored norns `lua/`) stays pristine: change it via `overlay/lua/` or `patches/`
+  - Accepted ADRs are frozen except `Status: Accepted` -> `Superseded by NNNN`; agents write
+    new ADRs as Proposed, Marc accepts them
+  - Git: push feature branches freely; push to `main`, force push, remote branch deletion,
+    `reset --hard`, `clean -f`, `branch -D`, `checkout .`/`restore .` stay with Marc (ADR 0024)
+  - While `bench/.goal-active` exists, `bench/` and `tests/golden/` change only via `just bench`
+  - After each Edit/Write the file is formatted and checked; the first error is fed back
 - `submodules`: every submodule initialized, at an exact tag or listed in `third_party/PINS.md`;
   scaffold directories exist (`scripts/check-submodules.sh`)
 
