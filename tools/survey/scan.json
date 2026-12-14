@@ -4179,9 +4179,7 @@
   "norns_calls": [
    "clock_schedule_sync",
    "metro_set_time",
-   "metro_start",
-   "platform",
-   "platform.returns"
+   "metro_start"
   ],
   "core_modules": [],
   "engines": [

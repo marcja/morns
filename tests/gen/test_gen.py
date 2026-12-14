@@ -220,6 +220,22 @@ class SurveyUsage(unittest.TestCase):
         self.assertEqual(calls, {"poll_start", "grid.key"})
         self.assertEqual(mods, {"core/clock", "core/softcut"})
 
+    def test_lexer_edge_cases(self):
+        def calls(src):
+            return scan.lua_usage(src)[0]
+
+        self.assertEqual(calls('print("a--b") _norns.after()'), {"after"})
+        self.assertEqual(calls('x="--[["\n_norns.keep()'), {"keep"})
+        self.assertEqual(calls('-- see --[[\n_norns.next_line()'), {"next_line"})
+        self.assertEqual(calls('--[==[ ]] _norns.no ]==] _norns.yes()'), {"yes"})
+        self.assertEqual(calls('s=[[ -- _norns.x ]] _norns.y()'), {"y"})
+        self.assertEqual(calls('print("_norns.str")'), set())
+        self.assertEqual(calls("print('it\\'s _norns.s') _norns.t()"), {"t"})
+        self.assertEqual(calls('foo_norns.x()'), set())
+        self.assertEqual(scan.lua_usage('require("core/params/x")')[1], {"core/params/x"})
+        self.assertEqual(scan.lua_usage('require "core.x"')[1], {"core/x"})
+        self.assertEqual(scan.lua_usage('s="require \'core/x\'"')[1], set())
+
     def test_scan_records_usage_and_skips_only_git_dirs(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)

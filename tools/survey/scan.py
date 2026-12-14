@@ -9,17 +9,42 @@ Patterns are regex heuristics over comment-stripped Lua.
 """
 import os,re,sys,json,collections
 HERE=os.path.dirname(os.path.abspath(__file__))
-NORNS_CALL=re.compile(r'\b_norns\.(\w+(?:\.\w+)*)')
-CORE_REQ=re.compile(r'\brequire\s*\(?\s*["\']core[/.]([\w/.]+?)["\']')
+NORNS_CALL=re.compile(r'(?<![\w.])_norns\.(\w+(?:\.\w+)*)')
+CORE_REQ=re.compile(r'(?<![\w.])require\s*\(?\s*"\x00(\d+)"')
+LONG_OPEN=re.compile(r'\[(=*)\[')
 
-def strip_lua_comments(t):
-  t=re.sub(r'--\[(=*)\[.*?\]\1\]',lambda m:re.sub(r'[^\n]',' ',m.group(0)),t,flags=re.S)
-  return re.sub(r'--[^\n]*','',t)
+def lua_code(t):
+  """(code, strings): t with comments removed and every string literal replaced by "\\x00<i>" (strings[i] is its text)."""
+  out=[]; strs=[]; i=0; n=len(t)
+  while i<n:
+    c=t[i]
+    if c=='-' and t.startswith('--',i):
+      m=LONG_OPEN.match(t,i+2)
+      if m:
+        e=t.find(']'+m.group(1)+']',m.end())
+        i=n if e<0 else e+len(m.group(1))+2
+      else:
+        e=t.find('\n',i)
+        i=n if e<0 else e
+    elif c in '"\'':
+      j=i+1
+      while j<n and t[j]!=c and t[j]!='\n':
+        j+=2 if t[j]=='\\' else 1
+      strs.append(t[i+1:j]); out.append('"\x00%d"'%(len(strs)-1)); i=j+1
+    elif c=='[' and LONG_OPEN.match(t,i):
+      m=LONG_OPEN.match(t,i)
+      e=t.find(']'+m.group(1)+']',m.end())
+      j=n if e<0 else e+len(m.group(1))+2
+      strs.append(t[m.end():e if e>=0 else n]); out.append('"\x00%d"'%(len(strs)-1)); i=j
+    else:
+      out.append(c); i+=1
+  return ''.join(out),strs
 
 def lua_usage(t):
   """(norns_calls, core_modules) used by one Lua source."""
-  t=strip_lua_comments(t)
-  return set(NORNS_CALL.findall(t)),set('core/'+m.replace('.','/') for m in CORE_REQ.findall(t))
+  t,strs=lua_code(t)
+  mods=set('core/'+strs[int(k)][5:].replace('.','/') for k in CORE_REQ.findall(t) if re.match(r'core[/.][\w/.]+$',strs[int(k)]))
+  return set(NORNS_CALL.findall(t)),mods
 
 pats={
  'engine':re.compile(r'engine\.name\s*=\s*["\'](\w+)["\']'),

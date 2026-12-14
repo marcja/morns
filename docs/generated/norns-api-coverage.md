@@ -201,7 +201,7 @@ C function line is its definition in `weaver.c`.
 | `_norns.cpu_time_get_delta` | missing | clock | :611 | `_cpu_time_get_delta` :2275 | — | 0 |
 | `_norns.wall_time_start_timer` | missing | clock | :612 | `_wall_time_start_timer` :2280 | — | 0 |
 | `_norns.wall_time_get_delta` | missing | clock | :613 | `_wall_time_get_delta` :2285 | — | 0 |
-| `_norns.platform` | missing | platform | :616 | `_platform` :3441 | `core/norns.lua` | 1 |
+| `_norns.platform` | missing | platform | :616 | `_platform` :3441 | `core/norns.lua` | 0 |
 | `_norns.platform_factory` | missing | platform | :617 | `_platform_factory` :3447 | `core/norns.lua` | 0 |
 | `_norns.platform_shield` | missing | platform | :618 | `_platform_shield` :3453 | `core/norns.lua` | 0 |
 
