@@ -1,0 +1,8 @@
+# Formatting for our Lua (overlay/, tests/). The vendored norns Lua under
+# third_party/ is never formatted. Version: scripts/tools.lock (stylua).
+column_width = 100
+line_endings = "Unix"
+indent_type = "Spaces"
+indent_width = 2
+quote_style = "AutoPreferDouble"
+call_parentheses = "Always"

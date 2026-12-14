@@ -1,0 +1,24 @@
+[submodule "third_party/norns"]
+	path = third_party/norns
+	url = https://github.com/monome/norns
+[submodule "third_party/lua"]
+	path = third_party/lua
+	url = https://github.com/lua/lua
+[submodule "third_party/liblo"]
+	path = third_party/liblo
+	url = https://github.com/radarsat1/liblo
+[submodule "third_party/clap"]
+	path = third_party/clap
+	url = https://github.com/free-audio/clap
+[submodule "third_party/clap-helpers"]
+	path = third_party/clap-helpers
+	url = https://github.com/free-audio/clap-helpers
+[submodule "third_party/supercollider"]
+	path = third_party/supercollider
+	url = https://github.com/supercollider/supercollider
+[submodule "third_party/sc3-plugins"]
+	path = third_party/sc3-plugins
+	url = https://github.com/supercollider/sc3-plugins
+[submodule "third_party/mi-UGens"]
+	path = third_party/mi-UGens
+	url = https://github.com/v7b1/mi-UGens
