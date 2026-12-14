@@ -22,19 +22,27 @@ Rules
     reset-hard    git reset --hard
     clean-force   git clean -f*
     branch-D      git branch -D / --delete --force
-    discard-all   git checkout . / git restore . (worktree)
+    discard-all   git checkout . / git restore . (worktree), git checkout -f,
+                  git switch -f/--discard-changes
+    unparsed      a command that mentions git but can't be tokenized (fail closed)
     goal          while bench/.goal-active exists: any command whose words
                   reference bench/ or tests/golden/, except `just bench ...`
                   and `just goal-check ...`
 
 The repo root comes from the hook input's cwd (git rev-parse, promoted to the
 superproject when cwd is inside a submodule), never $CLAUDE_PROJECT_DIR.
+Paths compare case-insensitively on macOS (APFS folds case).
 
-Bash commands are tokenized (shlex), not grepped, so quoted text and heredoc
-bodies don't trip the rules. Known bypasses (best effort only): git aliases,
-scripts/functions that run git, heredocs fed to a shell (`bash <<EOF`),
-variables/indirection (`$CMD push`), `git -c alias...`, and any shell write
-for the Edit rules. Python 3.9 stdlib only.
+Bash commands are tokenized (shlex), not grepped, so quoted text, comments and
+heredoc bodies don't trip the rules. Handled: backslash-newline, shell keywords
+({ ! if then do ...), env/sudo/timeout/xargs prefixes, cd and git -C, bash -c,
+eval, $(...), variables set by VAR=x or a for list, git's long-option prefixes
+(--force-w, --del, --har) and refs/heads/ or heads/ destinations. Known
+bypasses (best effort only): git aliases, scripts/functions that run git,
+heredocs fed to a shell (`bash <<EOF`), variables from elsewhere (a push to an
+unknown $VAR is blocked, other git commands are not), and any shell write for
+the Edit rules. Edits to .claude/** are allowed on purpose (#32/#33 change it);
+the ADR 0024 merge gate keeps such PRs owner-only. Python 3.9 stdlib only.
 """
 import json
 import os
@@ -47,7 +55,9 @@ PROTECTED_BRANCH = "main"
 GOAL_MARKER = "bench/.goal-active"
 GOAL_PREFIXES = ("bench", "tests/golden")
 ADR_RE = re.compile(r"^docs/decisions/(\d{4})-[^/]+\.md$")
-STATUS_RE = re.compile(r"^(?P<pre>\s*-?\s*)Status:\s*(?P<val>.*)$")
+STATUS_RE = re.compile(r"^(?P<pre>\s*[-*]?\s*(?:\*\*)?)Status(?::\*\*|\*\*:|:)\s*(?P<val>.*)$", re.I)
+# APFS is case-insensitive by default: compare repo-relative paths folded there.
+FOLD_CASE = sys.platform == "darwin"
 
 
 class Blocked(Exception):
@@ -103,6 +113,8 @@ def rel_to(root, path):
 
 
 def under(rel, prefix):
+    if FOLD_CASE:
+        rel = rel.lower()
     return rel == prefix or rel.startswith(prefix + "/")
 
 
@@ -117,7 +129,7 @@ def status_of(text):
     for line in text.splitlines()[:20]:
         m = STATUS_RE.match(line)
         if m:
-            return m.group("val").strip()
+            return m.group("val").strip().strip("*").strip()
     return None
 
 
@@ -151,9 +163,9 @@ def supersede_only(root, num, old, new):
     mo, mn = STATUS_RE.match(ol[diff[0]]), STATUS_RE.match(nl[diff[0]])
     if not mo or not mn or mo.group("pre") != mn.group("pre"):
         return False
-    if not mo.group("val").startswith("Accepted"):
+    if not mo.group("val").lower().startswith("accepted"):
         return False
-    m = re.match(r"^Superseded by (\d{4})$", mn.group("val").strip())
+    m = re.match(r"^Superseded by (\d{4})$", mn.group("val").strip(), re.I)
     if not m or m.group(1) == num:
         return False
     ddir = os.path.join(root, "docs", "decisions")
@@ -195,7 +207,7 @@ def check_edit(data):
             % (rel, GOAL_MARKER),
         )
 
-    m = ADR_RE.match(rel)
+    m = ADR_RE.match(rel.lower() if FOLD_CASE else rel)
     if not m:
         return
     num = m.group(1)
@@ -209,7 +221,7 @@ def check_edit(data):
     old_status = status_of(old) if old is not None else None
     new = apply_edits(old or "", tool, ti)
     frozen = old_status is not None and (
-        old_status.startswith("Accepted") or old_status.startswith("Superseded")
+        old_status.lower().startswith(("accepted", "superseded"))
     )
     if frozen:
         if new is not None and supersede_only(root, num, old, new):
@@ -221,7 +233,7 @@ def check_edit(data):
             "'Accepted' -> 'Superseded by NNNN' for an existing ADR NNNN." % (rel, old_status),
         )
     new_status = status_of(new) if new is not None else None
-    if new_status is not None and new_status.startswith("Accepted"):
+    if new_status is not None and new_status.lower().startswith("accepted"):
         raise Blocked(
             "adr-new",
             "%s would be written with Status: Accepted. Agents write ADRs as "
@@ -232,8 +244,12 @@ def check_edit(data):
 # ---------------------------------------------------------------- bash rules
 
 PUNCT = "();<>|&\n"
-HEREDOC_RE = re.compile(r"<<(-?)\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
-WRAPPERS = {"sudo", "command", "exec", "nohup", "time", "builtin", "nice", "caffeinate"}
+HEREDOC_RE = re.compile(r"<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|\\?([^\s;&|<>()'\"]+))")
+# Shell reserved words that can precede a command name.
+KEYWORDS = {"{", "}", "!", "if", "then", "elif", "else", "fi", "do", "done", "while", "until",
+            "case", "esac", "in", "select", "coproc", "function", "[[", "]]"}
+GIT_RE = re.compile(r"(^|[^A-Za-z0-9_-])git([^A-Za-z0-9_-]|$)")
+WRAPPERS = {"sudo", "command", "exec", "nohup", "time", "builtin", "nice", "caffeinate", "xargs"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 
 
@@ -244,7 +260,7 @@ def strip_heredocs(cmd):
         out.append(line)
         i += 1
         for m in HEREDOC_RE.finditer(line.replace("<<<", "   ")):
-            delim, dash = m.group(3), m.group(1) == "-"
+            delim, dash = m.group(2) or m.group(3) or m.group(4) or "", m.group(1) == "-"
             while i < len(lines):
                 body = lines[i].lstrip("\t") if dash else lines[i]
                 i += 1
@@ -253,8 +269,37 @@ def strip_heredocs(cmd):
     return "\n".join(out)
 
 
+def strip_comments(cmd):
+    """Drop unquoted `# ...` (a word starting with #) up to the end of the line."""
+    out, q, i, n = [], None, 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if q:
+            out.append(c)
+            if c == "\\" and q == '"' and i + 1 < n:
+                out.append(cmd[i + 1])
+                i += 1
+            elif c == q:
+                q = None
+        elif c == "\\" and i + 1 < n:
+            out.append(c + cmd[i + 1])
+            i += 1
+        elif c in "'\"":
+            q = c
+            out.append(c)
+        elif c == "#" and (i == 0 or cmd[i - 1] in " \t\n;&|()"):
+            while i < n and cmd[i] != "\n":
+                i += 1
+            continue
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def tokenize(cmd):
-    lex = shlex.shlex(strip_heredocs(cmd), posix=True, punctuation_chars=PUNCT)
+    cmd = strip_comments(strip_heredocs(cmd.replace("\\\n", "")))
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars=PUNCT)
     lex.whitespace = " \t\r"
     lex.whitespace_split = True
     lex.commenters = ""
@@ -310,11 +355,14 @@ def substitutions(word):
 
 
 def strip_prefix(argv):
-    """Drop VAR=value assignments and wrappers like env/sudo/timeout."""
-    i = 0
+    """Drop reserved words, VAR=value assignments and wrappers (env/sudo/timeout/xargs).
+    Returns (argv, via_xargs): with xargs, more arguments arrive on stdin."""
+    i, via_xargs = 0, False
     while i < len(argv):
         w = argv[i]
-        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w):
+        if w in KEYWORDS:
+            i += 1
+        elif re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w):
             i += 1
         elif os.path.basename(w) == "env":
             i += 1
@@ -325,23 +373,61 @@ def strip_prefix(argv):
             while i < len(argv) and (argv[i].startswith("-") or re.match(r"^[0-9.]+[smhd]?$", argv[i])):
                 i += 1
         elif os.path.basename(w) in WRAPPERS:
+            via_xargs = via_xargs or os.path.basename(w) == "xargs"
             i += 1
             while i < len(argv) and argv[i].startswith("-"):
                 i += 1
         else:
             break
-    return argv[i:]
+    return argv[i:], via_xargs
+
+
+def opt(a, *names):
+    """True if a (an argv word) is one of the long options names, or a prefix of one
+    (git accepts unambiguous prefixes: --force-w, --del, --har)."""
+    if not a.startswith("--") or a == "--":
+        return False
+    n = a.split("=", 1)[0]
+    return len(n) >= 3 and any(full.startswith(n) for full in names)
+
+
+def has_opt(args, *names):
+    for a in args:
+        if a == "--":
+            return False
+        if opt(a, *names):
+            return True
+    return False
+
+
+CUR_BRANCH_SUBST = re.compile(
+    r"\$\(\s*git\s+(branch\s+--show-current|rev-parse\s+--abbrev-ref\s+HEAD|symbolic-ref\s+--short\s+HEAD)\s*\)"
+)
+VAR_RE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?")
+
+
+def expand(word, env):
+    """Values a word can take given known shell variables (for-loop lists, VAR=x)."""
+    word = CUR_BRANCH_SUBST.sub("HEAD", word)
+    m = VAR_RE.search(word)
+    if not m or m.group(1) not in env:
+        return [word]
+    out = []
+    for v in env[m.group(1)]:
+        out.extend(expand(word[: m.start()] + v + word[m.end() :], env))
+    return out[:50]
 
 
 GIT_GLOBAL_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"}
-PUSH_WITH_ARG = {"-o", "--push-option", "--repo", "--receive-pack", "--exec", "--signed"}
+# --signed takes an optional value (--signed=...), so it never consumes the next word.
+PUSH_WITH_ARG = ("--push-option", "--repo", "--receive-pack", "--exec")
 
 
 def current_branch(d):
     return git_out(["symbolic-ref", "--short", "-q", "HEAD"], d)
 
 
-def check_push(args, d):
+def check_push(args, d, env=None, via_xargs=False):
     pos, i, opts_done = [], 0, False
     while i < len(args):
         a = args[i]
@@ -352,15 +438,14 @@ def check_push(args, d):
         if a == "--":
             opts_done = True
             continue
-        name = a.split("=", 1)[0]
-        if name in ("--force", "--force-with-lease", "--mirror"):
+        if opt(a, "--force", "--force-with-lease", "--mirror"):
             raise Blocked("push-force", "force push (%s) stays with Marc (ADR 0024)." % a)
-        if name in ("--delete", "--prune"):
+        if opt(a, "--delete", "--prune"):
             raise Blocked("push-delete", "remote branch deletion (%s) stays with Marc (ADR 0024)." % a)
-        if name == "--all" or name == "--branches":
+        if opt(a, "--all", "--branches"):
             raise Blocked("push-main", "git push %s would push main too; push your feature branch by name." % a)
         if a.startswith("--"):
-            if name in PUSH_WITH_ARG and "=" not in a:
+            if opt(a, *PUSH_WITH_ARG) and "=" not in a:
                 i += 1
             continue
         for j, c in enumerate(a[1:]):
@@ -372,17 +457,28 @@ def check_push(args, d):
                 if j == len(a) - 2:
                     i += 1
                 break
-    refspecs = pos[1:]
+    if via_xargs:
+        raise Blocked("push-main", "git push under xargs gets its refspecs from stdin, so the hook "
+                      "can't check them; run git push -u origin <branch> directly.")
+    refspecs = []
+    for w in pos[1:]:
+        refspecs.extend(expand(w, env or {}))
     if not refspecs:
         refspecs = ["HEAD"]
     for spec in refspecs:
+        if "$" in spec or "`" in spec:
+            raise Blocked("push-main", "can't verify the push destination '%s'; spell the "
+                          "branch name (git push -u origin ticket/<n>-<slug>)." % spec)
         if spec.startswith("+"):
             raise Blocked("push-force", "force push (+refspec %s) stays with Marc (ADR 0024)." % spec)
         if spec.startswith(":"):
             raise Blocked("push-delete", "deleting a remote branch (%s) stays with Marc (ADR 0024)." % spec)
         dst = spec.split(":", 1)[1] if ":" in spec else spec
-        if dst.startswith("refs/heads/"):
-            dst = dst[len("refs/heads/") :]
+        # git resolves refs/heads/main, heads/main and main to the same branch
+        if dst.startswith("refs/"):
+            dst = dst[len("refs/") :]
+        if dst.startswith("heads/"):
+            dst = dst[len("heads/") :]
         if dst in ("HEAD", "@"):
             dst = current_branch(d) or dst
         if dst == PROTECTED_BRANCH:
@@ -418,7 +514,7 @@ def is_all_paths(p):
     return p in (".", "./", ":/", ":/.", "*", ":(top)") or re.match(r"^(\./)+\.?$", p) is not None
 
 
-def check_git(argv, d):
+def check_git(argv, d, env=None, via_xargs=False):
     i = 1
     while i < len(argv):
         a = argv[i]
@@ -434,20 +530,24 @@ def check_git(argv, d):
         return
     sub, args = argv[i], argv[i + 1 :]
     if sub == "push":
-        check_push(args, d)
+        check_push(args, d, env, via_xargs)
     elif sub == "reset":
-        if "--hard" in args:
+        if has_opt(args, "--hard"):
             raise Blocked("reset-hard", "git reset --hard discards work; it stays with Marc (ADR 0024).")
     elif sub == "clean":
-        if "f" in short_flags(args) or "--force" in args:
+        if "f" in short_flags(args) or has_opt(args, "--force"):
             raise Blocked("clean-force", "git clean -f deletes untracked files; it stays with Marc (ADR 0024). Use git clean -n to preview.")
     elif sub == "branch":
         sf = short_flags(args)
-        if "D" in sf or (("d" in sf or "--delete" in args) and ("f" in sf or "--force" in args)):
+        if "D" in sf or (("d" in sf or has_opt(args, "--delete")) and ("f" in sf or has_opt(args, "--force"))):
             raise Blocked("branch-D", "git branch -D stays with Marc (ADR 0024); git branch -d (merged only) is fine.")
+    elif sub in ("checkout", "switch") and (
+        "f" in short_flags(args) or has_opt(args, "--force", "--discard-changes")
+    ):
+        raise Blocked("discard-all", "git %s -f discards local changes; it stays with Marc (ADR 0024)." % sub)
     elif sub in ("checkout", "restore"):
-        if sub == "restore" and ("--staged" in args or "S" in short_flags(args)) and not (
-            "--worktree" in args or "W" in short_flags(args)
+        if sub == "restore" and (has_opt(args, "--staged") or "S" in short_flags(args)) and not (
+            has_opt(args, "--worktree") or "W" in short_flags(args)
         ):
             return
         if any(is_all_paths(p) for p in pathspecs(args)):
@@ -467,19 +567,32 @@ def references_goal_path(words, root, d):
     return None
 
 
-def check_script(cmd, d, root, depth=0):
+def check_script(cmd, d, root, depth=0, env=None):
     if depth > 4:
         return d
+    env = {} if env is None else env
     try:
         tokens = tokenize(cmd)
     except ValueError:
-        return d  # unbalanced quotes: bash would refuse it too
+        # Fail closed only when git is involved: bash would likely refuse the
+        # command too, and rephrasing costs the agent little.
+        if GIT_RE.search(cmd):
+            raise Blocked("unparsed", "can't parse this command (unbalanced quotes?), and it "
+                          "mentions git; simplify it or split it into separate commands.")
+        return d
     goal = goal_active(root)
     for argv, redir in simple_commands(tokens):
         for w in argv + redir:
             for inner in substitutions(w):
-                check_script(inner, d, root, depth + 1)
-        argv = strip_prefix(argv)
+                if not CUR_BRANCH_SUBST.fullmatch("$(" + inner + ")"):
+                    check_script(inner, d, root, depth + 1, env)
+        if argv and all(re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w) for w in argv):
+            for w in argv:
+                k, v = w.split("=", 1)
+                env[k] = [v]
+        if len(argv) >= 3 and argv[0] in ("for", "select") and argv[2] == "in":
+            env[argv[1]] = argv[3:] or [""]
+        argv, via_xargs = strip_prefix(argv)
         if goal and not (argv[:1] == ["just"] and argv[1:2] in (["bench"], ["goal-check"])):
             hit = references_goal_path(argv + redir, root, d)
             if hit:
@@ -497,14 +610,14 @@ def check_script(cmd, d, root, depth=0):
             if tgt != "-":
                 d = os.path.join(d, os.path.expanduser(tgt))
         elif prog == "git":
-            check_git(argv, d)
+            check_git(argv, d, env, via_xargs)
         elif prog in SHELLS:
             for k in range(1, len(argv) - 1):
                 if argv[k].startswith("-") and not argv[k].startswith("--") and "c" in argv[k]:
-                    check_script(argv[k + 1], d, root, depth + 1)
+                    check_script(argv[k + 1], d, root, depth + 1, env)
                     break
         elif prog == "eval":
-            check_script(" ".join(argv[1:]), d, root, depth + 1)
+            check_script(" ".join(argv[1:]), d, root, depth + 1, env)
     return d
 
 
