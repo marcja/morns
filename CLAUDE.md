@@ -66,8 +66,9 @@ missing or a hook blocked you, run `just friction --kind <k> --what .. --cost ..
 Settled decisions are ADRs in [docs/decisions/](docs/decisions/README.md); read the ones a
 ticket lists and treat them as closed. Decisions #17–#20 are ADRs 0021–0024 (D21–D24): macOS 14.4 minimum and
 pipelined bridge option, `_norns.platform()` value, the norns home path model with libc-level
-translation and bundled GNU tools, and the harness merge gate and push rule.
-Still open: #30 (clock time base), #31 (Stop gate).
+translation and bundled GNU tools, and the harness merge gate and push rule. Decisions #30 and #31
+are ADRs 0025 and 0026 (D25, D26): the Lua clock runs on the engine's sample counter with an idle
+ticker, and the Stop/SubagentStop done gate checks `just done`/`just blocked` markers.
 
 ## Invariants (not yet mechanically enforced)
 
