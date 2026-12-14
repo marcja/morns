@@ -18,7 +18,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 qr="$root/scripts/quiet-run.sh"
 
-all_steps="fmt lint_shell lint_python docs submodules deps shell_tests build test"
+all_steps="fmt lint_shell lint_python docs budgets submodules deps shell_tests build test"
 mac_only=" deps build test "
 steps=${MORNS_CHECK_STEPS:-$all_steps}
 
@@ -54,6 +54,7 @@ sys.exit(bad)
 PY
 }
 step_docs()       { bash scripts/ci-check.sh; }
+step_budgets()    { bash scripts/check-doc-budgets.sh; }
 step_submodules() { bash scripts/check-submodules.sh; }
 step_shell_tests() {
   rc=0
@@ -66,7 +67,9 @@ step_shell_tests() {
   return $rc
 }
 step_build() { just build; }
-step_test()  { just test; }
+# C++ tests only: tests/*/run.sh already ran in shell_tests (which also runs
+# in the portable subset), so `just check` runs each test once.
+step_test()  { ctest --test-dir build -LE '^_' --output-on-failure --no-tests=ignore; }
 if [ "${MORNS_CHECK_FAKE:-0}" = 1 ]; then
   step_fake_pass() { echo "fine"; }
   step_fake_fail() { echo "tests/fake/fake.cpp:3: FAILED:"; echo "  REQUIRE( false )"; return 1; }
