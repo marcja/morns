@@ -1,0 +1,5 @@
+# Source archives the build downloads (not git submodules), pinned by SHA-256.
+# One per line: name version url sha256. Maintained by us (not upstream). Read by cmake/sources.cmake, which
+# caches each archive in ~/.cache/morns/sources/ and verifies the hash.
+catch2 3.16.1 https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d
+libsndfile 1.2.2 https://github.com/libsndfile/libsndfile/releases/download/1.2.2/libsndfile-1.2.2.tar.xz 3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e

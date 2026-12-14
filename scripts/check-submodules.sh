@@ -68,7 +68,7 @@ for p in $paths; do
     continue
   fi
   sha=$(git -C "$p" rev-parse HEAD 2>/dev/null) || { err "$p: cannot read HEAD"; continue; }
-  if tag=$(git -C "$p" describe --tags --exact-match HEAD 2>/dev/null); then
+  if git -C "$p" describe --tags --exact-match HEAD >/dev/null 2>&1; then
     :
   elif [ -f "$pins" ] && pin_ok "$pins" "$p" "$sha"; then
     :
