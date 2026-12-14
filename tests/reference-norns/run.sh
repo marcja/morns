@@ -27,6 +27,14 @@ expect_usage 'a b' --screenshot x.png
 
 /usr/bin/grep -Eq '^FROM [^ ]+@sha256:[0-9a-f]{64}$' "$root/tools/reference-norns/Dockerfile" \
   || err "Dockerfile FROM is not pinned by digest"
+/usr/bin/grep -q "trap 'docker rm -f" "$root/tools/reference-norns/run.sh" \
+  || err "run.sh has no EXIT/INT/TERM trap removing the container"
+for w in 'docker stop' REFNORNS_TIMEOUT; do
+  /usr/bin/grep -q "$w" "$root/tools/reference-norns/run.sh" \
+    || err "run.sh has no docker-stop watchdog (missing '$w')"
+done
+/usr/bin/grep -q "platform=\$eplatform" "$root/tools/reference-norns/run.sh" \
+  || err "image tag hash does not include the platform"
 bad=$(awk '!/^#/ && NF { if ($3 !~ /^[0-9a-f]{40}$/) print $1 }' "$root/tools/reference-norns/sources.lock")
 [ -z "$bad" ] || err "sources.lock entries without a full SHA: $bad"
 [ $fail = 0 ] && echo "reference_norns_static: PASS"
