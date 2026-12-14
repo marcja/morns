@@ -78,14 +78,16 @@ why test:
 # Append a friction entry (HARNESS §8.1), or check the log with --validate [FILE].
 # e.g. just friction --kind env --what "..." --cost 5m --cause "..." --fix "..." [--ticket N] [--dry-run]
 [positional-arguments]
+[no-cd]
 friction *args:
-    python3 scripts/harness_log.py friction "$@"
+    python3 "{{justfile_directory()}}/scripts/harness_log.py" friction "$@"
 
 # Append a ticket ledger entry (HARNESS §1), or check the log with --validate [FILE].
 # e.g. just ledger --ticket 4 --pr 34 --outcome merged --tokens 212000 --rework 1 --friction f-20261213-0001
 [positional-arguments]
+[no-cd]
 ledger *args:
-    python3 scripts/harness_log.py ledger "$@"
+    python3 "{{justfile_directory()}}/scripts/harness_log.py" ledger "$@"
 
 # Build dependency sets (lua, liblo, libsndfile: `base`) into the shared cache
 # ~/.cache/morns/deps/<key>; one line per set, logs in out/logs/deps-<dep>.log.

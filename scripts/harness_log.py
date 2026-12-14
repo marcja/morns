@@ -8,7 +8,8 @@
 
 Entries are checked against docs/harness/schemas/<log>.schema.json before they are
 written, so the logs only ever hold valid lines. --ticket defaults to $MORNS_TICKET,
-then to the number in a `ticket/<n>-...` branch name. Errors print as FILE:LINE: msg.
+then to the number in a `ticket/<n>-...` branch name (a dry run falls
+back to the placeholder "unknown"). Relative paths are taken from the current directory. Errors print as FILE:LINE: msg.
 Uses only the standard library (python 3.8+); implements the JSON Schema subset the
 two schemas use.
 """
@@ -59,10 +60,10 @@ def check(value, schema, where):
         return ["%s: expected %s, got %r" % (where, schema["type"], value)]
     if "enum" in schema and value not in schema["enum"]:
         errs.append("%s: %r not one of %s" % (where, value, ", ".join(schema["enum"])))
-    if "pattern" in schema and isinstance(value, str) and not re.search(schema["pattern"], value):
+    if "pattern" in schema and isinstance(value, str) and not re.fullmatch(schema["pattern"], value):
         errs.append("%s: %r does not match %s" % (where, value, schema["pattern"]))
-    if "minLength" in schema and isinstance(value, str) and len(value) < schema["minLength"]:
-        errs.append("%s: must not be empty" % where)
+    if "minLength" in schema and isinstance(value, str) and len(value.strip()) < schema["minLength"]:
+        errs.append("%s: must not be empty or blank" % where)
     if "minimum" in schema and isinstance(value, int) and value < schema["minimum"]:
         errs.append("%s: %r below minimum %r" % (where, value, schema["minimum"]))
     if isinstance(value, list) and "items" in schema:
@@ -147,7 +148,7 @@ def validate(log, path, friction_file):
 
 # --- add ----------------------------------------------------------------------
 
-def infer_ticket(arg):
+def infer_ticket(arg, dry_run=False):
     t = arg or os.environ.get("MORNS_TICKET", "")
     if not t:
         try:
@@ -158,6 +159,9 @@ def infer_ticket(arg):
             branch = ""
         m = re.match(r"ticket/([0-9]+)-", branch)
         t = m.group(1) if m else ""
+    if not t and dry_run:
+        print("warning: no ticket found; using placeholder 'unknown' (dry run only)", file=sys.stderr)
+        t = "unknown"
     if not t:
         sys.exit("error: no ticket: pass --ticket N (or a slug), set MORNS_TICKET, "
                  "or run on a ticket/<n>-... branch")
@@ -172,12 +176,12 @@ def build_entry(log, a):
     if log == "friction":
         t = a.time or now()
         e = {"id": "f-%s-%s" % (t[:10].replace("-", ""), secrets.token_hex(2))}
-        e.update(ticket=infer_ticket(a.ticket), time=t, kind=a.kind,
+        e.update(ticket=infer_ticket(a.ticket, a.dry_run), time=t, kind=a.kind,
                  what=a.what, cost=a.cost, cause=a.cause, fix=a.fix)
         if a.notes:
             e["notes"] = a.notes
         return {k: v for k, v in e.items() if v is not None}
-    e = {"ticket": infer_ticket(a.ticket), "time": a.time or now()}
+    e = {"ticket": infer_ticket(a.ticket, a.dry_run), "time": a.time or now()}
     for key in ("start", "end", "outcome", "pr", "tokens", "rework"):
         if getattr(a, key) is not None:
             e[key] = getattr(a, key)

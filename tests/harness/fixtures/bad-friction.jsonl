@@ -4,3 +4,5 @@
 {"id":"f-20261213-0003","ticket":4,"time":"2026-12-13","kind":"env","what":"duplicate id","cost":"5m","cause":"x","fix":"x"}
 {"id":"F1","ticket":4,"time":"2026-12-13","kind":"env","what":"x","cost":"5m","cause":"x","fix":"x"}
 {"id":"f-20261213-0006","ticket":4,"time":"2026-12-13","kind":"env","what":"","cost":"5m","cause":"x","fix":"x"}
+{"id":"f-20261213-0007\n","ticket":4,"time":"2026-12-13","kind":"env","what":"trailing newline in id","cost":"5m","cause":"x","fix":"x"}
+{"id":"f-20261213-0008","ticket":4,"time":"2026-12-13","kind":"env","what":"   ","cost":"5m","cause":"x","fix":"x"}
