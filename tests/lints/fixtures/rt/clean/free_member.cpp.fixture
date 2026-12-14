@@ -1,0 +1,12 @@
+// A member named free(), operator new/delete declarations and = delete are not allocation calls.
+struct Pool {
+  [[clang::nonblocking]] void free(int slot) { used_ &= ~(1 << slot); }
+  [[clang::nonblocking]] void release(Pool &p, Pool *q) {
+    p.free(1);
+    q->free(2);
+    this->free(3);
+  }
+  static void *operator new(unsigned long) = delete;
+  static void operator delete(void *) = delete;
+  int used_ = 0;
+};

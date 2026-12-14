@@ -1,0 +1,2 @@
+#include "x.h"
+int host_pid = 0; /* home is /srv/norns */

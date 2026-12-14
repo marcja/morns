@@ -1,0 +1,3 @@
+// expect: printf/logging (printf)
+#include <cstdio>
+[[clang::nonblocking]] void f() { printf("hi"); }

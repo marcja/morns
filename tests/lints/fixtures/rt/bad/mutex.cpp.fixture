@@ -1,0 +1,4 @@
+// expect: lock (std::mutex)
+#include <mutex>
+static std::mutex m;
+[[clang::nonblocking]] void f() { m.lock(); }
