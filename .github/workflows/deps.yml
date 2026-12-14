@@ -1,0 +1,97 @@
+name: deps
+
+# Builds and saves the dependency cache (ADR 0015, ticket #13). The `check`
+# job in ci.yml only restores it. Actions caches are branch-scoped: PRs restore
+# from main, and a PR that changes pins gets its own cache from this workflow's
+# PR run. The weekly schedule refreshes the 7-day cache eviction clock (a
+# restore hit counts as use).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .gitmodules
+      - third_party/**
+      - cmake/sources.lock
+      - cmake/deps.cmake
+      - scripts/deps/**
+      - patches/**
+      - .github/workflows/deps.yml
+  pull_request:
+    paths:
+      - .gitmodules
+      - third_party/**
+      - cmake/sources.lock
+      - cmake/deps.cmake
+      - scripts/deps/**
+      - patches/**
+      - .github/workflows/deps.yml
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+# Never cancel: a half-built cache is wasted hours.
+concurrency:
+  group: deps-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deps:
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      # Same pinned Xcode as ci.yml; it is part of the cache key.
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          xcodebuild -version
+
+      # Build tools only; nothing from Homebrew is linked (see scripts/deps/).
+      - name: Install build tools
+        run: brew install --quiet meson pkgconf >/dev/null
+
+      # Key = hash of every set's key (submodule SHAs, sources.lock, build
+      # scripts, patches, flags, Xcode, SDK, deployment target).
+      - name: Compute cache key
+        id: key
+        run: |
+          keys=$(bash scripts/deps/deps.sh --key)
+          echo "$keys"
+          echo "key=deps-macos15-$(printf '%s\n' "$keys" | shasum -a 256 | cut -c1-32)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore dependency cache
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/morns/deps
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Build dependencies
+        if: steps.restore.outputs.cache-hit != 'true'
+        run: bash scripts/deps/deps.sh
+
+      - name: Save dependency cache
+        if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/morns/deps
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Print full logs on failure
+        if: failure()
+        run: |
+          for f in out/logs/*.log; do
+            [ -f "$f" ] || continue
+            echo "::group::$f"; cat "$f"; echo "::endgroup::"
+          done

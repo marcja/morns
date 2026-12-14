@@ -19,9 +19,6 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     env:
-      # No dependency cache until #13: dependency-linked targets print SKIP
-      # instead of failing. #13 removes this.
-      MORNS_ALLOW_MISSING_DEPS: "1"
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
@@ -42,6 +39,31 @@ jobs:
           cmake --version | head -n 1
           echo "ninja $(ninja --version)"
 
+      # Restore only, never build (deps.yml builds and saves). The key must be
+      # computed exactly as in deps.yml.
+      - name: Compute dependency cache key
+        id: depskey
+        run: |
+          keys=$(bash scripts/deps/deps.sh --key)
+          echo "$keys"
+          echo "key=deps-macos15-$(printf '%s\n' "$keys" | shasum -a 256 | cut -c1-32)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore dependency cache
+        id: deps
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/morns/deps
+          key: ${{ steps.depskey.outputs.key }}
+
+      - name: Require dependency cache
+        run: |
+          if [ "${{ steps.deps.outputs.cache-hit }}" = true ]; then
+            echo "cache hit: ${{ steps.depskey.outputs.key }}"
+          else
+            echo "::error::cache miss: run the deps workflow (on main or this PR)"
+            exit 1
+          fi
+
       # just, shellcheck, stylua and clang-format at the scripts/tools.lock
       # versions (SHA-256-verified binaries; clang-format from PyPI).
       # ccache is unversioned (Homebrew); its version doesn't affect results.
@@ -52,12 +74,15 @@ jobs:
           brew install --quiet ccache >/dev/null
           ccache --version | head -n 1
 
+      # Keyed on the branch; falls back to main's.
       - name: Restore ccache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/morns/ccache
-          key: ccache-macos15-xcode26.3-${{ github.sha }}
-          restore-keys: ccache-macos15-xcode26.3-
+          key: ccache-macos15-xcode26.3-${{ github.head_ref || github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-macos15-xcode26.3-${{ github.head_ref || github.ref_name }}-
+            ccache-macos15-xcode26.3-main-
 
       - name: just check
         run: just check
