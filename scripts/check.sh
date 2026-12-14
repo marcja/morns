@@ -10,6 +10,7 @@
 # current key for every set; it never builds. When a set is missing it prints
 # "SKIP <set> deps (dependency cache missing: run just deps)" and fails, unless
 # MORNS_ALLOW_MISSING_DEPS=1 (then the dependency-linked tests skip too).
+# Configuration errors (deps.sh exit 2) fail regardless.
 # MORNS_CHECK_STEPS overrides the step list (used by tests/quiet_output).
 # Portable: bash 3.2/5.
 set -u
@@ -86,10 +87,16 @@ for s in $steps; do
   fi
   if [ "$s" = deps ]; then
     # Shown on the terminal (not just logged), so a missing cache is never silent.
-    if ! missing=$(bash scripts/deps/deps.sh --check 2>&1); then
+    # MORNS_ALLOW_MISSING_DEPS masks only a missing cache (exit 1), never a
+    # configuration error (exit 2: unknown set, missing script, bad pin...).
+    missing=$(bash scripts/deps/deps.sh --check 2>&1); drc=$?
+    if [ $drc -ne 0 ]; then
       printf '%s\n' "$missing" | sed -n 's/^DEPS \([^:]*\): MISSING.*/SKIP \1 deps (dependency cache missing: run just deps)/p'
       printf '%s\n' "$missing" | /usr/bin/grep -v '^DEPS ' || true
-      if [ "${MORNS_ALLOW_MISSING_DEPS:-0}" != 1 ]; then
+      if [ $drc -ne 1 ]; then
+        echo "FAIL deps (scripts/deps/deps.sh --check exited $drc)"
+        failed="$failed deps"
+      elif [ "${MORNS_ALLOW_MISSING_DEPS:-0}" != 1 ]; then
         echo "FAIL deps (run just deps, or set MORNS_ALLOW_MISSING_DEPS=1)"
         failed="$failed deps"
       fi

@@ -16,7 +16,9 @@ bash "$here/test-cache.sh" || exit 1
 if [ "${MORNS_PORTABLE:-0}" = 1 ] || [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
   echo "SKIP deps_link (needs macOS arm64)"; exit 0
 fi
-if ! bash "$root/scripts/deps/deps.sh" --check base >/dev/null; then
+bash "$root/scripts/deps/deps.sh" --check base >/dev/null; drc=$?
+[ $drc -le 1 ] || { echo "tests/deps/run.sh:1: error: deps.sh --check base exited $drc"; exit 1; }
+if [ $drc -eq 1 ]; then
   echo "SKIP deps_link (dependency cache missing: run just deps)"
   [ "${MORNS_ALLOW_MISSING_DEPS:-0}" = 1 ] && exit 0
   echo "tests/deps/run.sh:1: error: dependency cache missing (run just deps, or set MORNS_ALLOW_MISSING_DEPS=1)"; exit 1

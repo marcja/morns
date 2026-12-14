@@ -20,17 +20,27 @@
 #               (= $DESTDIR$PREFIX, where files land; earlier deps of the set
 #               are already installed there), $JOBS.
 #
-# A miss builds under a mkdir lock (<key>.lock, holding the owner's pid; a
-# lock whose pid is gone is broken) into <key>.tmp.<pid>, then renames the
-# staged prefix to <key> in one mv. Portable: bash 3.2/5.
+# A miss builds under a mkdir lock (<key>.lock/owner = "<pid> <start time>";
+# a lock whose owner is gone, or whose pid now names another process, is
+# broken under a second mkdir guard, <key>.lock.break) into <key>.tmp.<pid>,
+# then renames the staged prefix to <key> in one mv. A complete <key> (one
+# with .morns-deps/manifest) is never removed or overwritten.
+# Portable: bash 3.2/5.
 
-: "${MACOSX_DEPLOYMENT_TARGET:=13.0}"
+: "${MACOSX_DEPLOYMENT_TARGET:=14.4}"   # ADR 0021: macOS 14.4 minimum
 export MACOSX_DEPLOYMENT_TARGET
 DEPS_ARCH=arm64                        # ADR 0015
-DEPS_BUILD_TYPE=Release
-DEPS_CFLAGS="-O2"
+DEPS_BUILD_TYPE=Release                # CMake deps: CMake's Release flags (-O3 -DNDEBUG)
+DEPS_LUA_CFLAGS="-O2"                  # Lua: flags of the 5.3 release makefile
+# Every C/C++ compile also gets -ffile-prefix-map/-fdebug-prefix-map=<tmp>=.
+# so the per-build tmp path isn't embedded (deps_prefix_map).
 
 deps_init() {
+  # The key must describe the toolchain the build really uses, so drop every
+  # environment override before computing it, not just before building.
+  unset SDKROOT DEVELOPER_DIR CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH \
+        PKG_CONFIG_PATH CMAKE_PREFIX_PATH CMAKE_TOOLCHAIN_FILE CMAKE_GENERATOR \
+        CMAKE_INSTALL_PREFIX CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CC CXX
   DEPS_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
   DEPS_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/morns/deps
   DEPS_SOURCES=${XDG_CACHE_HOME:-$HOME/.cache}/morns/sources
@@ -75,17 +85,22 @@ deps_toolchain() {
   fi
   echo "deployment_target: $MACOSX_DEPLOYMENT_TARGET"
   echo "arch: $DEPS_ARCH"
-  echo "flags: $DEPS_BUILD_TYPE $DEPS_CFLAGS"
+  echo "cmake: $(cmake --version 2>/dev/null | head -n 1)"
+  echo "ninja: $(ninja --version 2>/dev/null)"
+  echo "flags: cmake=$DEPS_BUILD_TYPE lua=$DEPS_LUA_CFLAGS prefix-map=<tmp>=."
 }
 
-deps_file_hashes() { # repo-relative files/dirs -> "file <path> <sha256>" lines
-  local p f
-  for p in "$@"; do
-    [ -e "$DEPS_ROOT/$p" ] || continue
-    (cd "$DEPS_ROOT" && find "$p" -type f | LC_ALL=C sort) | while IFS= read -r f; do
-      echo "file $f $(deps_sha256 "$DEPS_ROOT/$f")"
+deps_prefix_map() { echo "-ffile-prefix-map=$1=. -fdebug-prefix-map=$1=."; }
+
+# Repo-relative files/dirs -> "file <path> <sha256>" lines. Only files git
+# would track (tracked, or new and not ignored), so .DS_Store and editor
+# debris don't change the key but a new, not-yet-added patch does.
+deps_file_hashes() {
+  git -C "$DEPS_ROOT" ls-files --cached --others --exclude-standard -- "$@" | LC_ALL=C sort -u |
+    while IFS= read -r f; do
+      [ -f "$DEPS_ROOT/$f" ] && echo "file $f $(deps_sha256 "$DEPS_ROOT/$f")"
     done
-  done
+  return 0
 }
 
 deps_manifest() { # set -> manifest text (the key is its hash)
@@ -121,27 +136,51 @@ deps_key() { # set -> <set>-<16 hex>
 deps_complete() { [ -f "$1/.morns-deps/manifest" ]; }
 
 # --- lock ---------------------------------------------------------------------
-deps_lock() { # dir: mkdir lock with owner pid; breaks locks whose owner is gone
-  local lock=$1 pid said=0 empty=0
+# Owner identity "<pid> <start time>": a reused pid has a different start time.
+deps_owner_of() { # pid -> identity, empty if no such process
+  local st
+  st=$(ps -o lstart= -p "$1" 2>/dev/null) || return 0
+  [ -n "$st" ] && echo "$1 $st"
+}
+
+deps_lock() { # dir: take the lock, waiting for a live owner, breaking a dead one
+  local lock=$1 owner pid said=0 empty=0
   while ! mkdir "$lock" 2>/dev/null; do
-    pid=$(cat "$lock/pid" 2>/dev/null)
-    if [ -z "$pid" ]; then
-      # Owner is between mkdir and writing its pid, or died there.
+    owner=$(cat "$lock/owner" 2>/dev/null)
+    pid=${owner%% *}
+    if [ -z "$owner" ]; then
+      # Owner is between mkdir and writing its identity, or died there.
       empty=$((empty + 1))
       [ $empty -lt 10 ] && { sleep 1; continue; }
-    elif ps -p "$pid" >/dev/null 2>&1; then
+    elif [ "$(deps_owner_of "$pid")" = "$owner" ]; then
       [ $said = 0 ] && echo "deps: waiting for $(deps_tilde "$lock") (pid $pid)" >&2
       said=1; sleep 1; continue
     fi
-    # Stale: rename first so only one waiter removes it.
-    mv "$lock" "$lock.stale.$$" 2>/dev/null && rm -rf "$lock.stale.$$"
+    [ -n "${MORNS_DEPS_TEST_BREAK_DELAY:-}" ] && sleep "$MORNS_DEPS_TEST_BREAK_DELAY"
+    deps_break "$lock" "$owner"
     empty=0
   done
-  echo $$ > "$lock/pid"
+  deps_owner_of $$ > "$lock/owner.$$" && mv "$lock/owner.$$" "$lock/owner"
+}
+
+# Remove a stale lock, but only while holding <lock>.break and only if the
+# lock still has the dead owner we saw; else someone else already broke it
+# and may hold a fresh lock by now.
+deps_break() { # lock seen-owner
+  local lock=$1 seen=$2
+  if ! mkdir "$lock.break" 2>/dev/null; then
+    # A breaker died holding the guard: it only lives for a moment.
+    if [ -n "$(find "$lock.break" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then rm -rf "$lock.break"; fi
+    sleep 1; return 0
+  fi
+  if [ "$(cat "$lock/owner" 2>/dev/null)" = "$seen" ]; then
+    rm -rf "$lock"
+  fi
+  rmdir "$lock.break"
 }
 
 deps_unlock() { # dir: remove only if we own it
-  [ "$(cat "$1/pid" 2>/dev/null)" = "$$" ] && rm -rf "$1"
+  [ "$(cat "$1/owner" 2>/dev/null)" = "$(deps_owner_of $$)" ] && rm -rf "$1"
   return 0
 }
 
@@ -197,10 +236,9 @@ deps_build_one() { # set dep tmp prefix
   SRC="$tmp/src/$dep"
   BUILD="$tmp/build/$dep"
   JOBS=$(deps_jobs)
-  export PREFIX DESTDIR STAGE SRC BUILD JOBS
-  # Nothing from the environment (or Homebrew) may leak into the build.
-  unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH PKG_CONFIG_PATH \
-        CMAKE_PREFIX_PATH CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CC CXX SDKROOT
+  PREFIX_MAP=$(deps_prefix_map "$tmp")
+  export PREFIX DESTDIR STAGE SRC BUILD JOBS PREFIX_MAP
+  # The environment was already cleaned by deps_init (same as for the key).
   export PKG_CONFIG_LIBDIR="$STAGE/lib/pkgconfig"
   echo "== $set/$dep -> $PREFIX"
   deps_fetch "$dep" "$SRC" || return 1
@@ -226,6 +264,7 @@ deps_cmake() { # srcdir [cmake args...]
     -DCMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH=OFF \
     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
     -DBUILD_SHARED_LIBS=OFF \
+    -DCMAKE_C_FLAGS="$PREFIX_MAP" -DCMAKE_CXX_FLAGS="$PREFIX_MAP" \
     "$@" && cmake --build "$BUILD" -j "$JOBS" && DESTDIR="$DESTDIR" cmake --install "$BUILD"
 }
 
@@ -245,9 +284,11 @@ deps_build_set() { # set: build if missing; prints one line
     deps_unlock "$final.lock"; DEPS_HELD_LOCK=""
     echo "DEPS $set: PASS (cached, $(( $(date +%s) - start ))s) $(deps_tilde "$final")"; return 0
   fi
+  # Holding the lock, any other <key>.tmp.* is left over from a killed build.
+  rm -rf "$final".tmp.*
+  [ -e "$final" ] && rm -rf "$final"   # not complete (checked above): debris
   tmp="$final.tmp.$$"
   DEPS_HELD_TMP=$tmp
-  rm -rf "$tmp" "$final"            # $final without a manifest is debris
   mkdir -p "$tmp"
   for dep in $members; do
     if ! bash "$DEPS_QR" "deps-$dep" -- bash "$DEPS_ROOT/scripts/deps/deps.sh" --build-one "$set" "$dep" "$tmp" "$final"; then
@@ -257,6 +298,11 @@ deps_build_set() { # set: build if missing; prints one line
   done
   mkdir -p "$tmp/stage$final/.morns-deps"
   deps_manifest "$set" > "$tmp/stage$final/.morns-deps/manifest"
+  if [ -e "$final" ]; then
+    # Should be impossible under the lock; never replace or nest into it.
+    deps_complete "$final" && { echo "DEPS $set: PASS (cached, $(( $(date +%s) - start ))s) $(deps_tilde "$final")"; return 0; }
+    echo "deps: $final appeared during the build without a manifest" >&2; return 1
+  fi
   mv "$tmp/stage$final" "$final" || return 1
   secs=$(( $(date +%s) - start ))
   echo "DEPS $set: PASS (built, ${secs}s) $(deps_tilde "$final")"

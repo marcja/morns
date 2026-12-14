@@ -17,7 +17,8 @@ sha256() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1"; else s
 # --- a fake repo: the real scripts/deps framework plus one fake set ----------
 repo=$tmp/repo
 mkdir -p "$repo/scripts/deps" "$repo/cmake" "$repo/patches"
-cp "$root/scripts/quiet-run.sh" "$repo/scripts/"
+cp "$root/scripts/quiet-run.sh" "$root/scripts/check.sh" "$repo/scripts/"
+echo ".DS_Store" > "$repo/.gitignore"
 cp "$root/scripts/deps/common.sh" "$root/scripts/deps/deps.sh" "$repo/scripts/deps/"
 echo "fake: fakedep" > "$repo/scripts/deps/sets.txt"
 cat > "$repo/scripts/deps/fakedep.sh" <<'EOS'
@@ -40,7 +41,7 @@ git -C "$repo" init -q && git -C "$repo" add -A
 export XDG_CACHE_HOME=$tmp/xdg
 export MORNS_LOG_DIR=$tmp/logs
 export FAKE_COUNTER=$tmp/counter
-export MACOSX_DEPLOYMENT_TARGET=13.0
+export MACOSX_DEPLOYMENT_TARGET=14.4
 : > "$FAKE_COUNTER"
 deps() { bash "$repo/scripts/deps/deps.sh" "$@"; }
 builds() { wc -l < "$FAKE_COUNTER" | tr -d ' '; }
@@ -66,13 +67,20 @@ echo "$lockline" > "$repo/cmake/sources.lock"
 echo "unrelated 1.0 file:///x 00" >> "$repo/cmake/sources.lock"
 [ "$(deps --key fake)" = "$k0" ] && ok "key ignores other sources.lock entries" || bad "key ignores other sources.lock entries"
 echo "$lockline" > "$repo/cmake/sources.lock"
-mkdir -p "$repo/patches/fakedep"; echo x > "$repo/patches/fakedep/0001-x.patch"; changed "patches/<dep>"
+mkdir -p "$repo/patches/fakedep"; echo junk > "$repo/patches/fakedep/.DS_Store"
+[ "$(deps --key fake)" = "$k0" ] && ok "key ignores git-ignored files in patches/<dep>" || bad "key ignores git-ignored files in patches/<dep>"
+echo x > "$repo/patches/fakedep/0001-x.patch"; changed "patches/<dep> (new, not yet added)"
 rm -rf "$repo/patches/fakedep"
 MACOSX_DEPLOYMENT_TARGET=14.0 changed "MACOSX_DEPLOYMENT_TARGET"
 mkdir -p "$tmp/fakebin"
-printf '#!/bin/sh\ncase "$*" in *sdk-version*) echo 99.0;; *) echo "Fake clang 1.0";; esac\n' > "$tmp/fakebin/xcrun"
+# shellcheck disable=SC2016 # the $ vars belong to the fake xcrun
+printf '#!/bin/sh\ncase "$*" in *sdk-version*) echo "${SDKROOT:-99.0}";; *) echo "Fake clang ${DEVELOPER_DIR:-1.0}";; esac\n' > "$tmp/fakebin/xcrun"
 chmod +x "$tmp/fakebin/xcrun"
 PATH="$tmp/fakebin:$PATH" changed "toolchain / SDK"
+# The build unsets SDKROOT/DEVELOPER_DIR, so the key must not see them either.
+kx=$(PATH="$tmp/fakebin:$PATH" deps --key fake)
+ky=$(PATH="$tmp/fakebin:$PATH" SDKROOT=/x/MacOSX1.0.sdk DEVELOPER_DIR=/x/Xcode deps --key fake)
+[ "$kx" = "$ky" ] && ok "key ignores SDKROOT/DEVELOPER_DIR (the build does too)" || bad "key ignores SDKROOT/DEVELOPER_DIR ($kx $ky)"
 [ "$(deps --key fake)" = "$k0" ] && ok "key restored" || bad "key restored"
 
 # submodule pins: a gitlink in the index is part of the key
@@ -140,16 +148,52 @@ wait $a; ra=$?; wait $b; rb=$?
 [ $ra -eq 0 ] && [ $rb -eq 0 ] && [ "$(builds)" = 1 ] && ok "concurrent misses build once" \
   || bad "concurrent misses build once (rc $ra/$rb, builds $(builds): $(cat "$tmp/a.out" "$tmp/b.out"))"
 
-echo "# v3" >> "$repo/scripts/deps/fakedep.sh"
-ks=$(deps --key fake)
-mkdir -p "$cache/$ks.lock"
-sh -c 'echo $$' > "$cache/$ks.lock/pid"   # a pid that has already exited
-: > "$FAKE_COUNTER"
+newkey() { echo "# v$1" >> "$repo/scripts/deps/fakedep.sh"; ks=$(deps --key fake); : > "$FAKE_COUNTER"; }
+deadpid=$(sh -c 'echo $$')   # a pid that has already exited
+newkey 3
+mkdir -p "$cache/$ks.lock" "$cache/$ks.tmp.$deadpid/junk"
+echo "$deadpid Thu Jan  1 00:00:00 1970" > "$cache/$ks.lock/owner"
 deps fake >/dev/null 2>&1 && [ "$(builds)" = 1 ] && ok "stale lock is broken" || bad "stale lock is broken"
+[ -e "$cache/$ks.tmp.$deadpid" ] && bad "leftover <key>.tmp.<pid> is removed" || ok "leftover <key>.tmp.<pid> is removed"
+
+# Two waiters see the same dead owner. The first breaks it and takes the lock;
+# the second must not break the first's live lock (the break delay widens
+# the window between reading the owner and breaking it).
+newkey 4
+mkdir -p "$cache/$ks.lock"
+echo "$deadpid Thu Jan  1 00:00:00 1970" > "$cache/$ks.lock/owner"
+MORNS_DEPS_TEST_BREAK_DELAY=1 FAKE_SLEEP=2 deps fake > "$tmp/a.out" 2>&1 & a=$!
+sleep 0.4
+MORNS_DEPS_TEST_BREAK_DELAY=1 FAKE_SLEEP=2 deps fake > "$tmp/b.out" 2>&1 & b=$!
+wait $a; ra=$?; wait $b; rb=$?
+[ $ra -eq 0 ] && [ $rb -eq 0 ] && [ "$(builds)" = 1 ] && ok "two waiters on a stale lock build once" \
+  || bad "two waiters on a stale lock build once (rc $ra/$rb, builds $(builds): $(cat "$tmp/a.out" "$tmp/b.out"))"
+[ -f "$cache/$ks/share/hello.txt" ] && [ ! -e "$cache/$ks/$ks" ] && ok "complete prefix intact" || bad "complete prefix intact"
+
+# A reused pid: alive, but not the process that took the lock.
+newkey 5
+sleep 30 & live=$!
+mkdir -p "$cache/$ks.lock"
+echo "$live Thu Jan  1 00:00:00 1970" > "$cache/$ks.lock/owner"
+deps fake >/dev/null 2>&1 && [ "$(builds)" = 1 ] && ok "lock held by a reused pid is broken" || bad "lock held by a reused pid is broken"
+kill $live 2>/dev/null
 
 # --- 6. unknown set ----------------------------------------------------------
 deps nosuchset >/dev/null 2>&1; rc=$?
 [ $rc -eq 2 ] && ok "unknown set exits 2" || bad "unknown set exits 2 (got $rc)"
+
+# --- 7. check.sh: MORNS_ALLOW_MISSING_DEPS masks a miss, not a config error --
+if [ "${MORNS_PORTABLE:-0}" != 1 ] && [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+  newkey 6
+  chk() { MORNS_CHECK_STEPS=deps bash "$repo/scripts/check.sh" >/dev/null 2>&1; }
+  MORNS_ALLOW_MISSING_DEPS=1 chk && ok "check: allow masks a missing cache" || bad "check: allow masks a missing cache"
+  chk && bad "check: missing cache fails without allow" || ok "check: missing cache fails without allow"
+  echo "fake: fakedep nosuch" > "$repo/scripts/deps/sets.txt"
+  MORNS_ALLOW_MISSING_DEPS=1 chk && bad "check: allow never masks a config error" || ok "check: allow never masks a config error"
+  echo "fake: fakedep" > "$repo/scripts/deps/sets.txt"
+else
+  echo "skip check.sh deps step (needs macOS arm64)"
+fi
 
 if [ $fails -eq 0 ]; then echo "deps cache self-test: PASS"; else echo "deps cache self-test: FAIL ($fails)"; fi
 [ $fails -eq 0 ]

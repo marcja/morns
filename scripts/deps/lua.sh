@@ -10,7 +10,7 @@ DEP_SOURCE=submodule:third_party/lua
 
 dep_build() {
   local cflags o objs=""
-  cflags="-arch $DEPS_ARCH -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -std=gnu99 $DEPS_CFLAGS -w -DLUA_COMPAT_5_2 -DLUA_USE_MACOSX"
+  cflags="-arch $DEPS_ARCH -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET -std=gnu99 $DEPS_LUA_CFLAGS $PREFIX_MAP -w -DLUA_COMPAT_5_2 -DLUA_USE_MACOSX"
   for c in "$SRC"/l*.c; do
     case ${c##*/} in lua.c|luac.c|ltests.c) continue ;; esac
     o="$BUILD/$(basename "$c" .c).o"
