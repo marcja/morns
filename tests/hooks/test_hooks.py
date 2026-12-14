@@ -5,8 +5,15 @@ substitutes @REPO@/@MAIN@ in each case of fixtures/cases.jsonl, pipes the
 input to .claude/hooks/<hook>.sh and checks the exit code: allow = 0,
 block = 2 (for pre-* hooks, stderr must name the rule). "goal": true creates
 bench/.goal-active for that case; "platform": "darwin" runs the case only there
-(case-insensitive path checks). Every rule in RULES needs at least one
-passing allow case and one passing block case.
+(case-insensitive path checks). Every rule in RULES needs a passing case for
+each expectation it lists.
+
+fixtures/bin/ goes first on PATH, so the merge gate's `gh pr diff` calls hit the
+stub there, never the network. Capture hooks always exit 0; their cases say
+what they must write: "friction": N new lines in docs/harness/friction.jsonl,
+"tokens": the token total of a new out/harness/ledger-drafts.jsonl line (null:
+none). Both files must then pass `harness_log.py --validate`. @FIX@ is the
+fixtures directory.
 """
 import json
 import os
@@ -18,11 +25,15 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 HOOKS = os.path.join(ROOT, ".claude", "hooks")
-RULES = [
+RULES = {r: ("allow", "block") for r in [
     "third-party", "adr-accepted", "adr-supersede", "adr-new", "goal-edit", "goal-bash",
     "push-main", "push-force", "push-delete", "reset-hard", "clean-force", "branch-D",
-    "discard-all", "unparsed", "post-edit",
-]
+    "discard-all", "unparsed", "post-edit", "merge-gate",
+]}
+RULES.update({"friction-capture": ("allow",), "token-capture": ("allow",)})
+FIX = os.path.join(HERE, "fixtures")
+FRICTION = "docs/harness/friction.jsonl"
+DRAFTS = "out/harness/ledger-drafts.jsonl"
 GUARD_RULE = {"goal-edit": "goal", "goal-bash": "goal", "adr-supersede": "adr-accepted"}
 
 FILES = {
@@ -38,7 +49,11 @@ FILES = {
     "docs/decisions/0006-bold.md": "# 0006. Bold\n\n- **Status:** accepted\n\nKeep.\n",
     "bench/targets/cpu.json": "{}\n",
     "tests/golden/a.wav.json": "a\n",
+    FRICTION: "",
 }
+# Copied from this checkout so the capture hooks can validate their entries.
+COPY = ["scripts/harness_log.py", "docs/harness/schemas/friction.schema.json",
+        "docs/harness/schemas/ledger.schema.json"]
 
 
 def git(args, cwd):
@@ -53,6 +68,9 @@ def make_repos(tmp):
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "w") as f:
             f.write(text)
+    for rel in COPY:
+        os.makedirs(os.path.dirname(os.path.join(repo, rel)), exist_ok=True)
+        shutil.copy(os.path.join(ROOT, rel), os.path.join(repo, rel))
     env = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
     git(["init", "-q", "-b", "main"], repo)
     git(["add", "-A"], repo)
@@ -64,8 +82,61 @@ def make_repos(tmp):
 
 
 def subst(obj, repo, main):
-    s = json.dumps(obj).replace("@REPO@", repo).replace("@MAIN@", main)
+    s = json.dumps(obj).replace("@REPO@", repo).replace("@MAIN@", main).replace("@FIX@", FIX)
     return s
+
+
+def lines(path):
+    if not os.path.exists(path):
+        return []
+    with open(path) as f:
+        return [x for x in f.read().splitlines() if x.strip()]
+
+
+def valid(log, path):
+    p = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "harness_log.py"), log,
+                        "--validate", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       universal_newlines=True)
+    return p.returncode == 0, p.stdout.strip()
+
+
+def check_capture(c, repo, before_f, before_d):
+    """'' if the capture case wrote what it should, else why not."""
+    fr, dr = lines(os.path.join(repo, FRICTION)), lines(os.path.join(repo, DRAFTS))
+    if "friction" in c:
+        if len(fr) - before_f != c["friction"]:
+            return "wrote %d friction entries, want %d" % (len(fr) - before_f, c["friction"])
+        ok, out = valid("friction", os.path.join(repo, FRICTION))
+        if not ok:
+            return out
+        if c["friction"] and json.loads(fr[-1]).get("kind") != "command-failed":
+            return "kind is not command-failed: " + fr[-1]
+    if "tokens" in c:
+        want = 0 if c["tokens"] is None else 1
+        if len(dr) - before_d != want:
+            return "wrote %d ledger drafts, want %d" % (len(dr) - before_d, want)
+        if want:
+            e = json.loads(dr[-1])
+            if e.get("tokens") != c["tokens"] or e.get("ticket") != 32:
+                return "draft %s, want tokens %s for ticket 32" % (dr[-1], c["tokens"])
+            ok, out = valid("ledger", os.path.join(repo, DRAFTS))
+            if not ok:
+                return out
+    return ""
+
+
+def registration_errors():
+    """Each hook script is registered for its event in .claude/settings.json."""
+    with open(os.path.join(ROOT, ".claude", "settings.json")) as f:
+        hooks = json.load(f)["hooks"]
+    want = {"pre-edit.sh": "PreToolUse", "pre-bash.sh": "PreToolUse", "post-edit.sh": "PostToolUse",
+            "post-failure.sh": "PostToolUseFailure", "subagent-stop.sh": "SubagentStop"}
+    errs = []
+    for script, event in sorted(want.items()):
+        cmds = [h.get("command", "") for g in hooks.get(event, []) for h in g.get("hooks", [])]
+        if not any(script in c for c in cmds):
+            errs.append("FAIL %s is not registered for %s in .claude/settings.json" % (script, event))
+    return errs
 
 
 def main():
@@ -75,8 +146,14 @@ def main():
     try:
         repo, mainrepo = make_repos(tmp)
         marker = os.path.join(repo, "bench", ".goal-active")
-        env = dict(os.environ, MORNS_HOOK_NO_BUILD="1")
-        fails, covered = 0, set()
+        env = dict(os.environ, MORNS_HOOK_NO_BUILD="1",
+                   PATH=os.path.join(FIX, "bin") + os.pathsep + os.environ.get("PATH", ""),
+                   GH_STUB_LOG=os.path.join(tmp, "gh.log"))
+        env.pop("MORNS_TICKET", None)
+        errs = registration_errors()
+        for e in errs:
+            print(e)
+        fails, covered = len(errs), set()
         for n, c in enumerate(cases, 1):
             if c.get("platform") and not sys.platform.startswith(c["platform"]):
                 print("skip %s %s (needs %s)" % (c["rule"], c["expect"], c["platform"]))
@@ -86,6 +163,8 @@ def main():
             elif os.path.exists(marker):
                 os.remove(marker)
             data = subst(c["input"], repo, mainrepo)
+            before_f = len(lines(os.path.join(repo, FRICTION)))
+            before_d = len(lines(os.path.join(repo, DRAFTS)))
             p = subprocess.run(
                 ["/bin/bash", os.path.join(HOOKS, c["hook"] + ".sh")],
                 input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -93,12 +172,16 @@ def main():
             )
             want = 0 if c["expect"] == "allow" else 2
             ok = p.returncode == want
+            why = check_capture(c, repo, before_f, before_d) if ok else ""
+            if why:
+                ok = False
             if ok and want == 2 and c["hook"] != "post-edit":
                 ok = "(%s)" % GUARD_RULE.get(c["rule"], c["rule"]) in p.stderr
             if ok and want == 2 and c["hook"] == "post-edit":
                 ok = "tools/bad.py:2:" in p.stderr
-            inp = c["input"]["tool_input"]
-            what = inp.get("command") or inp.get("file_path") or inp.get("notebook_path")
+            inp = c["input"].get("tool_input") or {}
+            what = (inp.get("command") or inp.get("file_path") or inp.get("notebook_path")
+                    or c["input"].get("agent_transcript_path", "").replace("@FIX@/", ""))
             label = "%-13s %-5s %s%s" % (c["rule"], c["expect"], what.replace("\n", "\\n"),
                                           " (%s)" % c["note"] if c.get("note") else "")
             if ok:
@@ -106,9 +189,10 @@ def main():
                 print("ok   " + label)
             else:
                 fails += 1
-                print("FAIL %s: exit %d, want %d; stderr: %s" % (label, p.returncode, want, p.stderr.strip()))
-        for r in RULES:
-            for e in ("allow", "block"):
+                print("FAIL %s: exit %d, want %d; %sstderr: %s" % (
+                    label, p.returncode, want, why + "; " if why else "", p.stderr.strip()))
+        for r, expects in RULES.items():
+            for e in expects:
                 if (r, e) not in covered:
                     fails += 1
                     print("FAIL rule %s has no passing %s case" % (r, e))
