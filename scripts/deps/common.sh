@@ -75,6 +75,10 @@ deps_members() { # set -> its members as written ("@<set>" and deps)
   echo "$m"
 }
 
+deps_set_line() { # set -> its line number in sets.txt
+  grep -n "^$1:" "$DEPS_ROOT/scripts/deps/sets.txt" | cut -d: -f1
+}
+
 deps_needs() { # set -> the sets it builds against ("@<set>" members)
   local m
   for m in $(deps_members "$1") ; do case $m in @*) echo "${m#@}" ;; esac; done
@@ -273,7 +277,7 @@ deps_build_one() { # set dep tmp prefix
   local need p var
   for need in $(deps_needs "$set"); do
     p="$DEPS_CACHE/$(deps_key "$need")" || return 1
-    deps_complete "$p" || { echo "scripts/deps/sets.txt:1: error: $set needs $need, which is not built"; return 1; }
+    deps_complete "$p" || { echo "scripts/deps/sets.txt:$(deps_set_line "$set"): error: $set needs $need, which is not built"; return 1; }
     var=$(deps_prefix_var "$need")
     eval "$var=\$p"; export "${var?}"
     DEPS_NEEDS_PATH="$DEPS_NEEDS_PATH;$p"
@@ -324,6 +328,7 @@ deps_build_set() { # set: build if missing (needed sets first); one line per set
     deps_cleanup; DEPS_HELD_TMP=""; DEPS_HELD_LOCK=""
     [ $r -eq 0 ] || { echo "DEPS $set: FAIL (needs $need)"; return $r; }
   done
+  start=$(date +%s)   # time this set's own build, not its needs'
   members=$(deps_own "$set")
   mkdir -p "$DEPS_CACHE"
   deps_lock "$final.lock"

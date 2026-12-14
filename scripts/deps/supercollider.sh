@@ -22,11 +22,16 @@ DEP_SOURCE=submodule:third_party/supercollider
 
 dep_build() {
   local sc_share="$STAGE/share/SuperCollider/Resources" base=${DEPS_PREFIX_BASE:-}
-  [ -f "$base/lib/libsndfile.a" ] || { echo "scripts/deps/sets.txt:1: error: supercollider needs @base (libsndfile)"; return 1; }
+  [ -f "$base/lib/libsndfile.a" ] || { echo "scripts/deps/sets.txt:$(deps_set_line supercollider): error: supercollider needs @base (libsndfile)"; return 1; }
   # On macOS SC installs nothing but README/examples into an app folder, and
   # copies binaries and plugins into an app bundle under CMAKE_INSTALL_PREFIX
   # at *build* time unless scapp*dir are empty; so take the build outputs,
   # linked with their final rpath and install name from the start.
+  # libscsynth exports only SC's C API (World_*, SetPrintFunc, scprintf), not
+  # the static libsndfile and Boost inside it: embedding it next to other
+  # copies of those (M0) can't clash. UGen plugins use the InterfaceTable and
+  # import nothing from it; sclang links its own static libsndfile.
+  printf '%s\n' '_World_*' _SetPrintFunc _scprintf > "$BUILD/libscsynth.exports"
   # SC's bundled Boost 1.74 uses std::unary_function, which libc++ drops in
   # C++17 unless asked to keep it (a flag, not a patch).
   deps_cmake "$SRC" \
@@ -39,6 +44,7 @@ dep_build() {
     -DCMAKE_DISABLE_FIND_PACKAGE_Portaudio=ON \
     -Dscappauxresourcesdir= -Dscappbindir= \
     -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH="@loader_path/../../../lib" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-exported_symbols_list,$BUILD/libscsynth.exports" \
     -DCMAKE_CXX_FLAGS="$PREFIX_MAP -D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION" || return 1
 
   rm -rf "$STAGE/SuperCollider"
