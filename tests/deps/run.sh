@@ -15,6 +15,10 @@
 #     library + Extensions) renders Decimator, MoogLadder, DFM1, Greyhole,
 #     MiRings and MiClouds through scsynth -U in NRT mode and fails if any
 #     channel is silent (sc/ugens.scd). Missing: SKIP deps_ugens, same rule.
+#  5. On macOS arm64, the `cairo` set: builds tests/deps/cairo/ (cairo with
+#     FreeType, pixman, libpng), which draws text in a FreeType face into a
+#     128x64 image surface and writes a PNG; fails if `otool -L` shows
+#     anything outside /usr/lib and /System. Missing: SKIP deps_cairo.
 # Never builds dependencies. Portable: bash 3.2/5.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -23,7 +27,7 @@ root=$(cd "$here/../.." && pwd)
 bash "$here/test-cache.sh" || exit 1
 
 if [ "${MORNS_PORTABLE:-0}" = 1 ] || [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
-  echo "SKIP deps_link deps_sc deps_ugens (needs macOS arm64)"; exit 0
+  echo "SKIP deps_link deps_sc deps_ugens deps_cairo (needs macOS arm64)"; exit 0
 fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/deps-link.XXXXXX") || exit 2
@@ -144,8 +148,22 @@ test_ugens() { # 4. the `ugens` set: link check, then extension UGens in an NRT 
   echo "deps_ugens: PASS ($n extension plugins: system libraries only; NRT render of 6 UGens, none silent)"
 }
 
+test_cairo() { # 5. the `cairo` set: FreeType text into a 128x64 PNG
+  local font="$root/third_party/norns/resources/Roboto-Regular.ttf"
+  [ -f "$font" ] || { echo "tests/deps/run.sh:1: error: $font missing (run just worktree-init)"; return 1; }
+  cmake -S "$here/cairo" -B "$tmp/cairo" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_COMPILER="$(xcrun -f clang)" || return 1
+  cmake --build "$tmp/cairo" || return 1
+  "$tmp/cairo/deps_cairo" "$font" "$tmp/cairo.png" || { echo "tests/deps/cairo/deps_cairo.c:1: error: deps_cairo failed"; return 1; }
+  file "$tmp/cairo.png" | /usr/bin/grep -q 'PNG image data, 128 x 64' \
+    || { file "$tmp/cairo.png"; echo "tests/deps/run.sh:1: error: deps_cairo did not write a 128x64 PNG"; return 1; }
+  system_only deps_cairo "$tmp/cairo/deps_cairo" || return 1
+  echo "deps_cairo: PASS (static cairo, freetype, pixman, libpng; 128x64 PNG; system libraries only)"
+}
+
 rc=0
 if cached base; then test_link || rc=1; else missing deps_link || rc=1; fi
 if cached supercollider; then test_sc || rc=1; else missing deps_sc || rc=1; fi
 if cached ugens; then test_ugens || rc=1; else missing deps_ugens || rc=1; fi
+if cached cairo; then test_cairo || rc=1; else missing deps_cairo || rc=1; fi
 exit $rc
