@@ -35,6 +35,7 @@ out=$(python3 "$root/scripts/lint-rt.py" "$root/engine/rt" 2>&1) || err "engine/
 
 # --- Path lint ---
 export LINT_PATHS_NOGIT=1
+lit=/home/"we"  # not written out, so this file passes the path lint
 mk_tree() { # name fixture-dir; lays files out under their encoded paths
   t="$tmp/$1"; mkdir -p "$t"
   for f in "$2"/*; do
@@ -53,11 +54,14 @@ case $out in *"engine/matron/x.c:1:"*) ;; *) err "path lint missed engine/matron
 case $out in *"overlay/lua/x.lua:1:"*) ;; *) err "path lint missed overlay/lua/x.lua: $out" ;; esac
 # Exempt locations pass even though they contain the literal.
 t="$tmp/paths-exempt"
-for p in engine/platform/path_translate.cpp tests/path_translate/t.cpp tools/reference-norns/Dockerfile tests/lints/fixtures/x docs/a.md third_party/x/y.c; do
-  mkdir -p "$t/$(dirname "$p")"; echo '/home/we/dust' > "$t/$p"
+for p in engine/platform/path_translate.cpp tests/path_translate/t.cpp tools/reference-norns/Dockerfile tests/lints/fixtures/x docs/DESIGN.md docs/decisions/0001-x.md tools/survey/README.md third_party/x/y.c; do
+  mkdir -p "$t/$(dirname "$p")"; echo "$lit/dust" > "$t/$p"
 done
 out=$(bash "$root/scripts/lint-paths.sh" "$t" 2>&1) || err "exempt paths were flagged: $out"
 bash "$root/scripts/lint-paths.sh" "$tmp/nonexistent" >/dev/null 2>&1; [ $? = 2 ] || err "lint-paths: missing dir should exit 2"
+# Other markdown is scanned.
+mkdir -p "$tmp/paths-md/docs"; echo "see $lit/dust" > "$tmp/paths-md/docs/other.md"
+bash "$root/scripts/lint-paths.sh" "$tmp/paths-md" >/dev/null 2>&1; [ $? = 1 ] || err "docs/other.md should be scanned"
 # The real repo must be clean.
 unset LINT_PATHS_NOGIT
 out=$(bash "$root/scripts/lint-paths.sh" 2>&1) || err "repo fails the path lint: $out"

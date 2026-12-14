@@ -9,7 +9,15 @@ the given dir (default engine/rt):
   - no printf family, puts, NSLog, iostreams
   - no std::string / std::to_string (std::string_view is fine)
   - no Objective-C (.m/.mm files, @-directives, #import, NSxxx, objc_xxx)
-Comments and string literals are blanked before matching.
+Comments and string literals are blanked before matching; #define bodies are
+scanned too. The denylist also covers std containers (vector, map, list...),
+std::function/thread/shared_ptr/make_unique/make_shared, this_thread::sleep,
+throw, and sleep/usleep/nanosleep.
+Limits: this is a text heuristic, not a parser. It does not follow calls into
+other files, sees nothing behind typedefs/aliases or macros defined elsewhere,
+and can miss function definitions with unusual layouts. It is a cheap first
+gate; the real checks are the follow-up RealtimeSanitizer build and clang's
+-Wfunction-effects (macOS build), which also catch what is called transitively.
 Usage: lint-rt.py [dir]   Exit: 0 clean, 1 findings, 2 bad usage.
 """
 import os
@@ -18,9 +26,13 @@ import sys
 
 EXTS = (".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".m", ".mm")
 FORBIDDEN = [
-    (r"\b(malloc|calloc|realloc|free|aligned_alloc|posix_memalign)\s*\(", "allocation ({0})"),
+    (r"(?<![.>\w:])(malloc|calloc|realloc|free|aligned_alloc|posix_memalign)\s*\(", "allocation ({0})"),
+    (r"(?:\bstd)?::(malloc|calloc|realloc|free|aligned_alloc|posix_memalign)\s*\(", "allocation ({0})"),
     (r"\bnew\b", "allocation (new)"),
-    (r"(?<!=)(?<!=\s)\bdelete\b", "allocation (delete)"),
+    (r"\bdelete\b", "allocation (delete)"),
+    (r"\bthrow\b", "exception (throw)"),
+    (r"(?<![.>\w:])(sleep|usleep|nanosleep)\s*\(", "blocking ({0})"),
+    (r"\bstd::(this_thread::sleep\w*|thread|jthread|function|vector|map|unordered_map|set|unordered_set|list|deque|make_unique|make_shared|shared_ptr)\b", "heap/blocking type ({0})"),
     (r"\bstd::(recursive_|timed_|shared_)?mutex\b", "lock ({0})"),
     (r"\bstd::(lock_guard|unique_lock|scoped_lock|shared_lock|condition_variable\w*)\b", "lock ({0})"),
     (r"\bpthread_(mutex|cond|rwlock)\w*", "lock ({0})"),
@@ -80,15 +92,33 @@ def lint(path, findings):
     for ln, s in enumerate(lines, 1):
         if re.match(r"\s*#\s*(import|include\s*<(Foundation|AppKit|objc)[/>])", s):
             err(ln, "Objective-C (#import/Foundation include)")
-    # Preprocessor lines are not code for the remaining checks.
-    code = "\n".join("" if re.match(r"\s*#", s) else s for s in lines)
-    for ln, s in enumerate(code.split("\n"), 1):
+    # Preprocessor lines are not code for the brace walk, but #define bodies
+    # (with backslash continuations) are scanned for forbidden patterns.
+    scan, code, in_def = [], [], False
+    for s in lines:
+        is_pp = bool(re.match(r"\s*#", s))
+        if re.match(r"\s*#\s*define\b", s):
+            in_def = True
+        keep = in_def or not is_pp
+        scan.append(s if keep else "")
+        code.append("" if (is_pp or in_def) else s)
+        if in_def and not s.rstrip().endswith("\\"):
+            in_def = False
+    code = "\n".join(code)
+    for ln, s in enumerate(scan, 1):
         for pat, msg in FORBIDDEN:
-            m = re.search(pat, s)
-            if m:
-                if "delete" in pat and re.search(r"=\s*delete\b", s):
+            for m in re.finditer(pat, s):
+                pre = s[:m.start()].rstrip()
+                w = m.group(0)
+                if re.search(r"\boperator$", pre):  # operator new/delete declarations
                     continue
-                err(ln, "forbidden in RT code: " + msg.format(m.group(0).strip("( ")))
+                if w.startswith("delete") and re.search(r"=$", pre):  # = delete
+                    continue
+                if re.match(r"(malloc|calloc|realloc|free|aligned_alloc|posix_memalign)", w) \
+                        and re.search(r"\w$", pre) and not re.search(r"\breturn$", pre):
+                    continue  # a declaration `T free(...)`, not a call
+                err(ln, "forbidden in RT code: " + msg.format(w.strip("( ")))
+                break
     # Function definitions need [[clang::nonblocking]].
     stack, start, ln = [], 0, 1  # stack of "scope"/"func"/"other"
     for i, c in enumerate(code):

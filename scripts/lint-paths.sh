@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Path lint (ADR 0023 / 0013): the literal norns home path may appear only in
 # the path translator (engine/platform/path_translate.*), its tests
-# (tests/path_translate*/), tools/reference-norns/ (the reference image runs
-# on real norns paths), prose (*.md and docs/), this script, and
-# tests/lints/ (fixtures and tests contain it on purpose). Everything else must
-# call the translator.
+# (tests/path_translate*/), tests/lints/fixtures/ (contain it on purpose),
+# tools/reference-norns/ (deliberate deviation: the reference image runs real
+# norns paths) and the exact prose files listed in the case below. Everything
+# else, including other *.md, must call the translator.
 # Usage: lint-paths.sh [dir]   (default: the repo root; the dir is the repo root
 #   for the exemption globs, so fixtures can be scanned in isolation)
 # Files come from `git ls-files` (tracked or new, never ignored), or find
@@ -16,7 +16,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 dir=${1:-$root}
 [ -d "$dir" ] || { echo "lint-paths: no such directory: $dir"; exit 2; }
 dir=$(cd "$dir" && pwd)
-lit='/home/we'
+lit="/home/""we"  # two parts, so this file does not contain the literal
 
 list_files() {
   if [ -z "${LINT_PATHS_NOGIT:-}" ] && git -C "$dir" rev-parse --show-toplevel >/dev/null 2>&1 \
@@ -32,8 +32,9 @@ checked=0
 while IFS= read -r rel; do
   [ -f "$dir/$rel" ] || continue
   case $rel in
-    engine/platform/path_translate* | tests/path_translate*/* | tools/reference-norns/* \
-      | tests/lints/* | scripts/lint-paths.sh | docs/* | *.md) continue ;;
+    engine/platform/path_translate* | tests/path_translate*/* | tests/lints/fixtures/* \
+      | tools/reference-norns/* \
+      | docs/DESIGN.md | docs/HARNESS.md | docs/decisions/* | tools/survey/README.md) continue ;;
   esac
   checked=$((checked + 1))
   out=$(/usr/bin/grep -nI -F -- "$lit" "$dir/$rel" 2>/dev/null) || continue

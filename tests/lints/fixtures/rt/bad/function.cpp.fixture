@@ -1,0 +1,2 @@
+// expect: heap/blocking type (std::function)
+struct S { std::function<void()> cb; };

@@ -101,7 +101,7 @@ Mechanically checked today; no need to remember these, just run `just check`:
 - `lint_rt`: `engine/rt/` functions carry `[[clang::nonblocking]]`; no allocation, locks, Objective-C,
   `printf` or `std::string` there (text-based, `scripts/lint-rt.py`; RTSan and `-Wfunction-effects` come later)
 - `lint_paths`: the literal norns home path appears only in the path translator, its tests,
-  `tools/reference-norns/` and prose (`scripts/lint-paths.sh`; fixtures in `tests/lints/`, run by `just test lints`)
+  `tools/reference-norns/` and a fixed list of prose files (`scripts/lint-paths.sh`; fixtures in `tests/lints/`, run by `just test lints`)
 - `submodules`: every submodule initialized, at an exact tag or listed in `third_party/PINS.md`;
   scaffold directories exist (`scripts/check-submodules.sh`)
 
