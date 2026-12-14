@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Runs a norns script on reference norns v2.9.4 in Docker (DESIGN §9.1, #14).
 #   tools/reference-norns/run.sh <script> --screenshot <out.png>
+#   tools/reference-norns/run.sh <script> --inputs <inputs.json> --out <dir>
+# The second form replays a scripted input file (docs/harness/input-format.md,
+# #27) and writes <dir>/trace.jsonl, screen-NNN.png (one per `screen` event),
+# screen-final.png and audio.wav. It adds no files to the image: capture.sh,
+# drive.py and trace.lua are docker-cp'd into the container at run time, so the
+# image tag (and the hour-long build) is unchanged. Exit 2: bad usage or input.
 # Loads ~/dust/code/<script>/<script>.lua headless (matron, crone, sclang +
 # scsynth on a JACK dummy backend), then writes the 128x64 screen to <out.png>.
 # Exit 0: PNG written. Non-zero: no Docker, unknown script (3), build, boot or
@@ -23,22 +29,39 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 qr="$root/scripts/quiet-run.sh"
 
-usage() { echo "usage: tools/reference-norns/run.sh <script> --screenshot <out.png>" >&2; exit 2; }
-script=""; png=""; mk=0
+usage() {
+  echo "usage: tools/reference-norns/run.sh <script> --screenshot <out.png>" >&2
+  echo "       tools/reference-norns/run.sh <script> --inputs <inputs.json> --out <dir>" >&2
+  exit 2
+}
+script=""; png=""; mk=0; inputs=""; outdir=""
 [ "${1:-}" = --make-image ] && { mk=1; shift; set -- x --screenshot x; }
 while [ $# -gt 0 ]; do
   case $1 in
     --screenshot) [ $# -ge 2 ] || usage; png=$2; shift 2 ;;
+    --inputs) [ $# -ge 2 ] || usage; inputs=$2; shift 2 ;;
+    --out) [ $# -ge 2 ] || usage; outdir=$2; shift 2 ;;
     -h | --help) usage ;;
     -*) usage ;;
     *) [ -z "$script" ] || usage; script=$1; shift ;;
   esac
 done
-[ -n "$script" ] && [ -n "$png" ] || usage
+[ -n "$script" ] || usage
+if [ -n "$inputs$outdir" ]; then
+  [ -n "$inputs" ] && [ -n "$outdir" ] && [ -z "$png" ] || usage
+  [ $mk = 0 ] || usage
+else
+  [ -n "$png" ] || usage
+fi
 case $script in
   *[!A-Za-z0-9_-]*) echo "reference-norns: bad script name '$script'" >&2; exit 2 ;;
 esac
 [ $mk = 1 ] || rm -f "$png"
+secs=""
+if [ -n "$inputs" ]; then
+  # Validate before touching Docker or the output dir (a bad input leaves no output).
+  secs=$(python3 -I "$here/drive.py" --seconds "$inputs") || { echo "REFNORNS: FAIL bad inputs file $inputs" >&2; exit 2; }
+fi
 
 if ! docker info >/dev/null 2>&1; then
   echo "REFNORNS: FAIL docker is not available (start colima or Docker Desktop)" >&2
@@ -83,10 +106,21 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
 fi
 
 logs="$root/out/logs/reference-norns/$script"
-rm -rf "$logs"; mkdir -p "$logs" "$(dirname "$png")" || exit 2
+rm -rf "$logs"; mkdir -p "$logs" || exit 2
 inpng=/tmp/screen.png
-# shellcheck disable=SC2086
-cid=$(docker create $pflag "$image" "$script" "$inpng") || exit 1
+if [ -n "$inputs" ]; then
+  rm -rf "$outdir"; mkdir -p "$outdir" || exit 2
+  png="$outdir/screen-final.png"
+  # shellcheck disable=SC2086
+  cid=$(docker create $pflag -e "SETTLE=$((secs + 2))" -e "REC_SECONDS=$((secs + 1))" \
+    --entrypoint /tmp/ref/capture.sh "$image" "$script" /tmp/ref/inputs.json) || exit 1
+  trap 'docker rm -f "$cid" >/dev/null 2>&1' EXIT INT TERM
+  docker cp "$here" "$cid:/tmp/ref" >/dev/null && docker cp "$inputs" "$cid:/tmp/ref/inputs.json" >/dev/null || exit 1
+else
+  mkdir -p "$(dirname "$png")" || exit 2
+  # shellcheck disable=SC2086
+  cid=$(docker create $pflag "$image" "$script" "$inpng") || exit 1
+fi
 trap 'docker rm -f "$cid" >/dev/null 2>&1' EXIT INT TERM
 timeout=${REFNORNS_TIMEOUT:-240}
 flag="$logs/.timed-out"
@@ -97,19 +131,25 @@ wpid=$!
 wait "$spid"
 kill "$wpid" 2>/dev/null; wait "$wpid" 2>/dev/null
 if [ -e "$flag" ]; then
-  rm -f "$flag" "$png"
+  rm -f "$flag" "$png"; [ -z "$outdir" ] || rm -rf "$outdir"
   tail -n 20 "$logs/run.log" >&2
   echo "REFNORNS: FAIL $script timed out after ${timeout}s (container stopped) logs: ${logs#"$root"/}" >&2
   exit 124
 fi
 rc=$(docker inspect -f '{{.State.ExitCode}}' "$cid")
 docker cp "$cid:/tmp/norns-logs/." "$logs/" >/dev/null 2>&1
-[ "$rc" = 0 ] && docker cp "$cid:$inpng" "$png" >/dev/null 2>&1
-if [ "$rc" != 0 ] || [ ! -s "$png" ]; then
+if [ -n "$inputs" ]; then
+  [ "$rc" = 0 ] && docker cp "$cid:/tmp/out/." "$outdir/" >/dev/null 2>&1
+  [ -s "$outdir/trace.jsonl" ] && [ -s "$outdir/audio.wav" ] || [ "$rc" != 0 ] || rc=1
+  [ "$rc" = 0 ] || rm -rf "$outdir"
+elif [ "$rc" = 0 ]; then
+  docker cp "$cid:$inpng" "$png" >/dev/null 2>&1
+fi
+if [ "$rc" != 0 ] || { [ -z "$inputs" ] && [ ! -s "$png" ]; }; then
   rm -f "$png"
   tail -n 20 "$logs/run.log" >&2
   echo "REFNORNS: FAIL $script (exit $rc) logs: ${logs#"$root"/}" >&2
   [ "$rc" = 0 ] && rc=1
   exit "$rc"
 fi
-echo "REFNORNS: PASS $script -> $png"
+echo "REFNORNS: PASS $script -> ${outdir:-$png}"

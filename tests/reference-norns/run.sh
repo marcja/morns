@@ -25,6 +25,26 @@ expect_usage awake extra --screenshot x.png
 expect_usage '../etc' --screenshot x.png
 expect_usage 'a b' --screenshot x.png
 
+# Scripted inputs (#27): validated before Docker; bad ones exit 2 and leave nothing.
+expect_usage awake --inputs x.json
+expect_usage awake --out d
+expect_usage awake --inputs x.json --out d --screenshot y.png
+expect_usage awake --inputs "$root/tests/inputs/does-not-exist.json" --out "$root/out/ref/bad"
+[ ! -e "$root/out/ref/bad" ] || err "bad input left out/ref/bad"
+tmpd=$(mktemp -d); trap 'rm -rf "$tmpd"' EXIT
+drive="$root/tools/reference-norns/drive.py"
+python3 -I "$drive" --validate "$root/tests/inputs/smoke.json" || err "smoke.json does not validate"
+[ "$(python3 -I "$drive" --seconds "$root/tests/inputs/smoke.json")" = 6 ] || err "smoke.json duration is not 6 s"
+n=0
+for bad in '{}' '{"format":"morns-inputs/1","events":[{"frame":5,"type":"key","n":1,"z":1},{"frame":4,"type":"screen"}]}' \
+  '{"format":"morns-inputs/1","events":[{"frame":0,"type":"enc","n":4,"d":1}]}' \
+  '{"format":"morns-inputs/1","events":[{"frame":0,"type":"midi","data":[1,2,3,4]}]}' \
+  '{"format":"morns-inputs/1","events":[{"frame":0,"type":"bogus"}]}' \
+  '{"format":"morns-inputs/1","duration_frames":1,"events":[{"frame":9,"type":"screen"}]}' 'not json'; do
+  n=$((n + 1)); printf '%s' "$bad" > "$tmpd/bad$n.json"
+  python3 -I "$drive" --validate "$tmpd/bad$n.json" >/dev/null 2>&1 && err "invalid input $n accepted: $bad"
+done
+
 /usr/bin/grep -Eq '^FROM [^ ]+@sha256:[0-9a-f]{64}$' "$root/tools/reference-norns/Dockerfile" \
   || err "Dockerfile FROM is not pinned by digest"
 /usr/bin/grep -q "trap 'docker rm -f" "$root/tools/reference-norns/run.sh" \
@@ -50,5 +70,16 @@ if bash "$run" no-such-script --screenshot "$out/none.png"; then
   err "unknown script succeeded"
 fi
 [ ! -e "$out/none.png" ] || err "unknown script left $out/none.png"
+# Scripted run (#27, the ticket's done-when).
+if bash "$run" awake --inputs "$root/tests/inputs/smoke.json" --out "$out/awake" \
+  && test -s "$out/awake/trace.jsonl" && test -s "$out/awake/audio.wav" \
+  && ls "$out"/awake/screen-*.png >/dev/null 2>&1; then :; else err "scripted awake run missing outputs"; fi
+for t in enc key midi grid; do
+  /usr/bin/grep -Eq "\"src\": ?\"lua\", ?\"type\": ?\"$t\"" "$out/awake/trace.jsonl" 2>/dev/null \
+    || err "trace has no lua-side $t event"
+done
+if bash "$run" awake --inputs "$root/tests/inputs/does-not-exist.json" --out "$out/bad"; then
+  err "bad inputs file succeeded"
+fi
 [ $fail = 0 ] && echo "reference_norns_docker: PASS"
 exit $fail
