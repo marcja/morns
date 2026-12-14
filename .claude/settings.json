@@ -9,7 +9,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; [ -f \"$d/.claude/hooks/pre-edit.sh\" ] || d=$CLAUDE_PROJECT_DIR; exec /bin/bash \"$d/.claude/hooks/pre-edit.sh\"",
+            "command": "p=$CLAUDE_PROJECT_DIR; d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; gc() { (cd \"$1\" 2>/dev/null && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); }; if [ -z \"$d\" ] || [ ! -f \"$d/.claude/hooks/pre-edit.sh\" ] || [ -z \"$p\" ] || [ \"$(gc \"$d\")\" != \"$(gc \"$p\")\" ]; then d=$p; fi; exec /bin/bash \"$d/.claude/hooks/pre-edit.sh\"",
             "timeout": 30
           }
         ]
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; [ -f \"$d/.claude/hooks/pre-bash.sh\" ] || d=$CLAUDE_PROJECT_DIR; exec /bin/bash \"$d/.claude/hooks/pre-bash.sh\"",
+            "command": "p=$CLAUDE_PROJECT_DIR; d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; gc() { (cd \"$1\" 2>/dev/null && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); }; if [ -z \"$d\" ] || [ ! -f \"$d/.claude/hooks/pre-bash.sh\" ] || [ -z \"$p\" ] || [ \"$(gc \"$d\")\" != \"$(gc \"$p\")\" ]; then d=$p; fi; exec /bin/bash \"$d/.claude/hooks/pre-bash.sh\"",
             "timeout": 30
           }
         ]
@@ -31,7 +31,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; [ -f \"$d/.claude/hooks/post-edit.sh\" ] || d=$CLAUDE_PROJECT_DIR; exec /bin/bash \"$d/.claude/hooks/post-edit.sh\"",
+            "command": "p=$CLAUDE_PROJECT_DIR; d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; gc() { (cd \"$1\" 2>/dev/null && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); }; if [ -z \"$d\" ] || [ ! -f \"$d/.claude/hooks/post-edit.sh\" ] || [ -z \"$p\" ] || [ \"$(gc \"$d\")\" != \"$(gc \"$p\")\" ]; then d=$p; fi; exec /bin/bash \"$d/.claude/hooks/post-edit.sh\"",
             "timeout": 300
           }
         ]
