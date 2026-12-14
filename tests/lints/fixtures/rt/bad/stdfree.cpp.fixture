@@ -1,0 +1,2 @@
+// expect: allocation (std::free)
+[[clang::nonblocking]] void f(void *p) { std::free(p); }

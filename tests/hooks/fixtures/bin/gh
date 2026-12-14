@@ -1,0 +1,57 @@
+#!/bin/bash
+# Test stub for gh (tests/hooks/test_hooks.py puts this directory first on PATH,
+# so the merge gate never reaches the network). It answers only
+# `gh pr diff [<pr>] [--name-only] [-R repo]` from the canned PRs below; any
+# other call, or an unknown PR, exits 1 (the gate must then fail closed).
+# Each call is logged to $GH_STUB_LOG when set. Bash 3.2.
+[ -n "${GH_STUB_LOG:-}" ] && echo "$*" >>"$GH_STUB_LOG"
+if [ "${1:-}" != pr ] || [ "${2:-}" != diff ]; then
+    echo "gh stub: unsupported call: $*" >&2
+    exit 1
+fi
+shift 2
+sel="" names=0 repo=""
+while [ $# -gt 0 ]; do
+    case $1 in
+        --name-only) names=1 ;;
+        -R | --repo) shift; repo=${1:-} ;;
+        --repo=*) repo=${1#*=} ;;
+        -*) ;;
+        *) sel=$1 ;;
+    esac
+    shift
+done
+
+# A unified diff of one line change in FILE: OLD -> NEW.
+patch() {
+    printf 'diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -10,1 +10,1 @@\n-%s\n+%s\n' "$1" "$1" "$1" "$1" "$2" "$3"
+}
+
+case "$repo:$sel" in
+    :101) files=".claude/hooks/guard.py" ;;
+    :102) files="docs/decisions/0099-new.md" ;;
+    :103) files=".github/workflows/ci.yml" ;;
+    :104) files="scripts/lint-shell.sh" ;;
+    :105) files="docs/DESIGN.md"
+        body=$(patch docs/DESIGN.md '| D9 | Log drawer | AGREED |' '| D9 | Log drawer | OPEN |') ;;
+    :106) files="docs/DESIGN.md"
+        body=$(patch docs/DESIGN.md 'Some prose in section 5.' 'Better prose in section 5.') ;;
+    :107) files="docs/HARNESS.md"
+        body=$(patch docs/HARNESS.md '| H2 | One agent | ' '| H2 | Three agents |') ;;
+    :108) files="docs/DESIGN.md" body="" ;;
+    :130) files=".Claude/settings.json" ;;
+    :110 | :ticket/9-thing | :https://github.com/marcja/morns/pull/110 | : | :120)
+        files="engine/a.c
+docs/notes.md" ;;
+    other/repo:120) files=".claude/settings.json" ;;
+    *) echo "gh stub: no pull request found for '$sel' (repo '$repo')" >&2; exit 1 ;;
+esac
+
+if [ "$names" = 1 ]; then
+    printf '%s\n' "$files"
+elif [ -n "${body+x}" ] && [ -n "$body" ]; then
+    printf '%s\n' "$body"
+else
+    echo "gh stub: no patch for '$sel'" >&2
+    exit 1
+fi

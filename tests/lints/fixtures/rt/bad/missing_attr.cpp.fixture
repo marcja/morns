@@ -1,0 +1,6 @@
+// expect: lacks [[clang::nonblocking]]
+namespace n {
+int f(int x) {
+  return x;
+}
+}
