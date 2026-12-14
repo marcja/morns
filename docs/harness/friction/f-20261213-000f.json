@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-000f",
+  "ticket": 5,
+  "time": "2026-12-13",
+  "kind": "tooling",
+  "what": "SC 3.13 bundled Boost 1.74 fails on clang 21 (2 patches) and SC macOS install rules install nothing",
+  "cost": "20m",
+  "cause": "old bundled Boost vs new toolchain",
+  "fix": "patches/supercollider; copy outputs manually",
+  "notes": "migrated from out/coordinator/friction.jsonl:15"
+}

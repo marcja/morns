@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-f579",
+  "ticket": 23,
+  "time": "2026-12-14T05:14:39Z",
+  "kind": "docs",
+  "what": "Ticket #23 done-when cannot pass as written: 'just deps --prefix' (no set) prints every set's prefix on separate lines, so EXT is a multi-line path and every find fails (the otool check then passes vacuously); and no Decimator*.scx exists upstream - Decimator lives in sc3-plugins' DistortionUGens.scx",
+  "cost": "10m",
+  "cause": "Done-when written without checking deps.sh --prefix semantics or sc3-plugins' plugin file grouping",
+  "fix": "Ran it with --prefix ugens and -name 'DistortionUGens*.scx'; ticket done-when should be corrected (coordinator)"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-f8c3",
+  "ticket": 24,
+  "time": "2026-12-14T05:26:30Z",
+  "kind": "missing-info",
+  "what": "meson and pkgconf not installed; ticket allows Homebrew build tools",
+  "cost": "1m",
+  "cause": "first Meson-built dep",
+  "fix": "brew install meson pkgconf; dep_meson names them on failure"
+}

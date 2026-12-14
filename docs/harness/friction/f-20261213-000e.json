@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-000e",
+  "ticket": 5,
+  "time": "2026-12-13",
+  "kind": "wrong-assumption",
+  "what": "sclang smoke test isolated HOME/XDG_CONFIG_HOME but SC 3.13 macOS reads XDG_DATA_HOME first; wrote into real ~/.local/share/SuperCollider (backed up to ~/.local/state/backup/morns-sc-test-leak-2026-12-13)",
+  "cost": "10m",
+  "cause": "incomplete env isolation",
+  "fix": "set all XDG_* in test env; sentinel assertion",
+  "notes": "migrated from out/coordinator/friction.jsonl:14"
+}

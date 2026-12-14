@@ -1,0 +1,9 @@
+{
+  "ticket": 5,
+  "time": "2026-12-13",
+  "outcome": "merged",
+  "pr": 42,
+  "tokens": 467000,
+  "rework": 1,
+  "notes": "migrated from out/coordinator/ledger.jsonl:9; tokens = subagent_tokens"
+}

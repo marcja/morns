@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-eb7c",
+  "ticket": 23,
+  "time": "2026-12-14T05:14:39Z",
+  "kind": "env",
+  "what": "Apple clang 21 makes chained comparisons (-Wparentheses, 'X <= Y <= Z') an error by default; sc3-plugins NCAnalysisUGens/SMS.cpp:442 failed to compile",
+  "cost": "3m",
+  "cause": "New default-error diagnostic in clang 21",
+  "fix": "-Wno-error=parentheses in sc3-plugins.sh CMAKE_CXX_FLAGS (flag, no patch)"
+}

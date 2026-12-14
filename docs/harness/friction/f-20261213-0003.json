@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0003",
+  "ticket": "phase1",
+  "time": "2026-12-13",
+  "kind": "tooling",
+  "what": "cmake/ninja/ccache not installed; build claims untestable",
+  "cost": "small",
+  "cause": "fresh machine",
+  "fix": "#4 installs via brew and logs it",
+  "notes": "migrated from out/coordinator/friction.jsonl:3"
+}

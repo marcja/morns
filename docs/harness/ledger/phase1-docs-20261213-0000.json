@@ -1,0 +1,8 @@
+{
+  "ticket": "phase1-docs",
+  "time": "2026-12-13",
+  "outcome": "pr-open",
+  "pr": 28,
+  "tokens": 200338,
+  "notes": "migrated from out/coordinator/ledger.jsonl:1; tokens = subagent_tokens; original outcome: PR opened"
+}
