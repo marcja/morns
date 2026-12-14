@@ -34,6 +34,7 @@ endif()
 add_compile_options("-fdebug-prefix-map=${PROJECT_SOURCE_DIR}=.")
 
 include(cmake/sources.cmake)
+include(cmake/deps.cmake)
 
 enable_testing()
 add_subdirectory(engine)

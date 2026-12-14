@@ -1,0 +1,68 @@
+# Dependency cache (scripts/deps/, ticket #6) for CMake consumers.
+#
+# morns_deps(<set>)
+#   Asks `scripts/deps/deps.sh --prefix <set>` for the set's cache dir. Never
+#   builds (that is `just deps`, which is slow). Sets MORNS_DEPS_<SET>_DIR and
+#   MORNS_DEPS_<SET>_FOUND (SET upper-cased) in the caller's scope and, for
+#   set `base`, defines the static imported targets
+#     morns::lua      liblua.a (Lua 5.3, LUA_COMPAT_5_2)
+#     morns::lo       liblo.a
+#     morns::sndfile  libsndfile.a (no external codecs)
+#   Reconfigures when the key inputs change or a new key lands in the cache.
+#
+# morns_deps_skip(<target>)
+#   For a dependency-linked target whose set is missing: prints
+#   "SKIP <target> (dependency cache missing: run just deps)".
+#
+# Typical use:
+#   morns_deps(base)
+#   if(MORNS_DEPS_BASE_FOUND)
+#     add_executable(foo foo.c)
+#     target_link_libraries(foo PRIVATE morns::lua)
+#   else()
+#     morns_deps_skip(foo)
+#   endif()
+set(MORNS_DEPS_REPO "${CMAKE_CURRENT_LIST_DIR}/.." CACHE INTERNAL "")
+
+function(morns_deps set)
+  string(TOUPPER "${set}" SET)
+  execute_process(
+    COMMAND bash "${MORNS_DEPS_REPO}/scripts/deps/deps.sh" --prefix "${set}"
+    OUTPUT_VARIABLE dir RESULT_VARIABLE rc ERROR_VARIABLE err
+    OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(rc GREATER 1)
+    message(FATAL_ERROR "scripts/deps/deps.sh --prefix ${set} failed: ${err}")
+  endif()
+
+  # Re-run configure when the key could change or the cache gains a key.
+  file(GLOB_RECURSE inputs "${MORNS_DEPS_REPO}/scripts/deps/*" "${MORNS_DEPS_REPO}/patches/*")
+  get_filename_component(cache_root "${dir}" DIRECTORY)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${inputs} "${MORNS_DEPS_REPO}/cmake/sources.lock" "${cache_root}")
+
+  set(MORNS_DEPS_${SET}_DIR "${dir}" PARENT_SCOPE)
+  if(NOT rc EQUAL 0)
+    set(MORNS_DEPS_${SET}_FOUND FALSE PARENT_SCOPE)
+    return()
+  endif()
+  set(MORNS_DEPS_${SET}_FOUND TRUE PARENT_SCOPE)
+
+  if(set STREQUAL "base")
+    foreach(spec "lua;liblua.a;LUA_COMPAT_5_2" "lo;liblo.a;" "sndfile;libsndfile.a;")
+      list(GET spec 0 name)
+      list(GET spec 1 lib)
+      list(GET spec 2 defs)
+      if(NOT TARGET morns::${name})
+        add_library(morns::${name} STATIC IMPORTED GLOBAL)
+        set_target_properties(morns::${name} PROPERTIES
+          IMPORTED_LOCATION "${dir}/lib/${lib}"
+          INTERFACE_INCLUDE_DIRECTORIES "${dir}/include"
+          INTERFACE_COMPILE_DEFINITIONS "${defs}")
+      endif()
+    endforeach()
+  endif()
+endfunction()
+
+function(morns_deps_skip target)
+  message(STATUS "SKIP ${target} (dependency cache missing: run just deps)")
+endfunction()
