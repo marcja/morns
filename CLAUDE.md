@@ -62,7 +62,7 @@ report friction (failed commands, wrong assumptions, missing docs) in your hand-
 ## Decisions
 
 Settled decisions are ADRs in [docs/decisions/](docs/decisions/README.md); read the ones a
-ticket lists and treat them as closed. Decisions #17–#20 become ADRs 0021–0024, pending merge in PR #35: macOS 14.4 minimum and
+ticket lists and treat them as closed. Decisions #17–#20 are ADRs 0021–0024 (D21–D24): macOS 14.4 minimum and
 pipelined bridge option, `_norns.platform()` value, the norns home path model with libc-level
 translation and bundled GNU tools, and the harness merge gate and push rule.
 Still open: #30 (clock time base), #31 (Stop gate).
@@ -80,8 +80,8 @@ their ticket; then the line moves to "Enforced by".
 - The literal norns home path appears only in the path translator and its tests. Everywhere
   else, call the translator. (#9)
 - Git: push feature branches freely. Pushing to `main`, force pushes, branch deletion (`branch -D`),
-  `reset --hard`, `clean -f` and `checkout .`/`restore .` stay with Marc (per #20, ADR pending in
-  PR #35). (#8)
+  `reset --hard`, `clean -f` and `checkout .`/`restore .` stay with Marc (D24, ADR 0024).
+  (#8)
 - norns, SuperCollider and CLAP internals come from `third_party/`, not the web. Web lookups are
   for things outside the repo (e.g. a macOS API); write what you learn into a doc.
   (Stays prose; no hook planned.)
