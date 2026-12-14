@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """PreToolUse guards for morns (HARNESS §6, §5a; ADR 0024 push rule).
 
+Known limits: this is token-based, best-effort checking. It defends against
+agent mistakes, not a hostile agent. Classes it does not cover: variable
+indirection ($CMD push, names built at runtime), scripts and aliases run
+outside `-c`/`eval` (a script file that calls git, a git alias defined in
+config), and writes to protected paths made through the shell (sed -i, tee,
+redirects, cp) rather than the Edit tools. CI is the backstop.
+
 Usage: guard.py edit|bash   (hook input JSON on stdin)
 Exit 0 = allow (no opinion), exit 2 = block; the reason goes to stderr, which
 Claude Code shows to the agent. Any internal error fails open (exit 0): CI is
@@ -55,7 +62,9 @@ PROTECTED_BRANCH = "main"
 GOAL_MARKER = "bench/.goal-active"
 GOAL_PREFIXES = ("bench", "tests/golden")
 ADR_RE = re.compile(r"^docs/decisions/(\d{4})-[^/]+\.md$")
-STATUS_RE = re.compile(r"^(?P<pre>\s*[-*]?\s*(?:\*\*)?)Status(?::\*\*|\*\*:|:)\s*(?P<val>.*)$", re.I)
+# Tolerates "- Status: X", "Status : X", "**Status:** X", "*Status:* X", "# Status: X".
+STATUS_RE = re.compile(r"^(?P<pre>[\s>#*_-]*)Status\s*[*_]*\s*:\s*[*_]*\s*(?P<val>.*)$", re.I)
+STATUS_LINES = 40
 # APFS is case-insensitive by default: compare repo-relative paths folded there.
 FOLD_CASE = sys.platform == "darwin"
 
@@ -126,7 +135,7 @@ def goal_active(root):
 
 
 def status_of(text):
-    for line in text.splitlines()[:20]:
+    for line in text.splitlines()[:STATUS_LINES]:
         m = STATUS_RE.match(line)
         if m:
             return m.group("val").strip().strip("*").strip()
@@ -251,22 +260,66 @@ KEYWORDS = {"{", "}", "!", "if", "then", "elif", "else", "fi", "do", "done", "wh
 GIT_RE = re.compile(r"(^|[^A-Za-z0-9_-])git([^A-Za-z0-9_-]|$)")
 WRAPPERS = {"sudo", "command", "exec", "nohup", "time", "builtin", "nice", "caffeinate", "xargs"}
 SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
+SCAN_TARGETS = SHELLS | {"git", "eval"}
 
 
 def strip_heredocs(cmd):
-    out, lines, i = [], cmd.split("\n"), 0
-    while i < len(lines):
-        line = lines[i]
-        out.append(line)
-        i += 1
-        for m in HEREDOC_RE.finditer(line.replace("<<<", "   ")):
-            delim, dash = m.group(2) or m.group(3) or m.group(4) or "", m.group(1) == "-"
-            while i < len(lines):
-                body = lines[i].lstrip("\t") if dash else lines[i]
+    """Drop heredoc bodies. `<<` counts only outside quotes and comments. Raises
+    ValueError when a heredoc has no end marker (the caller fails closed)."""
+    out, pending, q, i, n = [], [], None, 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if q:
+            out.append(c)
+            if c == "\\" and q == '"' and i + 1 < n:
+                out.append(cmd[i + 1])
                 i += 1
-                if body == delim:
-                    break
-    return "\n".join(out)
+            elif c == q:
+                q = None
+        elif c == "\\" and i + 1 < n:
+            out.append(c + cmd[i + 1])
+            i += 1
+        elif c in "'\"":
+            q = c
+            out.append(c)
+        elif c == "#" and (i == 0 or cmd[i - 1] in " \t\n;&|()"):
+            while i < n and cmd[i] != "\n":
+                out.append(cmd[i])
+                i += 1
+            continue
+        elif cmd.startswith("<<<", i):
+            out.append("<<<")
+            i += 3
+            continue
+        elif cmd.startswith("<<", i):
+            m = HEREDOC_RE.match(cmd, i)
+            if m:
+                pending.append((m.group(2) or m.group(3) or m.group(4) or "", m.group(1) == "-"))
+                out.append(m.group(0))
+                i = m.end()
+                continue
+            out.append(c)
+        elif c == "\n" and pending:
+            out.append(c)
+            i += 1
+            for delim, dash in pending:
+                while True:
+                    if i >= n:
+                        raise ValueError("heredoc without end marker")
+                    e = cmd.find("\n", i)
+                    e = n if e < 0 else e
+                    body = cmd[i:e].lstrip("\t") if dash else cmd[i:e]
+                    i = e + 1
+                    if body == delim:
+                        break
+            pending = []
+            continue
+        else:
+            out.append(c)
+        i += 1
+    if pending:
+        raise ValueError("heredoc without body")
+    return "".join(out)
 
 
 def strip_comments(cmd):
@@ -360,23 +413,26 @@ def strip_prefix(argv):
     i, via_xargs = 0, False
     while i < len(argv):
         w = argv[i]
-        if w in KEYWORDS:
+        if w == "function":
+            i += 2  # the function name is not a command
+        elif w in KEYWORDS:
             i += 1
         elif re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", w):
             i += 1
-        elif os.path.basename(w) == "env":
-            i += 1
-            while i < len(argv) and (argv[i].startswith("-") or "=" in argv[i]):
-                i += 1
-        elif os.path.basename(w) == "timeout":
-            i += 1
-            while i < len(argv) and (argv[i].startswith("-") or re.match(r"^[0-9.]+[smhd]?$", argv[i])):
-                i += 1
-        elif os.path.basename(w) in WRAPPERS:
+        elif os.path.basename(w) in WRAPPERS or os.path.basename(w) in ("env", "timeout"):
             via_xargs = via_xargs or os.path.basename(w) == "xargs"
             i += 1
-            while i < len(argv) and argv[i].startswith("-"):
-                i += 1
+            # Options can take values (nice -n 5, env -u FOO, sudo -u x, timeout -s KILL 5),
+            # so look ahead for the command that matters rather than parse each wrapper.
+            for j in range(i, len(argv)):
+                if os.path.basename(argv[j]) in SCAN_TARGETS:
+                    i = j
+                    break
+            else:
+                while i < len(argv) and (argv[i].startswith("-") or ("=" in argv[i] and os.path.basename(w) == "env")):
+                    i += 1
+                if os.path.basename(w) == "timeout" and i < len(argv) and re.match(r"^[0-9.]+[smhd]?$", argv[i]):
+                    i += 1
         else:
             break
     return argv[i:], via_xargs
@@ -514,14 +570,26 @@ def is_all_paths(p):
     return p in (".", "./", ":/", ":/.", "*", ":(top)") or re.match(r"^(\./)+\.?$", p) is not None
 
 
+RISKY_CONFIG = re.compile(r"^(alias\..*|remote\..*\.(push|mirror)|push\.default)$", re.I)
+
+
+def check_config_key(key):
+    if RISKY_CONFIG.match(key.strip()):
+        raise Blocked("push-main", "git -c %s can redirect or rename a push past this hook; "
+                      "run the plain git command instead." % key)
+
+
 def check_git(argv, d, env=None, via_xargs=False):
     i = 1
     while i < len(argv):
         a = argv[i]
-        if a in GIT_GLOBAL_WITH_ARG:
+        if a in GIT_GLOBAL_WITH_ARG or a.startswith("--config-env="):
+            val = a.split("=", 1)[1] if a.startswith("--config-env=") else (argv[i + 1] if i + 1 < len(argv) else "")
+            if a in ("-c", "--config-env") or a.startswith("--config-env="):
+                check_config_key(val.split("=", 1)[0])
             if a == "-C" and i + 1 < len(argv):
                 d = os.path.join(d, os.path.expanduser(argv[i + 1]))
-            i += 2
+            i += 1 if a.startswith("--config-env=") else 2
         elif a.startswith("-"):
             i += 1
         else:
