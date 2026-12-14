@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# `just check`: format, lint, build and all fast tests, with quiet output.
+# Each step logs to out/logs/check-<step>.log; the terminal shows only failing
+# steps (first error + context) and one final line:
+#   CHECK: PASS in 42s | CHECK: FAIL (step, step) in 42s
+# On anything but macOS arm64 (or with MORNS_PORTABLE=1) it runs the portable
+# subset: each mac-only step prints "SKIP <step> (needs macOS arm64)" and the
+# final line is "CHECK: PASS (portable subset) in Ns".
+# MORNS_CHECK_STEPS overrides the step list (used by tests/quiet_output).
+# Portable: bash 3.2/5.
+set -u
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root" || exit 2
+qr="$root/scripts/quiet-run.sh"
+
+all_steps="fmt lint_shell lint_python docs submodules shell_tests build test"
+mac_only=" build test "
+steps=${MORNS_CHECK_STEPS:-$all_steps}
+
+portable=0
+if [ "${MORNS_PORTABLE:-0}" = 1 ] || [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
+  portable=1
+fi
+
+# Files we own (tracked or new, never ignored; submodule contents are not listed).
+own_files() { git ls-files --cached --others --exclude-standard -- "$@" | /usr/bin/grep -v '^third_party/'; }
+
+step_fmt()        { bash scripts/fmt.sh --check; }
+step_lint_shell() {
+  files=$(own_files '*.sh')
+  [ -z "$files" ] && return 0
+  # shellcheck disable=SC2086
+  shellcheck -f gcc -x $files
+}
+step_lint_python() {
+  files=$(own_files '*.py')
+  [ -z "$files" ] && return 0
+  # shellcheck disable=SC2086
+  python3 - $files <<'PY'
+import ast, sys
+bad = 0
+for f in sys.argv[1:]:
+    try:
+        ast.parse(open(f, encoding="utf-8").read(), f)
+    except SyntaxError as e:
+        print(f"{e.filename}:{e.lineno}:{e.offset or 0}: error: {e.msg}")
+        bad = 1
+sys.exit(bad)
+PY
+}
+step_docs()       { bash scripts/ci-check.sh; }
+step_submodules() { bash scripts/check-submodules.sh; }
+step_shell_tests() {
+  rc=0
+  for t in tests/*/run.sh scripts/test-*.sh; do
+    [ -f "$t" ] || continue
+    case $t in tests/_*) continue ;; esac
+    echo "== $t"
+    bash "$t" || { echo "$t: FAILED"; rc=1; }
+  done
+  return $rc
+}
+step_build() { just build; }
+step_test()  { just test; }
+if [ "${MORNS_CHECK_FAKE:-0}" = 1 ]; then
+  step_fake_pass() { echo "fine"; }
+  step_fake_fail() { echo "tests/fake/fake.cpp:3: FAILED:"; echo "  REQUIRE( false )"; return 1; }
+fi
+
+# Internal: run one step's function (quiet-run.sh needs a command, not a function).
+if [ "${1:-}" = "--step" ]; then
+  "step_$2"
+  exit $?
+fi
+
+start=$(date +%s)
+failed=""
+for s in $steps; do
+  if [ $portable = 1 ] && case "$mac_only" in *" $s "*) true ;; *) false ;; esac; then
+    echo "SKIP $s (needs macOS arm64)"
+    continue
+  fi
+  if [ "$s" = test ] && case "$failed " in *" build "*) true ;; *) false ;; esac; then
+    echo "SKIP test (build failed)"
+    continue
+  fi
+  if ! bash "$qr" "check-$s" -- bash "$0" --step "$s"; then
+    echo "FAIL $s (log: ${MORNS_LOG_DIR:-out/logs}/check-$s.log)"
+    failed="$failed $s"
+  fi
+done
+secs=$(( $(date +%s) - start ))
+
+scope=""
+[ $portable = 1 ] && scope=" (portable subset)"
+if [ -n "$failed" ]; then
+  list=${failed# }
+  echo "CHECK: FAIL$scope (${list// /, }) in ${secs}s"
+  exit 1
+fi
+echo "CHECK: PASS$scope in ${secs}s"

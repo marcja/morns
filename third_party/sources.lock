@@ -1,0 +1,4 @@
+# Source archives the build downloads (not git submodules), pinned by SHA-256.
+# One per line: name version url sha256. Read by cmake/sources.cmake, which
+# caches each archive in ~/.cache/morns/sources/ and verifies the hash.
+catch2 3.16.1 https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d

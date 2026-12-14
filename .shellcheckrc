@@ -1,0 +1,4 @@
+# shellcheck settings for our scripts (`just check` step lint_shell).
+# Resolve `. "$here/x.sh"` relative to the sourcing script.
+source-path=SCRIPTDIR
+external-sources=true
