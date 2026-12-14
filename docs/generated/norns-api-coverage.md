@@ -21,8 +21,8 @@ overrides the inferred status. Rules: `tools/gen/README.md`.
 | Lua core modules | 94 | ported 0 · shimmed 0 · stubbed 0 · missing 94 |
 
 Survey: 28 of 350 catalog repos call `_norns.*` directly (listed at the end).
-`tools/survey/scan.json` records this per repo, not per function, so the Survey column
-of the function tables is an upper bound (≤ 28). Per-function usage is #25.
+The Survey column counts the catalog repos that mention that `_norns.` name in their Lua
+(`tools/survey/scan.json`, `norns_calls`), comments excluded.
 
 ## `_norns.*` functions (173)
 
@@ -31,179 +31,179 @@ C function line is its definition in `weaver.c`.
 
 | Function | Status | Section | Registered | C function | Lua callers | Survey |
 |---|---|---|---|---|---|---|
-| `_norns.level_adc` | missing | levels | :391 | `_set_level_adc` :2918 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_dac` | missing | levels | :392 | `_set_level_dac` :2926 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_ext` | missing | levels | :393 | `_set_level_ext` :2934 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_tape` | missing | levels | :394 | `_set_level_tape` :2970 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_monitor` | missing | levels | :395 | `_set_level_monitor` :2942 | `core/audio.lua` | ≤ 28 |
-| `_norns.monitor_mix_mono` | missing | levels | :397 | `_set_monitor_mix_mono` :2950 | `core/audio.lua` | ≤ 28 |
-| `_norns.monitor_mix_stereo` | missing | levels | :398 | `_set_monitor_mix_stereo` :2955 | `core/audio.lua` | ≤ 28 |
-| `_norns.rev_on` | missing | fx | :401 | `_set_rev_on` :3314 | `core/audio.lua` | ≤ 28 |
-| `_norns.rev_off` | missing | fx | :402 | `_set_rev_off` :3319 | `core/audio.lua` | ≤ 28 |
-| `_norns.rev_param` | missing | fx | :403 | `_set_rev_param` :3352 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_ext_rev` | missing | fx | :404 | `_set_level_ext_rev` :3331 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_rev_dac` | missing | fx | :405 | `_set_level_rev_dac` :3345 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_monitor_rev` | missing | fx | :406 | `_set_level_monitor_rev` :3324 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_tape_rev` | missing | fx | :407 | `_set_level_tape_rev` :3338 | `core/audio.lua` | ≤ 28 |
-| `_norns.comp_on` | missing | fx | :408 | `_set_comp_on` :3361 | `core/audio.lua` | ≤ 28 |
-| `_norns.comp_off` | missing | fx | :409 | `_set_comp_off` :3366 | `core/audio.lua` | ≤ 28 |
-| `_norns.comp_param` | missing | fx | :410 | `_set_comp_param` :3378 | `core/audio.lua` | ≤ 28 |
-| `_norns.comp_mix` | missing | fx | :411 | `_set_comp_mix` :3371 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_record_open` | missing | tape controls | :414 | `_tape_rec_open` :2978 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_record_start` | missing | tape controls | :415 | `_tape_rec_start` :2986 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_record_pause` | missing | tape controls | :416 | `_tape_rec_pause` :2991 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_record_stop` | missing | tape controls | :417 | `_tape_rec_stop` :3003 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_play_open` | missing | tape controls | :418 | `_tape_play_open` :3008 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_play_start` | missing | tape controls | :419 | `_tape_play_start` :3016 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_play_pause` | missing | tape controls | :420 | `_tape_play_pause` :3021 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_play_stop` | missing | tape controls | :421 | `_tape_play_stop` :3033 | `core/audio.lua` | ≤ 28 |
-| `_norns.tape_play_loop` | missing | tape controls | :422 | `_tape_play_loop` :3038 | `core/audio.lua` | ≤ 28 |
-| `_norns.poll_start_vu` | missing | polls | :425 | `_poll_start_vu` :3050 | `core/startup.lua` | ≤ 28 |
-| `_norns.poll_stop_vu` | missing | polls | :426 | `_poll_stop_vu` :3055 | — | ≤ 28 |
-| `_norns.poll_start_cut_phase` | missing | polls | :427 | `_poll_start_cut_phase` :3060 | `core/softcut.lua` | ≤ 28 |
-| `_norns.poll_stop_cut_phase` | missing | polls | :428 | `_poll_stop_cut_phase` :3065 | `core/softcut.lua` | ≤ 28 |
-| `_norns.poll_start_tape` | missing | polls | :429 | `_poll_start_tape` :3070 | `core/startup.lua` | ≤ 28 |
-| `_norns.poll_stop_tape` | missing | polls | :430 | `_poll_stop_tape` :3076 | — | ≤ 28 |
-| `_norns.level_adc_cut` | missing | cut | :433 | `_set_level_adc_cut` :3090 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_ext_cut` | missing | cut | :434 | `_set_level_ext_cut` :3097 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_tape_cut` | missing | cut | :435 | `_set_level_tape_cut` :3104 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_cut_rev` | missing | cut | :436 | `_set_level_cut_rev` :3111 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_cut_master` | missing | cut | :437 | `_set_level_cut_master` :3118 | `core/audio.lua` | ≤ 28 |
-| `_norns.level_cut` | missing | cut | :438 | `_set_level_cut` :3125 | `core/softcut.lua` | ≤ 28 |
-| `_norns.level_cut_cut` | missing | cut | :439 | `_set_level_cut_cut` :3133 | `core/softcut.lua` | ≤ 28 |
-| `_norns.pan_cut` | missing | cut | :440 | `_set_pan_cut` :3142 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_enable` | missing | cut | :441 | `_cut_enable` :3082 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_clear` | missing | cut | :442 | `_cut_buffer_clear` :3150 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_clear_channel` | missing | cut | :443 | `_cut_buffer_clear_channel` :3155 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_clear_region` | missing | cut | :444 | `_cut_buffer_clear_region` :3162 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_clear_region_channel` | missing | cut | :445 | `_cut_buffer_clear_region_channel` :3172 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_copy_mono` | missing | cut | :446 | `_cut_buffer_copy_mono` :3183 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_copy_stereo` | missing | cut | :447 | `_cut_buffer_copy_stereo` :3197 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_read_mono` | missing | cut | :448 | `_cut_buffer_read_mono` :3209 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_read_stereo` | missing | cut | :449 | `_cut_buffer_read_stereo` :3223 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_write_mono` | missing | cut | :450 | `_cut_buffer_write_mono` :3235 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_write_stereo` | missing | cut | :451 | `_cut_buffer_write_stereo` :3245 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_buffer_render` | missing | cut | :452 | `_cut_buffer_render` :3254 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_query_position` | missing | cut | :453 | `_cut_query_position` :3264 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_reset` | missing | cut | :454 | `_cut_reset` :3271 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_param` | missing | cut | :455 | `_set_cut_param` :3276 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_param_ii` | missing | cut | :456 | `_set_cut_param_ii` :3285 | `core/softcut.lua` | ≤ 28 |
-| `_norns.cut_param_iif` | missing | cut | :457 | `_set_cut_param_iif` :3294 | `core/softcut.lua` | ≤ 28 |
-| `_norns.level_input_cut` | missing | cut | :458 | `_set_level_input_cut` :3304 | `core/softcut.lua` | ≤ 28 |
-| `_norns.crow_send` | missing | crow | :461 | `_crow_send` :1673 | `core/crow.lua` | ≤ 28 |
-| `_norns.serial_send` | missing | serial | :464 | `_serial_send` :1691 | `core/serial.lua` | ≤ 28 |
-| `_norns.system_cmd` | missing | util | :467 | `_system_cmd` :3407 | `core/norns.lua` | ≤ 28 |
-| `_norns.system_glob` | missing | util | :468 | `_system_glob` :3414 | `core/norns.lua` | ≤ 28 |
-| `_norns.grid_set_led` | missing | low-level monome grid control | :471 | `_grid_set_led` :1766 | `core/grid.lua` | ≤ 28 |
-| `_norns.grid_all_led` | missing | low-level monome grid control | :472 | `_grid_all_led` :1798 | `core/grid.lua` | ≤ 28 |
-| `_norns.grid_rows` | missing | low-level monome grid control | :473 | `_grid_rows` :1891 | `core/grid.lua` | ≤ 28 |
-| `_norns.grid_cols` | missing | low-level monome grid control | :474 | `_grid_cols` :1904 | `core/grid.lua` | ≤ 28 |
-| `_norns.grid_set_rotation` | missing | low-level monome grid control | :475 | `_grid_set_rotation` :1818 | `core/grid.lua` | ≤ 28 |
-| `_norns.grid_tilt_enable` | missing | low-level monome grid control | :476 | `_grid_tilt_enable` :1833 | `core/grid.lua` | ≤ 28 |
-| `_norns.grid_tilt_disable` | missing | low-level monome grid control | :477 | `_grid_tilt_disable` :1847 | `core/grid.lua` | ≤ 28 |
-| `_norns.arc_set_led` | missing | low-level monome grid control | :478 | `_arc_set_led` :1779 | `core/arc.lua` | ≤ 28 |
-| `_norns.arc_all_led` | missing | low-level monome grid control | :479 | `_arc_all_led` :1809 | `core/arc.lua` | ≤ 28 |
-| `_norns.monome_refresh` | missing | low-level monome grid control | :480 | `_monome_refresh` :1862 | `core/arc.lua`, `core/grid.lua` | ≤ 28 |
-| `_norns.monome_intensity` | missing | low-level monome grid control | :481 | `_monome_intensity` :1876 | `core/arc.lua`, `core/grid.lua` | ≤ 28 |
-| `_norns.screen_update` | missing | register screen funcs | :484 | `_screen_update` :673 | `core/norns.lua`, `core/screen.lua` | ≤ 28 |
-| `_norns.screen_save` | missing | register screen funcs | :485 | `_screen_save` :684 | `core/menu.lua`, `core/screen.lua`, `core/script.lua`, `core/startup.lua` | ≤ 28 |
-| `_norns.screen_restore` | missing | register screen funcs | :486 | `_screen_restore` :695 | `core/menu.lua`, `core/screen.lua`, `core/script.lua` | ≤ 28 |
-| `_norns.screen_font_face` | missing | register screen funcs | :487 | `_screen_font_face` :706 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_font_size` | missing | register screen funcs | :488 | `_screen_font_size` :720 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_aa` | missing | register screen funcs | :489 | `_screen_aa` :733 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_gamma` | missing | register screen funcs | :490 | `_screen_gamma` :746 | `core/menu/display.lua`, `core/screen.lua` | ≤ 28 |
-| `_norns.screen_brightness` | missing | register screen funcs | :491 | `_screen_brightness` :759 | `core/menu/display.lua`, `core/screen.lua` | ≤ 28 |
-| `_norns.screen_contrast` | missing | register screen funcs | :492 | `_screen_contrast` :772 | `core/menu/display.lua`, `core/screen.lua` | ≤ 28 |
-| `_norns.screen_invert` | missing | register screen funcs | :493 | `_screen_invert` :785 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_level` | missing | register screen funcs | :494 | `_screen_level` :798 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_line_width` | missing | register screen funcs | :495 | `_screen_line_width` :811 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_line_cap` | missing | register screen funcs | :496 | `_screen_line_cap` :824 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_line_join` | missing | register screen funcs | :497 | `_screen_line_join` :837 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_miter_limit` | missing | register screen funcs | :498 | `_screen_miter_limit` :850 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_move` | missing | register screen funcs | :499 | `_screen_move` :864 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_line` | missing | register screen funcs | :500 | `_screen_line` :879 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_move_rel` | missing | register screen funcs | :501 | `_screen_move_rel` :894 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_line_rel` | missing | register screen funcs | :502 | `_screen_line_rel` :909 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_curve` | missing | register screen funcs | :503 | `_screen_curve` :924 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_curve_rel` | missing | register screen funcs | :504 | `_screen_curve_rel` :943 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_arc` | missing | register screen funcs | :505 | `_screen_arc` :962 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_rect` | missing | register screen funcs | :506 | `_screen_rect` :980 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_stroke` | missing | register screen funcs | :507 | `_screen_stroke` :995 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_fill` | missing | register screen funcs | :508 | `_screen_fill` :1006 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_text` | missing | register screen funcs | :509 | `_screen_text` :1018 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_text_right` | missing | register screen funcs | :510 | `_screen_text_right` :1029 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_text_center` | missing | register screen funcs | :511 | `_screen_text_center` :1040 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_text_extents` | missing | register screen funcs | :512 | `_screen_text_extents` :1087 | `core/screen.lua`, `lib/util.lua` | ≤ 28 |
-| `_norns.screen_text_trim` | missing | register screen funcs | :513 | `_screen_text_trim` :1051 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_clear` | missing | register screen funcs | :515 | `_screen_clear` :1064 | `core/norns.lua`, `core/screen.lua` | ≤ 28 |
-| `_norns.screen_close` | missing | register screen funcs | :516 | `_screen_close` :1075 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_export_png` | missing | register screen funcs | :518 | `_screen_export_png` :1116 | — | ≤ 28 |
-| `_norns.screen_export_screenshot` | missing | register screen funcs | :519 | `_screen_export_screenshot` :1129 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_display_png` | missing | register screen funcs | :520 | `_screen_display_png` :1142 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_peek` | missing | register screen funcs | :521 | `_screen_peek` :1160 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_poke` | missing | register screen funcs | :522 | `_screen_poke` :1189 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_rotate` | missing | register screen funcs | :523 | `_screen_rotate` :1212 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_translate` | missing | register screen funcs | :524 | `_screen_translate` :1226 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_set_operator` | missing | register screen funcs | :525 | `_screen_set_operator` :1240 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_current_point` | missing | register screen funcs | :526 | `_screen_current_point` :1487 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_load_png` | missing | image | :1267 (`_image_functions`) | `_screen_load_png` :1432 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_create_image` | missing | image | :1268 (`_image_functions`) | `_screen_create_image` :1412 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_display_image` | missing | image | :1269 (`_image_functions`) | `_screen_display_image` :1450 | `core/screen.lua` | ≤ 28 |
-| `_norns.screen_display_image_region` | missing | image | :1270 (`_image_functions`) | `_screen_display_image_region` :1471 | `core/screen.lua` | ≤ 28 |
-| `_norns.gain_hp` | missing | analog output control | :532 | `_gain_hp` :1506 | `core/audio.lua` | ≤ 28 |
-| `_norns.adc_rev` | missing | analog output control | :533 | `_adc_rev` :1514 | `core/norns.lua` | ≤ 28 |
-| `_norns.osc_send` | missing | osc | :536 | `_osc_send` :1524 | `core/osc.lua` | ≤ 28 |
-| `_norns.osc_send_crone` | missing | osc | :537 | `_osc_send_crone` :1612 | `core/osc.lua` | ≤ 28 |
-| `_norns.midi_send` | missing | midi | :540 | `_midi_send` :1714 | `core/midi.lua` | ≤ 28 |
-| `_norns.midi_clock_receive` | missing | midi | :541 | `_midi_clock_receive` :1747 | `core/midi.lua` | ≤ 28 |
-| `_norns.report_engines` | missing | get list of available crone engines | :544 | `_request_engine_report` :1996 | `core/startup.lua` | ≤ 28 |
-| `_norns.load_engine` | missing | load a named engine | :546 | `_load_engine` :1913 | `core/engine.lua` | ≤ 28 |
-| `_norns.free_engine` | missing | free engine | :548 | `_free_engine` :1921 | `core/script.lua` | ≤ 28 |
-| `_norns.send_command` | missing | send an indexed command | :551 | `_send_command` :1928 | `core/engine.lua` | ≤ 28 |
-| `_norns.metro_start` | missing | start/stop an indexed metro with callback | :554 | `_metro_start` :2005 | `core/metro.lua` | ≤ 28 |
-| `_norns.metro_stop` | missing | start/stop an indexed metro with callback | :555 | `_metro_stop` :2038 | `core/metro.lua` | ≤ 28 |
-| `_norns.metro_set_time` | missing | start/stop an indexed metro with callback | :556 | `_metro_set_time` :2050 | `core/metro.lua` | ≤ 28 |
-| `_norns.get_time` | missing | get the current high-resolution CPU time | :559 | `_get_time` :2063 | `lib/util.lua` | ≤ 28 |
-| `_norns.usleep` | missing | usleep! | :561 | `_micro_sleep` :2074 | — | ≤ 28 |
-| `_norns.start_poll` | missing | start / stop a poll | :564 | `_start_poll` :2892 | `core/poll.lua` | ≤ 28 |
-| `_norns.stop_poll` | missing | start / stop a poll | :565 | `_stop_poll` :2896 | `core/poll.lua` | ≤ 28 |
-| `_norns.set_poll_time` | missing | start / stop a poll | :566 | `_set_poll_time` :2900 | `core/poll.lua` | ≤ 28 |
-| `_norns.request_poll_value` | missing | start / stop a poll | :567 | `_request_poll_value` :2909 | `core/poll.lua` | ≤ 28 |
-| `_norns.audio_pitch_on` | missing | audio context controls | :570 | `_set_audio_pitch_on` :2960 | `core/audio.lua` | ≤ 28 |
-| `_norns.audio_pitch_off` | missing | audio context controls | :571 | `_set_audio_pitch_off` :2965 | `core/audio.lua` | ≤ 28 |
-| `_norns.start_audio` | missing | audio context controls | :574 | `_start_audio` :3386 | `core/startup.lua` | ≤ 28 |
-| `_norns.restart_audio` | missing | audio context controls | :576 | `_restart_audio` :3391 | `core/audio.lua` | ≤ 28 |
-| `_norns.sound_file_inspect` | missing | returns channels, frames, samplerate | :579 | `_sound_file_inspect` :3397 | `core/audio.lua` | ≤ 28 |
-| `_norns.clock_schedule_sleep` | missing | clock | :582 | `_clock_schedule_sleep` :2096 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_schedule_sync` | missing | clock | :583 | `_clock_schedule_sync` :2110 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_cancel` | missing | clock | :584 | `_clock_cancel` :2124 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_internal_set_tempo` | missing | clock | :585 | `_clock_internal_set_tempo` :2131 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_internal_start` | missing | clock | :586 | `_clock_internal_start` :2138 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_internal_stop` | missing | clock | :587 | `_clock_internal_stop` :2143 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_crow_in_div` | missing | clock | :588 | `_clock_crow_in_div` :2148 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_link_set_tempo` | missing | clock | :590 | `_clock_link_set_tempo` :2162 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_link_set_quantum` | missing | clock | :591 | `_clock_link_set_quantum` :2169 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_link_get_number_of_peers` | missing | clock | :592 | `_clock_link_get_number_of_peers` :2156 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_link_set_transport_start` | missing | clock | :593 | `_clock_link_set_transport_start` :2176 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_link_set_transport_stop` | missing | clock | :594 | `_clock_link_set_transport_stop` :2181 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_link_set_start_stop_sync` | missing | clock | :595 | `_clock_link_set_start_stop_sync` :2186 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_set_source` | missing | clock | :597 | `_clock_set_source` :2194 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_get_time_beats` | missing | clock | :598 | `_clock_get_time_beats` :2201 | `core/clock.lua` | ≤ 28 |
-| `_norns.clock_get_tempo` | missing | clock | :599 | `_clock_get_tempo` :2206 | `core/clock.lua` | ≤ 28 |
-| `_norns.audio_get_cpu_load` | missing | clock | :601 | `_audio_get_cpu_load` :2211 | `core/menu/home.lua` | ≤ 28 |
-| `_norns.audio_get_xrun_count` | missing | clock | :602 | `_audio_get_xrun_count` :2216 | `core/menu/home.lua` | ≤ 28 |
-| `_norns.audio_get_input_ports` | missing | clock | :604 | `_audio_get_input_ports` :2240 | — | ≤ 28 |
-| `_norns.audio_get_output_ports` | missing | clock | :605 | `_audio_get_output_ports` :2244 | — | ≤ 28 |
-| `_norns.audio_get_port_connections` | missing | clock | :606 | `_audio_get_port_connections` :2248 | — | ≤ 28 |
-| `_norns.audio_connect` | missing | clock | :607 | `_audio_connect` :2254 | — | ≤ 28 |
-| `_norns.audio_disconnect` | missing | clock | :608 | `_audio_disconnect` :2262 | — | ≤ 28 |
-| `_norns.cpu_time_start_timer` | missing | clock | :610 | `_cpu_time_start_timer` :2270 | — | ≤ 28 |
-| `_norns.cpu_time_get_delta` | missing | clock | :611 | `_cpu_time_get_delta` :2275 | — | ≤ 28 |
-| `_norns.wall_time_start_timer` | missing | clock | :612 | `_wall_time_start_timer` :2280 | — | ≤ 28 |
-| `_norns.wall_time_get_delta` | missing | clock | :613 | `_wall_time_get_delta` :2285 | — | ≤ 28 |
-| `_norns.platform` | missing | platform | :616 | `_platform` :3441 | `core/norns.lua` | ≤ 28 |
-| `_norns.platform_factory` | missing | platform | :617 | `_platform_factory` :3447 | `core/norns.lua` | ≤ 28 |
-| `_norns.platform_shield` | missing | platform | :618 | `_platform_shield` :3453 | `core/norns.lua` | ≤ 28 |
+| `_norns.level_adc` | missing | levels | :391 | `_set_level_adc` :2918 | `core/audio.lua` | 0 |
+| `_norns.level_dac` | missing | levels | :392 | `_set_level_dac` :2926 | `core/audio.lua` | 0 |
+| `_norns.level_ext` | missing | levels | :393 | `_set_level_ext` :2934 | `core/audio.lua` | 0 |
+| `_norns.level_tape` | missing | levels | :394 | `_set_level_tape` :2970 | `core/audio.lua` | 0 |
+| `_norns.level_monitor` | missing | levels | :395 | `_set_level_monitor` :2942 | `core/audio.lua` | 0 |
+| `_norns.monitor_mix_mono` | missing | levels | :397 | `_set_monitor_mix_mono` :2950 | `core/audio.lua` | 0 |
+| `_norns.monitor_mix_stereo` | missing | levels | :398 | `_set_monitor_mix_stereo` :2955 | `core/audio.lua` | 0 |
+| `_norns.rev_on` | missing | fx | :401 | `_set_rev_on` :3314 | `core/audio.lua` | 0 |
+| `_norns.rev_off` | missing | fx | :402 | `_set_rev_off` :3319 | `core/audio.lua` | 0 |
+| `_norns.rev_param` | missing | fx | :403 | `_set_rev_param` :3352 | `core/audio.lua` | 0 |
+| `_norns.level_ext_rev` | missing | fx | :404 | `_set_level_ext_rev` :3331 | `core/audio.lua` | 0 |
+| `_norns.level_rev_dac` | missing | fx | :405 | `_set_level_rev_dac` :3345 | `core/audio.lua` | 0 |
+| `_norns.level_monitor_rev` | missing | fx | :406 | `_set_level_monitor_rev` :3324 | `core/audio.lua` | 0 |
+| `_norns.level_tape_rev` | missing | fx | :407 | `_set_level_tape_rev` :3338 | `core/audio.lua` | 0 |
+| `_norns.comp_on` | missing | fx | :408 | `_set_comp_on` :3361 | `core/audio.lua` | 0 |
+| `_norns.comp_off` | missing | fx | :409 | `_set_comp_off` :3366 | `core/audio.lua` | 0 |
+| `_norns.comp_param` | missing | fx | :410 | `_set_comp_param` :3378 | `core/audio.lua` | 0 |
+| `_norns.comp_mix` | missing | fx | :411 | `_set_comp_mix` :3371 | `core/audio.lua` | 0 |
+| `_norns.tape_record_open` | missing | tape controls | :414 | `_tape_rec_open` :2978 | `core/audio.lua` | 0 |
+| `_norns.tape_record_start` | missing | tape controls | :415 | `_tape_rec_start` :2986 | `core/audio.lua` | 0 |
+| `_norns.tape_record_pause` | missing | tape controls | :416 | `_tape_rec_pause` :2991 | `core/audio.lua` | 0 |
+| `_norns.tape_record_stop` | missing | tape controls | :417 | `_tape_rec_stop` :3003 | `core/audio.lua` | 0 |
+| `_norns.tape_play_open` | missing | tape controls | :418 | `_tape_play_open` :3008 | `core/audio.lua` | 0 |
+| `_norns.tape_play_start` | missing | tape controls | :419 | `_tape_play_start` :3016 | `core/audio.lua` | 0 |
+| `_norns.tape_play_pause` | missing | tape controls | :420 | `_tape_play_pause` :3021 | `core/audio.lua` | 0 |
+| `_norns.tape_play_stop` | missing | tape controls | :421 | `_tape_play_stop` :3033 | `core/audio.lua` | 0 |
+| `_norns.tape_play_loop` | missing | tape controls | :422 | `_tape_play_loop` :3038 | `core/audio.lua` | 0 |
+| `_norns.poll_start_vu` | missing | polls | :425 | `_poll_start_vu` :3050 | `core/startup.lua` | 0 |
+| `_norns.poll_stop_vu` | missing | polls | :426 | `_poll_stop_vu` :3055 | — | 0 |
+| `_norns.poll_start_cut_phase` | missing | polls | :427 | `_poll_start_cut_phase` :3060 | `core/softcut.lua` | 0 |
+| `_norns.poll_stop_cut_phase` | missing | polls | :428 | `_poll_stop_cut_phase` :3065 | `core/softcut.lua` | 0 |
+| `_norns.poll_start_tape` | missing | polls | :429 | `_poll_start_tape` :3070 | `core/startup.lua` | 0 |
+| `_norns.poll_stop_tape` | missing | polls | :430 | `_poll_stop_tape` :3076 | — | 0 |
+| `_norns.level_adc_cut` | missing | cut | :433 | `_set_level_adc_cut` :3090 | `core/audio.lua` | 0 |
+| `_norns.level_ext_cut` | missing | cut | :434 | `_set_level_ext_cut` :3097 | `core/audio.lua` | 0 |
+| `_norns.level_tape_cut` | missing | cut | :435 | `_set_level_tape_cut` :3104 | `core/audio.lua` | 0 |
+| `_norns.level_cut_rev` | missing | cut | :436 | `_set_level_cut_rev` :3111 | `core/audio.lua` | 0 |
+| `_norns.level_cut_master` | missing | cut | :437 | `_set_level_cut_master` :3118 | `core/audio.lua` | 0 |
+| `_norns.level_cut` | missing | cut | :438 | `_set_level_cut` :3125 | `core/softcut.lua` | 0 |
+| `_norns.level_cut_cut` | missing | cut | :439 | `_set_level_cut_cut` :3133 | `core/softcut.lua` | 0 |
+| `_norns.pan_cut` | missing | cut | :440 | `_set_pan_cut` :3142 | `core/softcut.lua` | 0 |
+| `_norns.cut_enable` | missing | cut | :441 | `_cut_enable` :3082 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear` | missing | cut | :442 | `_cut_buffer_clear` :3150 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_channel` | missing | cut | :443 | `_cut_buffer_clear_channel` :3155 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_region` | missing | cut | :444 | `_cut_buffer_clear_region` :3162 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_region_channel` | missing | cut | :445 | `_cut_buffer_clear_region_channel` :3172 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_copy_mono` | missing | cut | :446 | `_cut_buffer_copy_mono` :3183 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_copy_stereo` | missing | cut | :447 | `_cut_buffer_copy_stereo` :3197 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_read_mono` | missing | cut | :448 | `_cut_buffer_read_mono` :3209 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_read_stereo` | missing | cut | :449 | `_cut_buffer_read_stereo` :3223 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_write_mono` | missing | cut | :450 | `_cut_buffer_write_mono` :3235 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_write_stereo` | missing | cut | :451 | `_cut_buffer_write_stereo` :3245 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_render` | missing | cut | :452 | `_cut_buffer_render` :3254 | `core/softcut.lua` | 0 |
+| `_norns.cut_query_position` | missing | cut | :453 | `_cut_query_position` :3264 | `core/softcut.lua` | 0 |
+| `_norns.cut_reset` | missing | cut | :454 | `_cut_reset` :3271 | `core/softcut.lua` | 0 |
+| `_norns.cut_param` | missing | cut | :455 | `_set_cut_param` :3276 | `core/softcut.lua` | 0 |
+| `_norns.cut_param_ii` | missing | cut | :456 | `_set_cut_param_ii` :3285 | `core/softcut.lua` | 0 |
+| `_norns.cut_param_iif` | missing | cut | :457 | `_set_cut_param_iif` :3294 | `core/softcut.lua` | 0 |
+| `_norns.level_input_cut` | missing | cut | :458 | `_set_level_input_cut` :3304 | `core/softcut.lua` | 0 |
+| `_norns.crow_send` | missing | crow | :461 | `_crow_send` :1673 | `core/crow.lua` | 0 |
+| `_norns.serial_send` | missing | serial | :464 | `_serial_send` :1691 | `core/serial.lua` | 0 |
+| `_norns.system_cmd` | missing | util | :467 | `_system_cmd` :3407 | `core/norns.lua` | 0 |
+| `_norns.system_glob` | missing | util | :468 | `_system_glob` :3414 | `core/norns.lua` | 0 |
+| `_norns.grid_set_led` | missing | low-level monome grid control | :471 | `_grid_set_led` :1766 | `core/grid.lua` | 2 |
+| `_norns.grid_all_led` | missing | low-level monome grid control | :472 | `_grid_all_led` :1798 | `core/grid.lua` | 1 |
+| `_norns.grid_rows` | missing | low-level monome grid control | :473 | `_grid_rows` :1891 | `core/grid.lua` | 0 |
+| `_norns.grid_cols` | missing | low-level monome grid control | :474 | `_grid_cols` :1904 | `core/grid.lua` | 0 |
+| `_norns.grid_set_rotation` | missing | low-level monome grid control | :475 | `_grid_set_rotation` :1818 | `core/grid.lua` | 0 |
+| `_norns.grid_tilt_enable` | missing | low-level monome grid control | :476 | `_grid_tilt_enable` :1833 | `core/grid.lua` | 0 |
+| `_norns.grid_tilt_disable` | missing | low-level monome grid control | :477 | `_grid_tilt_disable` :1847 | `core/grid.lua` | 0 |
+| `_norns.arc_set_led` | missing | low-level monome grid control | :478 | `_arc_set_led` :1779 | `core/arc.lua` | 0 |
+| `_norns.arc_all_led` | missing | low-level monome grid control | :479 | `_arc_all_led` :1809 | `core/arc.lua` | 0 |
+| `_norns.monome_refresh` | missing | low-level monome grid control | :480 | `_monome_refresh` :1862 | `core/arc.lua`, `core/grid.lua` | 1 |
+| `_norns.monome_intensity` | missing | low-level monome grid control | :481 | `_monome_intensity` :1876 | `core/arc.lua`, `core/grid.lua` | 1 |
+| `_norns.screen_update` | missing | register screen funcs | :484 | `_screen_update` :673 | `core/norns.lua`, `core/screen.lua` | 0 |
+| `_norns.screen_save` | missing | register screen funcs | :485 | `_screen_save` :684 | `core/menu.lua`, `core/screen.lua`, `core/script.lua`, `core/startup.lua` | 0 |
+| `_norns.screen_restore` | missing | register screen funcs | :486 | `_screen_restore` :695 | `core/menu.lua`, `core/screen.lua`, `core/script.lua` | 0 |
+| `_norns.screen_font_face` | missing | register screen funcs | :487 | `_screen_font_face` :706 | `core/screen.lua` | 0 |
+| `_norns.screen_font_size` | missing | register screen funcs | :488 | `_screen_font_size` :720 | `core/screen.lua` | 0 |
+| `_norns.screen_aa` | missing | register screen funcs | :489 | `_screen_aa` :733 | `core/screen.lua` | 0 |
+| `_norns.screen_gamma` | missing | register screen funcs | :490 | `_screen_gamma` :746 | `core/menu/display.lua`, `core/screen.lua` | 0 |
+| `_norns.screen_brightness` | missing | register screen funcs | :491 | `_screen_brightness` :759 | `core/menu/display.lua`, `core/screen.lua` | 0 |
+| `_norns.screen_contrast` | missing | register screen funcs | :492 | `_screen_contrast` :772 | `core/menu/display.lua`, `core/screen.lua` | 0 |
+| `_norns.screen_invert` | missing | register screen funcs | :493 | `_screen_invert` :785 | `core/screen.lua` | 0 |
+| `_norns.screen_level` | missing | register screen funcs | :494 | `_screen_level` :798 | `core/screen.lua` | 0 |
+| `_norns.screen_line_width` | missing | register screen funcs | :495 | `_screen_line_width` :811 | `core/screen.lua` | 0 |
+| `_norns.screen_line_cap` | missing | register screen funcs | :496 | `_screen_line_cap` :824 | `core/screen.lua` | 0 |
+| `_norns.screen_line_join` | missing | register screen funcs | :497 | `_screen_line_join` :837 | `core/screen.lua` | 0 |
+| `_norns.screen_miter_limit` | missing | register screen funcs | :498 | `_screen_miter_limit` :850 | `core/screen.lua` | 0 |
+| `_norns.screen_move` | missing | register screen funcs | :499 | `_screen_move` :864 | `core/screen.lua` | 0 |
+| `_norns.screen_line` | missing | register screen funcs | :500 | `_screen_line` :879 | `core/screen.lua` | 0 |
+| `_norns.screen_move_rel` | missing | register screen funcs | :501 | `_screen_move_rel` :894 | `core/screen.lua` | 0 |
+| `_norns.screen_line_rel` | missing | register screen funcs | :502 | `_screen_line_rel` :909 | `core/screen.lua` | 0 |
+| `_norns.screen_curve` | missing | register screen funcs | :503 | `_screen_curve` :924 | `core/screen.lua` | 0 |
+| `_norns.screen_curve_rel` | missing | register screen funcs | :504 | `_screen_curve_rel` :943 | `core/screen.lua` | 0 |
+| `_norns.screen_arc` | missing | register screen funcs | :505 | `_screen_arc` :962 | `core/screen.lua` | 0 |
+| `_norns.screen_rect` | missing | register screen funcs | :506 | `_screen_rect` :980 | `core/screen.lua` | 0 |
+| `_norns.screen_stroke` | missing | register screen funcs | :507 | `_screen_stroke` :995 | `core/screen.lua` | 0 |
+| `_norns.screen_fill` | missing | register screen funcs | :508 | `_screen_fill` :1006 | `core/screen.lua` | 0 |
+| `_norns.screen_text` | missing | register screen funcs | :509 | `_screen_text` :1018 | `core/screen.lua` | 0 |
+| `_norns.screen_text_right` | missing | register screen funcs | :510 | `_screen_text_right` :1029 | `core/screen.lua` | 0 |
+| `_norns.screen_text_center` | missing | register screen funcs | :511 | `_screen_text_center` :1040 | `core/screen.lua` | 0 |
+| `_norns.screen_text_extents` | missing | register screen funcs | :512 | `_screen_text_extents` :1087 | `core/screen.lua`, `lib/util.lua` | 1 |
+| `_norns.screen_text_trim` | missing | register screen funcs | :513 | `_screen_text_trim` :1051 | `core/screen.lua` | 0 |
+| `_norns.screen_clear` | missing | register screen funcs | :515 | `_screen_clear` :1064 | `core/norns.lua`, `core/screen.lua` | 0 |
+| `_norns.screen_close` | missing | register screen funcs | :516 | `_screen_close` :1075 | `core/screen.lua` | 0 |
+| `_norns.screen_export_png` | missing | register screen funcs | :518 | `_screen_export_png` :1116 | — | 9 |
+| `_norns.screen_export_screenshot` | missing | register screen funcs | :519 | `_screen_export_screenshot` :1129 | `core/screen.lua` | 0 |
+| `_norns.screen_display_png` | missing | register screen funcs | :520 | `_screen_display_png` :1142 | `core/screen.lua` | 0 |
+| `_norns.screen_peek` | missing | register screen funcs | :521 | `_screen_peek` :1160 | `core/screen.lua` | 0 |
+| `_norns.screen_poke` | missing | register screen funcs | :522 | `_screen_poke` :1189 | `core/screen.lua` | 0 |
+| `_norns.screen_rotate` | missing | register screen funcs | :523 | `_screen_rotate` :1212 | `core/screen.lua` | 0 |
+| `_norns.screen_translate` | missing | register screen funcs | :524 | `_screen_translate` :1226 | `core/screen.lua` | 0 |
+| `_norns.screen_set_operator` | missing | register screen funcs | :525 | `_screen_set_operator` :1240 | `core/screen.lua` | 0 |
+| `_norns.screen_current_point` | missing | register screen funcs | :526 | `_screen_current_point` :1487 | `core/screen.lua` | 0 |
+| `_norns.screen_load_png` | missing | image | :1267 (`_image_functions`) | `_screen_load_png` :1432 | `core/screen.lua` | 0 |
+| `_norns.screen_create_image` | missing | image | :1268 (`_image_functions`) | `_screen_create_image` :1412 | `core/screen.lua` | 0 |
+| `_norns.screen_display_image` | missing | image | :1269 (`_image_functions`) | `_screen_display_image` :1450 | `core/screen.lua` | 0 |
+| `_norns.screen_display_image_region` | missing | image | :1270 (`_image_functions`) | `_screen_display_image_region` :1471 | `core/screen.lua` | 0 |
+| `_norns.gain_hp` | missing | analog output control | :532 | `_gain_hp` :1506 | `core/audio.lua` | 0 |
+| `_norns.adc_rev` | missing | analog output control | :533 | `_adc_rev` :1514 | `core/norns.lua` | 0 |
+| `_norns.osc_send` | missing | osc | :536 | `_osc_send` :1524 | `core/osc.lua` | 0 |
+| `_norns.osc_send_crone` | missing | osc | :537 | `_osc_send_crone` :1612 | `core/osc.lua` | 0 |
+| `_norns.midi_send` | missing | midi | :540 | `_midi_send` :1714 | `core/midi.lua` | 0 |
+| `_norns.midi_clock_receive` | missing | midi | :541 | `_midi_clock_receive` :1747 | `core/midi.lua` | 0 |
+| `_norns.report_engines` | missing | get list of available crone engines | :544 | `_request_engine_report` :1996 | `core/startup.lua` | 0 |
+| `_norns.load_engine` | missing | load a named engine | :546 | `_load_engine` :1913 | `core/engine.lua` | 0 |
+| `_norns.free_engine` | missing | free engine | :548 | `_free_engine` :1921 | `core/script.lua` | 0 |
+| `_norns.send_command` | missing | send an indexed command | :551 | `_send_command` :1928 | `core/engine.lua` | 0 |
+| `_norns.metro_start` | missing | start/stop an indexed metro with callback | :554 | `_metro_start` :2005 | `core/metro.lua` | 2 |
+| `_norns.metro_stop` | missing | start/stop an indexed metro with callback | :555 | `_metro_stop` :2038 | `core/metro.lua` | 1 |
+| `_norns.metro_set_time` | missing | start/stop an indexed metro with callback | :556 | `_metro_set_time` :2050 | `core/metro.lua` | 2 |
+| `_norns.get_time` | missing | get the current high-resolution CPU time | :559 | `_get_time` :2063 | `lib/util.lua` | 0 |
+| `_norns.usleep` | missing | usleep! | :561 | `_micro_sleep` :2074 | — | 0 |
+| `_norns.start_poll` | missing | start / stop a poll | :564 | `_start_poll` :2892 | `core/poll.lua` | 0 |
+| `_norns.stop_poll` | missing | start / stop a poll | :565 | `_stop_poll` :2896 | `core/poll.lua` | 0 |
+| `_norns.set_poll_time` | missing | start / stop a poll | :566 | `_set_poll_time` :2900 | `core/poll.lua` | 0 |
+| `_norns.request_poll_value` | missing | start / stop a poll | :567 | `_request_poll_value` :2909 | `core/poll.lua` | 0 |
+| `_norns.audio_pitch_on` | missing | audio context controls | :570 | `_set_audio_pitch_on` :2960 | `core/audio.lua` | 0 |
+| `_norns.audio_pitch_off` | missing | audio context controls | :571 | `_set_audio_pitch_off` :2965 | `core/audio.lua` | 0 |
+| `_norns.start_audio` | missing | audio context controls | :574 | `_start_audio` :3386 | `core/startup.lua` | 0 |
+| `_norns.restart_audio` | missing | audio context controls | :576 | `_restart_audio` :3391 | `core/audio.lua` | 0 |
+| `_norns.sound_file_inspect` | missing | returns channels, frames, samplerate | :579 | `_sound_file_inspect` :3397 | `core/audio.lua` | 1 |
+| `_norns.clock_schedule_sleep` | missing | clock | :582 | `_clock_schedule_sleep` :2096 | `core/clock.lua` | 1 |
+| `_norns.clock_schedule_sync` | missing | clock | :583 | `_clock_schedule_sync` :2110 | `core/clock.lua` | 2 |
+| `_norns.clock_cancel` | missing | clock | :584 | `_clock_cancel` :2124 | `core/clock.lua` | 1 |
+| `_norns.clock_internal_set_tempo` | missing | clock | :585 | `_clock_internal_set_tempo` :2131 | `core/clock.lua` | 0 |
+| `_norns.clock_internal_start` | missing | clock | :586 | `_clock_internal_start` :2138 | `core/clock.lua` | 0 |
+| `_norns.clock_internal_stop` | missing | clock | :587 | `_clock_internal_stop` :2143 | `core/clock.lua` | 0 |
+| `_norns.clock_crow_in_div` | missing | clock | :588 | `_clock_crow_in_div` :2148 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_tempo` | missing | clock | :590 | `_clock_link_set_tempo` :2162 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_quantum` | missing | clock | :591 | `_clock_link_set_quantum` :2169 | `core/clock.lua` | 0 |
+| `_norns.clock_link_get_number_of_peers` | missing | clock | :592 | `_clock_link_get_number_of_peers` :2156 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_transport_start` | missing | clock | :593 | `_clock_link_set_transport_start` :2176 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_transport_stop` | missing | clock | :594 | `_clock_link_set_transport_stop` :2181 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_start_stop_sync` | missing | clock | :595 | `_clock_link_set_start_stop_sync` :2186 | `core/clock.lua` | 0 |
+| `_norns.clock_set_source` | missing | clock | :597 | `_clock_set_source` :2194 | `core/clock.lua` | 0 |
+| `_norns.clock_get_time_beats` | missing | clock | :598 | `_clock_get_time_beats` :2201 | `core/clock.lua` | 1 |
+| `_norns.clock_get_tempo` | missing | clock | :599 | `_clock_get_tempo` :2206 | `core/clock.lua` | 1 |
+| `_norns.audio_get_cpu_load` | missing | clock | :601 | `_audio_get_cpu_load` :2211 | `core/menu/home.lua` | 1 |
+| `_norns.audio_get_xrun_count` | missing | clock | :602 | `_audio_get_xrun_count` :2216 | `core/menu/home.lua` | 0 |
+| `_norns.audio_get_input_ports` | missing | clock | :604 | `_audio_get_input_ports` :2240 | — | 0 |
+| `_norns.audio_get_output_ports` | missing | clock | :605 | `_audio_get_output_ports` :2244 | — | 0 |
+| `_norns.audio_get_port_connections` | missing | clock | :606 | `_audio_get_port_connections` :2248 | — | 0 |
+| `_norns.audio_connect` | missing | clock | :607 | `_audio_connect` :2254 | — | 0 |
+| `_norns.audio_disconnect` | missing | clock | :608 | `_audio_disconnect` :2262 | — | 0 |
+| `_norns.cpu_time_start_timer` | missing | clock | :610 | `_cpu_time_start_timer` :2270 | — | 0 |
+| `_norns.cpu_time_get_delta` | missing | clock | :611 | `_cpu_time_get_delta` :2275 | — | 0 |
+| `_norns.wall_time_start_timer` | missing | clock | :612 | `_wall_time_start_timer` :2280 | — | 0 |
+| `_norns.wall_time_get_delta` | missing | clock | :613 | `_wall_time_get_delta` :2285 | — | 0 |
+| `_norns.platform` | missing | platform | :616 | `_platform` :3441 | `core/norns.lua` | 1 |
+| `_norns.platform_factory` | missing | platform | :617 | `_platform_factory` :3447 | `core/norns.lua` | 0 |
+| `_norns.platform_shield` | missing | platform | :618 | `_platform_shield` :3453 | `core/norns.lua` | 0 |
 
 ### Methods of classes registered with `lua_register_norns_class`
 
@@ -308,104 +308,104 @@ Neither registered nor invoked by matron: Lua helpers or state hung on `_norns`.
 
 ## Lua core modules (94)
 
-Under `third_party/norns/lua/core/`. Survey: repos whose scan flag implies the module (`tools/survey/scan.py`).
+Under `third_party/norns/lua/core/`. Survey: repos that `require` the module, then repos whose scan flag implies it (`tools/survey/scan.py`).
 
 | Module | Status | Lines | Survey |
 |---|---|---|---|
-| `core/arc` | missing | 263 | 37 (`arc`) |
-| `core/audio` | missing | 693 | 6 (`audio_tape`) |
-| `core/clock` | missing | 401 | 219 (`clock`) |
-| `core/config` | missing | 33 | — |
-| `core/controlspec` | missing | 211 | — |
-| `core/crow` | missing | 241 | 114 (`crow`) |
-| `core/encoders` | missing | 122 | — |
-| `core/engine` | missing | 131 | — |
-| `core/gamepad` | missing | 498 | — |
-| `core/grid` | missing | 292 | 143 (`grid`) |
-| `core/help` | missing | 16 | — |
-| `core/hid` | missing | 195 | 9 (`hid`) |
-| `core/hid_device_class` | missing | 73 | — |
-| `core/hid_events` | missing | 752 | — |
-| `core/hook` | missing | 43 | — |
-| `core/keyboard` | missing | 322 | 2 (`keyboard`) |
-| `core/menu` | missing | 347 | — |
-| `core/metro` | missing | 181 | — |
-| `core/midi` | missing | 482 | 206 (`midi`) |
-| `core/mods` | missing | 143 | 23 (`mods`) |
-| `core/norns` | missing | 285 | — |
-| `core/osc` | missing | 125 | 47 (`osc`) |
-| `core/paramset` | missing | 624 | — |
-| `core/pmap` | missing | 113 | — |
-| `core/poll` | missing | 148 | — |
-| `core/screen` | missing | 587 | 39 (`png`) |
-| `core/script` | missing | 269 | — |
-| `core/serial` | missing | 320 | — |
-| `core/softcut` | missing | 551 | 109 (`softcut`) |
-| `core/startup` | missing | 126 | — |
-| `core/state` | missing | 174 | — |
-| `core/vport` | missing | 28 | — |
-| `core/wifi` | missing | 361 | — |
-| `core/crow/public` | missing | 265 | — |
-| `core/crow/quote` | missing | 59 | — |
-| `core/gamepad_model/ibufalo_classic_usb` | missing | 37 | — |
-| `core/gamepad_model/index` | missing | 24 | — |
-| `core/gamepad_model/retro_controller` | missing | 32 | — |
-| `core/gamepad_model/xbox_360` | missing | 55 | — |
-| `core/keymap/be` | missing | 108 | — |
-| `core/keymap/char_modifier` | missing | 9 | — |
-| `core/keymap/cz` | missing | 107 | — |
-| `core/keymap/de` | missing | 109 | — |
-| `core/keymap/dk` | missing | 109 | — |
-| `core/keymap/ee` | missing | 110 | — |
-| `core/keymap/es` | missing | 109 | — |
-| `core/keymap/fi` | missing | 109 | — |
-| `core/keymap/fr` | missing | 109 | — |
-| `core/keymap/gr` | missing | 81 | — |
-| `core/keymap/hr` | missing | 113 | — |
-| `core/keymap/hu` | missing | 116 | — |
-| `core/keymap/ie` | missing | 107 | — |
-| `core/keymap/is` | missing | 110 | — |
-| `core/keymap/it` | missing | 108 | — |
-| `core/keymap/jp` | missing | 108 | — |
-| `core/keymap/kp` | missing | 107 | — |
-| `core/keymap/lv` | missing | 110 | — |
-| `core/keymap/no` | missing | 116 | — |
-| `core/keymap/pl` | missing | 109 | — |
-| `core/keymap/pt` | missing | 108 | — |
-| `core/keymap/ro` | missing | 116 | — |
-| `core/keymap/rs` | missing | 79 | — |
-| `core/keymap/ru` | missing | 76 | — |
-| `core/keymap/se` | missing | 109 | — |
-| `core/keymap/si` | missing | 113 | — |
-| `core/keymap/sk` | missing | 107 | — |
-| `core/keymap/uk` | missing | 116 | — |
-| `core/keymap/us` | missing | 113 | — |
-| `core/menu/devices` | missing | 253 | — |
-| `core/menu/display` | missing | 122 | — |
-| `core/menu/home` | missing | 130 | — |
-| `core/menu/mix` | missing | 154 | — |
-| `core/menu/mods` | missing | 114 | — |
-| `core/menu/params` | missing | 761 | — |
-| `core/menu/preview` | missing | 55 | — |
-| `core/menu/reset` | missing | 33 | — |
-| `core/menu/restart` | missing | 28 | — |
-| `core/menu/select` | missing | 160 | — |
-| `core/menu/settings` | missing | 95 | — |
-| `core/menu/sleep` | missing | 44 | — |
-| `core/menu/system` | missing | 42 | — |
-| `core/menu/tape` | missing | 479 | — |
-| `core/menu/update` | missing | 185 | — |
-| `core/menu/wifi` | missing | 134 | — |
-| `core/params/binary` | missing | 77 | — |
-| `core/params/control` | missing | 139 | — |
-| `core/params/file` | missing | 94 | — |
-| `core/params/group` | missing | 37 | — |
-| `core/params/number` | missing | 86 | — |
-| `core/params/option` | missing | 78 | — |
-| `core/params/separator` | missing | 36 | — |
-| `core/params/taper` | missing | 124 | — |
-| `core/params/text` | missing | 54 | — |
-| `core/params/trigger` | missing | 50 | — |
+| `core/arc` | missing | 263 | 0 (`require`), 37 (`arc`) |
+| `core/audio` | missing | 693 | 0 (`require`), 6 (`audio_tape`) |
+| `core/clock` | missing | 401 | 1 (`require`), 219 (`clock`) |
+| `core/config` | missing | 33 | 0 (`require`) |
+| `core/controlspec` | missing | 211 | 2 (`require`) |
+| `core/crow` | missing | 241 | 0 (`require`), 114 (`crow`) |
+| `core/encoders` | missing | 122 | 0 (`require`) |
+| `core/engine` | missing | 131 | 1 (`require`) |
+| `core/gamepad` | missing | 498 | 0 (`require`) |
+| `core/grid` | missing | 292 | 0 (`require`), 143 (`grid`) |
+| `core/help` | missing | 16 | 0 (`require`) |
+| `core/hid` | missing | 195 | 0 (`require`), 9 (`hid`) |
+| `core/hid_device_class` | missing | 73 | 0 (`require`) |
+| `core/hid_events` | missing | 752 | 0 (`require`) |
+| `core/hook` | missing | 43 | 0 (`require`) |
+| `core/keyboard` | missing | 322 | 1 (`require`), 2 (`keyboard`) |
+| `core/menu` | missing | 347 | 1 (`require`) |
+| `core/metro` | missing | 181 | 0 (`require`) |
+| `core/midi` | missing | 482 | 1 (`require`), 206 (`midi`) |
+| `core/mods` | missing | 143 | 23 (`require`), 23 (`mods`) |
+| `core/norns` | missing | 285 | 0 (`require`) |
+| `core/osc` | missing | 125 | 0 (`require`), 47 (`osc`) |
+| `core/paramset` | missing | 624 | 2 (`require`) |
+| `core/pmap` | missing | 113 | 0 (`require`) |
+| `core/poll` | missing | 148 | 0 (`require`) |
+| `core/screen` | missing | 587 | 0 (`require`), 39 (`png`) |
+| `core/script` | missing | 269 | 1 (`require`) |
+| `core/serial` | missing | 320 | 0 (`require`) |
+| `core/softcut` | missing | 551 | 0 (`require`), 109 (`softcut`) |
+| `core/startup` | missing | 126 | 0 (`require`) |
+| `core/state` | missing | 174 | 0 (`require`) |
+| `core/vport` | missing | 28 | 0 (`require`) |
+| `core/wifi` | missing | 361 | 0 (`require`) |
+| `core/crow/public` | missing | 265 | 0 (`require`) |
+| `core/crow/quote` | missing | 59 | 0 (`require`) |
+| `core/gamepad_model/ibufalo_classic_usb` | missing | 37 | 0 (`require`) |
+| `core/gamepad_model/index` | missing | 24 | 0 (`require`) |
+| `core/gamepad_model/retro_controller` | missing | 32 | 0 (`require`) |
+| `core/gamepad_model/xbox_360` | missing | 55 | 0 (`require`) |
+| `core/keymap/be` | missing | 108 | 0 (`require`) |
+| `core/keymap/char_modifier` | missing | 9 | 0 (`require`) |
+| `core/keymap/cz` | missing | 107 | 0 (`require`) |
+| `core/keymap/de` | missing | 109 | 0 (`require`) |
+| `core/keymap/dk` | missing | 109 | 0 (`require`) |
+| `core/keymap/ee` | missing | 110 | 0 (`require`) |
+| `core/keymap/es` | missing | 109 | 0 (`require`) |
+| `core/keymap/fi` | missing | 109 | 0 (`require`) |
+| `core/keymap/fr` | missing | 109 | 0 (`require`) |
+| `core/keymap/gr` | missing | 81 | 0 (`require`) |
+| `core/keymap/hr` | missing | 113 | 0 (`require`) |
+| `core/keymap/hu` | missing | 116 | 0 (`require`) |
+| `core/keymap/ie` | missing | 107 | 0 (`require`) |
+| `core/keymap/is` | missing | 110 | 0 (`require`) |
+| `core/keymap/it` | missing | 108 | 0 (`require`) |
+| `core/keymap/jp` | missing | 108 | 0 (`require`) |
+| `core/keymap/kp` | missing | 107 | 0 (`require`) |
+| `core/keymap/lv` | missing | 110 | 0 (`require`) |
+| `core/keymap/no` | missing | 116 | 0 (`require`) |
+| `core/keymap/pl` | missing | 109 | 0 (`require`) |
+| `core/keymap/pt` | missing | 108 | 0 (`require`) |
+| `core/keymap/ro` | missing | 116 | 0 (`require`) |
+| `core/keymap/rs` | missing | 79 | 0 (`require`) |
+| `core/keymap/ru` | missing | 76 | 0 (`require`) |
+| `core/keymap/se` | missing | 109 | 0 (`require`) |
+| `core/keymap/si` | missing | 113 | 0 (`require`) |
+| `core/keymap/sk` | missing | 107 | 0 (`require`) |
+| `core/keymap/uk` | missing | 116 | 0 (`require`) |
+| `core/keymap/us` | missing | 113 | 0 (`require`) |
+| `core/menu/devices` | missing | 253 | 0 (`require`) |
+| `core/menu/display` | missing | 122 | 0 (`require`) |
+| `core/menu/home` | missing | 130 | 0 (`require`) |
+| `core/menu/mix` | missing | 154 | 0 (`require`) |
+| `core/menu/mods` | missing | 114 | 0 (`require`) |
+| `core/menu/params` | missing | 761 | 0 (`require`) |
+| `core/menu/preview` | missing | 55 | 0 (`require`) |
+| `core/menu/reset` | missing | 33 | 0 (`require`) |
+| `core/menu/restart` | missing | 28 | 0 (`require`) |
+| `core/menu/select` | missing | 160 | 0 (`require`) |
+| `core/menu/settings` | missing | 95 | 0 (`require`) |
+| `core/menu/sleep` | missing | 44 | 0 (`require`) |
+| `core/menu/system` | missing | 42 | 0 (`require`) |
+| `core/menu/tape` | missing | 479 | 0 (`require`) |
+| `core/menu/update` | missing | 185 | 0 (`require`) |
+| `core/menu/wifi` | missing | 134 | 0 (`require`) |
+| `core/params/binary` | missing | 77 | 0 (`require`) |
+| `core/params/control` | missing | 139 | 1 (`require`) |
+| `core/params/file` | missing | 94 | 0 (`require`) |
+| `core/params/group` | missing | 37 | 0 (`require`) |
+| `core/params/number` | missing | 86 | 0 (`require`) |
+| `core/params/option` | missing | 78 | 1 (`require`) |
+| `core/params/separator` | missing | 36 | 0 (`require`) |
+| `core/params/taper` | missing | 124 | 0 (`require`) |
+| `core/params/text` | missing | 54 | 0 (`require`) |
+| `core/params/trigger` | missing | 50 | 0 (`require`) |
 
 ## Survey repos that call `_norns.*` directly (28)
 

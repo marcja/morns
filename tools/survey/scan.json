@@ -1,5 +1,7 @@
 {
  "21echoes__4-big-knobs": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -12,6 +14,10 @@
   "scclasses": []
  },
  "21echoes__cyrene": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [
    "Ack"
   ],
@@ -29,6 +35,8 @@
   "scclasses": []
  },
  "21echoes__pedalboard": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Pedalboard"
   ],
@@ -60,6 +68,8 @@
   ]
  },
  "21echoes__samsara": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -75,6 +85,8 @@
   "scclasses": []
  },
  "AndrewShike__wrms": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -86,6 +98,8 @@
   "scclasses": []
  },
  "BeatRossmy__SuperBrain": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -100,6 +114,8 @@
   "scclasses": []
  },
  "DesioArt__sath-lemon": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "None"
   ],
@@ -113,6 +129,8 @@
   "scclasses": []
  },
  "Dillbo__KoiBoi2": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -128,6 +146,8 @@
   "scclasses": []
  },
  "Ericxgao__lorenz": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -139,6 +159,8 @@
   "scclasses": []
  },
  "GoneCaving__awake-rings": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "KarplusRings"
   ],
@@ -160,6 +182,8 @@
   ]
  },
  "JakeCarter__circles": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -174,6 +198,10 @@
   "scclasses": []
  },
  "Karolis-Lasys__hs010": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -188,6 +216,8 @@
   "scclasses": []
  },
  "KodeBeer__Vinker": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Vinker"
   ],
@@ -204,6 +234,8 @@
   ]
  },
  "Mendrzec__impact": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Impact"
   ],
@@ -223,6 +255,13 @@
   ]
  },
  "MentalSandal__nice-tapes": {
+  "norns_calls": [
+   "sound_file_inspect"
+  ],
+  "core_modules": [
+   "core/menu",
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -236,6 +275,8 @@
   "scclasses": []
  },
  "Not-A-Creative__lamellae": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -248,6 +289,8 @@
   "scclasses": []
  },
  "P1505__orbital": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -263,6 +306,8 @@
   "scclasses": []
  },
  "Quixotic7__corners": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -277,6 +322,10 @@
   "scclasses": []
  },
  "Quixotic7__gridstep": {
+  "norns_calls": [
+   "screen_export_png"
+  ],
+  "core_modules": [],
   "engines": [
    "MollyThePoly",
    "Timber_Gridstep"
@@ -306,6 +355,8 @@
   ]
  },
  "Quixotic7__groovecats": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Thebangs"
   ],
@@ -322,6 +373,8 @@
   "scclasses": []
  },
  "TheTrackdriver__overtones": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Overtones"
   ],
@@ -340,6 +393,10 @@
   ]
  },
  "TuesdayNightMachines__nmMelodyMagic": {
+  "norns_calls": [
+   "screen_export_png"
+  ],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -358,6 +415,8 @@
   "scclasses": []
  },
  "TuesdayNightMachines__nmQuadroDubber": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -369,6 +428,8 @@
   "scclasses": []
  },
  "TuesdayNightMachines__nmRain": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -381,6 +442,8 @@
   "scclasses": []
  },
  "TuesdayNightMachines__nmSmartyPants": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -393,6 +456,8 @@
   "scclasses": []
  },
  "adamstaff__metronome": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -408,6 +473,8 @@
   "scclasses": []
  },
  "adamstaff__scholastic": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -423,6 +490,8 @@
   "scclasses": []
  },
  "adamstaff__turntable": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "turntable"
   ],
@@ -447,6 +516,10 @@
   ]
  },
  "aidanreilly__sines": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [
    "Sines"
   ],
@@ -468,6 +541,8 @@
   ]
  },
  "ambalek__fall": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Autumn"
   ],
@@ -490,6 +565,8 @@
   ]
  },
  "ambalek__raindrops": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Snowflake"
   ],
@@ -510,6 +587,10 @@
   ]
  },
  "andr-ew__iiitoii__": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -522,6 +603,8 @@
   "scclasses": []
  },
  "andr-ew__orgn": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Orgn"
   ],
@@ -543,6 +626,8 @@
   ]
  },
  "andr-ew__orgnwrms": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Orgn"
   ],
@@ -556,6 +641,8 @@
   "scclasses": []
  },
  "antonhornquist__ack": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "Ack"
@@ -574,6 +661,8 @@
   ]
  },
  "antonhornquist__moln": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "R"
   ],
@@ -588,6 +677,8 @@
   "scclasses": []
  },
  "antonhornquist__r": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "R"
@@ -598,6 +689,8 @@
   "scclasses": []
  },
  "antonhornquist__step": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ack"
   ],
@@ -611,6 +704,8 @@
   "scclasses": []
  },
  "artfwo__glut": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Glut"
   ],
@@ -629,6 +724,10 @@
   ]
  },
  "awwaiid__repl-looper": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/engine"
+  ],
   "engines": [
    "ReplLooper"
   ],
@@ -662,6 +761,8 @@
   ]
  },
  "brokyo__path-trace": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -673,6 +774,8 @@
   "scclasses": []
  },
  "brokyo__seeker_ii": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MxSamples"
   ],
@@ -691,6 +794,8 @@
   "scclasses": []
  },
  "bryceadams__fibonacci": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -706,6 +811,8 @@
   "scclasses": []
  },
  "cachilders__asterion": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Asterion"
   ],
@@ -723,6 +830,8 @@
   ]
  },
  "cachilders__esper": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MxSynths"
   ],
@@ -737,6 +846,8 @@
   "scclasses": []
  },
  "cachilders__forge": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -751,6 +862,8 @@
   "scclasses": []
  },
  "cachilders__lemniscate": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Lemnisc8"
   ],
@@ -769,6 +882,8 @@
   ]
  },
  "cachilders__magpie": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -782,6 +897,8 @@
   "scclasses": []
  },
  "cachilders__marcovaldo": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MxSynths"
   ],
@@ -799,6 +916,8 @@
   "scclasses": []
  },
  "cachilders__qfwfq": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -811,6 +930,11 @@
   "scclasses": []
  },
  "carlosedp__terrarium": {
+  "norns_calls": [
+   "execute",
+   "reset"
+  ],
+  "core_modules": [],
   "engines": [
    "Terrarium"
   ],
@@ -839,6 +963,8 @@
   ]
  },
  "carltesta__glitchlooper": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "GlitchLooper"
   ],
@@ -855,6 +981,8 @@
   ]
  },
  "carltesta__manifold": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Manifold"
   ],
@@ -872,6 +1000,8 @@
   ]
  },
  "carltesta__sway": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Sway"
   ],
@@ -894,6 +1024,8 @@
   ]
  },
  "carvingCode__isoseq": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Passersby"
   ],
@@ -907,6 +1039,8 @@
   "scclasses": []
  },
  "carvingCode__strum": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "KarplusRings",
    "PolyPerc"
@@ -921,6 +1055,8 @@
   "scclasses": []
  },
  "catfact__thebangs": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Thebangs"
   ],
@@ -943,6 +1079,8 @@
   ]
  },
  "cfdrake__bistro": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "KarplusRings"
   ],
@@ -958,6 +1096,8 @@
   "scclasses": []
  },
  "cfdrake__blippoo": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Blippoo"
   ],
@@ -977,6 +1117,8 @@
   ]
  },
  "cfdrake__delayyyyyyyy": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Delayyyyyyyy"
   ],
@@ -993,6 +1135,8 @@
   ]
  },
  "cfdrake__grendy": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Grendy"
   ],
@@ -1008,6 +1152,8 @@
   ]
  },
  "cfdrake__mouse": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Thebangs"
   ],
@@ -1024,6 +1170,8 @@
   "scclasses": []
  },
  "cfdrake__rudiments": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Rudiments"
   ],
@@ -1041,6 +1189,8 @@
   ]
  },
  "cfdrake__stack": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Stack"
   ],
@@ -1055,6 +1205,8 @@
   "scclasses": []
  },
  "cfdrake__twine": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Glut"
   ],
@@ -1065,6 +1217,8 @@
   "scclasses": []
  },
  "chrislo__triangles": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Triangles"
   ],
@@ -1080,6 +1234,8 @@
   ]
  },
  "crimclark__animator": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -1095,6 +1251,8 @@
   "scclasses": []
  },
  "crimclark__norman": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1105,6 +1263,8 @@
   "scclasses": []
  },
  "crimclark__timeparty": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1118,6 +1278,8 @@
   "scclasses": []
  },
  "csboling__folio": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1128,6 +1290,8 @@
   "scclasses": []
  },
  "csboling__foundry": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1138,6 +1302,8 @@
   "scclasses": []
  },
  "danielrigler__grains": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "grains"
   ],
@@ -1171,6 +1337,8 @@
   ]
  },
  "danielrigler__hands": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1183,6 +1351,8 @@
   "scclasses": []
  },
  "danielrigler__twins": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "twins"
@@ -1216,6 +1386,8 @@
   ]
  },
  "dansimco__meadowphysics": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ack",
    "MxSynths",
@@ -1234,6 +1406,8 @@
   "scclasses": []
  },
  "danut007ro__randomizer_typhon": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1244,6 +1418,8 @@
   "scclasses": []
  },
  "deeg-deeg-deeg__noize": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Noize"
   ],
@@ -1261,6 +1437,8 @@
   ]
  },
  "deeg-deeg-deeg__noizeop": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "NoizeOp"
   ],
@@ -1276,6 +1454,10 @@
   "scclasses": []
  },
  "distropolis__pixels": {
+  "norns_calls": [
+   "screen_export_png"
+  ],
+  "core_modules": [],
   "engines": [
    "Pixelbangs"
   ],
@@ -1297,6 +1479,11 @@
   ]
  },
  "dndrks__cheat_codes_2": {
+  "norns_calls": [
+   "key",
+   "screen_export_png"
+  ],
+  "core_modules": [],
   "engines": [
    "MxSamples",
    "PolyPerc"
@@ -1318,6 +1505,8 @@
   "scclasses": []
  },
  "dndrks__cranes": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1330,6 +1519,8 @@
   "scclasses": []
  },
  "dst78__ong": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ong"
   ],
@@ -1344,6 +1535,16 @@
   ]
  },
  "dstroud__combiner": {
+  "norns_calls": [
+   "grid.remove",
+   "grid_all_led",
+   "grid_set_led",
+   "monome_intensity",
+   "monome_refresh"
+  ],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1357,6 +1558,10 @@
   "scclasses": []
  },
  "dstroud__cybermidi": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1370,6 +1575,12 @@
   "scclasses": []
  },
  "dstroud__dreamsequence": {
+  "norns_calls": [
+   "screen_export_png"
+  ],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1389,6 +1600,8 @@
   "scclasses": []
  },
  "duncangeere__gridofpoints": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "GridofPoints"
   ],
@@ -1409,6 +1622,8 @@
   ]
  },
  "dwtong__glaciers": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Glacial"
   ],
@@ -1431,6 +1646,12 @@
   ]
  },
  "dwtong__midididi": {
+  "norns_calls": [
+   "midi.event"
+  ],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1443,6 +1664,8 @@
   "scclasses": []
  },
  "echophon__barycenter": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -1455,6 +1678,8 @@
   "scclasses": []
  },
  "echophon__drift": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -1468,6 +1693,8 @@
   "scclasses": []
  },
  "emanuelep__dimension-expander": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "DimExp"
   ],
@@ -1482,6 +1709,8 @@
   ]
  },
  "emanuelep__time-rhythm": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "TimeRhythm"
   ],
@@ -1494,6 +1723,10 @@
   "scclasses": []
  },
  "entzmingerc__nb_drumcrow__": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1506,6 +1739,8 @@
   "scclasses": []
  },
  "entzmingerc__pit-orchisstra": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "RudimentsSnek"
   ],
@@ -1525,6 +1760,8 @@
   ]
  },
  "etsuko-fm__eterna": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Eterna"
   ],
@@ -1551,6 +1788,8 @@
   ]
  },
  "felart__ORTF": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1562,6 +1801,10 @@
   "scclasses": []
  },
  "filipforsstrom__delar": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/clock"
+  ],
   "engines": [
    "DelarSequencer"
   ],
@@ -1582,6 +1825,8 @@
   ]
  },
  "frederickk__b-b-b-b-beat": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1595,6 +1840,8 @@
   "scclasses": []
  },
  "frederickk__kreislauf": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1608,6 +1855,8 @@
   "scclasses": []
  },
  "frederickk__noergaard": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -1621,6 +1870,8 @@
   "scclasses": []
  },
  "frederickk__stjoernuithrott": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "SCgazer"
   ],
@@ -1638,6 +1889,8 @@
   ]
  },
  "hanjo-synth__4CCFader": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1648,6 +1901,10 @@
   "scclasses": []
  },
  "hanjo-synth__Hiswing": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/midi"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1659,6 +1916,8 @@
   "scclasses": []
  },
  "hanjo-synth__MDPatch": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1670,6 +1929,8 @@
   "scclasses": []
  },
  "hanjo-synth__MDScaler": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1680,6 +1941,8 @@
   "scclasses": []
  },
  "hanjo-synth__Mnmpatch": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1691,6 +1954,8 @@
   "scclasses": []
  },
  "hiddenfields__hpns": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1703,6 +1968,8 @@
   "scclasses": []
  },
  "icco__grurder": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1714,6 +1981,8 @@
   "scclasses": []
  },
  "icerigger__sweet-bees": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1724,6 +1993,8 @@
   "scclasses": []
  },
  "isabelgk__luck": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -1734,6 +2005,13 @@
   "scclasses": []
  },
  "itsyourbedtime__NISP": {
+  "norns_calls": [
+   "enc",
+   "key"
+  ],
+  "core_modules": [
+   "core/keyboard"
+  ],
   "engines": [
    "Timber"
   ],
@@ -1747,6 +2025,8 @@
   "scclasses": []
  },
  "itsyourbedtime__fugu": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -1760,6 +2040,11 @@
   "scclasses": []
  },
  "itsyourbedtime__orca": {
+  "norns_calls": [
+   "enc",
+   "key"
+  ],
+  "core_modules": [],
   "engines": [
    "Timber"
   ],
@@ -1781,6 +2066,8 @@
   "scclasses": []
  },
  "itsyourbedtime__reels": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1791,6 +2078,10 @@
   "scclasses": []
  },
  "itsyourbedtime__takt": {
+  "norns_calls": [
+   "enc"
+  ],
+  "core_modules": [],
   "engines": [
    "Timber_Takt"
   ],
@@ -1820,6 +2111,12 @@
   ]
  },
  "jaggednz__midigrid": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods",
+   "core/paramset",
+   "core/script"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1833,6 +2130,8 @@
   "scclasses": []
  },
  "jaseknighter__clipper": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1846,6 +2145,8 @@
   "scclasses": []
  },
  "jaseknighter__flora": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "BandSaw"
   ],
@@ -1871,6 +2172,8 @@
   ]
  },
  "jaseknighter__krill": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Krill"
   ],
@@ -1892,6 +2195,8 @@
   ]
  },
  "jaseknighter__parrot": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1904,6 +2209,8 @@
   "scclasses": []
  },
  "jaseknighter__splnkr": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Splnkr"
   ],
@@ -1934,6 +2241,8 @@
   ]
  },
  "jlmitch5__m18s": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolySub"
   ],
@@ -1948,6 +2257,8 @@
   "scclasses": []
  },
  "jlmitch5__n16o": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1959,6 +2270,8 @@
   "scclasses": []
  },
  "joelwalden__cryptkeeper": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1970,6 +2283,8 @@
   "scclasses": []
  },
  "juhavaaraniemi__giro": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -1983,6 +2298,8 @@
   "scclasses": []
  },
  "junklight__islands": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MT7"
   ],
@@ -1999,6 +2316,8 @@
   "scclasses": []
  },
  "junklight__kria_midi": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "ack"
   ],
@@ -2014,6 +2333,8 @@
   "scclasses": []
  },
  "justmat__boingg": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolySub"
   ],
@@ -2028,6 +2349,8 @@
   "scclasses": []
  },
  "justmat__bounds": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2038,6 +2361,8 @@
   "scclasses": []
  },
  "justmat__combos": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Decimator",
    "PolySub"
@@ -2056,6 +2381,8 @@
   "scclasses": []
  },
  "justmat__crow_talk": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2067,6 +2394,8 @@
   "scclasses": []
  },
  "justmat__d": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "D"
   ],
@@ -2083,6 +2412,8 @@
   ]
  },
  "justmat__foulplay": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ack"
   ],
@@ -2098,6 +2429,8 @@
   "scclasses": []
  },
  "justmat__greyhole": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Greyhole"
   ],
@@ -2112,6 +2445,8 @@
   ]
  },
  "justmat__larc": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2123,6 +2458,8 @@
   "scclasses": []
  },
  "justmat__massif": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "ResonatorBank"
   ],
@@ -2141,6 +2478,8 @@
   ]
  },
  "justmat__otis": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Decimator"
   ],
@@ -2163,6 +2502,8 @@
   ]
  },
  "justmat__phyllis": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Phyllis"
   ],
@@ -2177,6 +2518,8 @@
   ]
  },
  "justmat__pools": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Pools"
   ],
@@ -2194,6 +2537,8 @@
   ]
  },
  "justmat__sam": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2204,6 +2549,8 @@
   "scclasses": []
  },
  "justmat__showers": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Showers"
   ],
@@ -2220,6 +2567,8 @@
   ]
  },
  "justmat__silos": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Thresher"
   ],
@@ -2243,6 +2592,8 @@
   ]
  },
  "justmat__vcr": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2256,6 +2607,10 @@
   "scclasses": []
  },
  "kasperbauer__metrix": {
+  "norns_calls": [
+   "grid_set_led"
+  ],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -2273,6 +2628,8 @@
   "scclasses": []
  },
  "keenanmcdonald__descartes": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2286,6 +2643,8 @@
   "scclasses": []
  },
  "kevinlindley__delinquencer": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolySaw"
   ],
@@ -2305,6 +2664,8 @@
   ]
  },
  "kevinlindley__demoncore": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "DemonCore"
   ],
@@ -2323,6 +2684,10 @@
   ]
  },
  "kurogedelic__avonlea": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/controlspec"
+  ],
   "engines": [
    "Avonlea"
   ],
@@ -2343,6 +2708,8 @@
   ]
  },
  "laderast__samthree": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -2358,6 +2725,8 @@
   "scclasses": []
  },
  "lazzarello__fm7": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "FM7"
   ],
@@ -2374,6 +2743,8 @@
   "scclasses": []
  },
  "linusschrab__initenere": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly",
    "MxSamples",
@@ -2393,6 +2764,8 @@
   "scclasses": []
  },
  "linusschrab__tviburar": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolySub"
   ],
@@ -2409,6 +2782,10 @@
   "scclasses": []
  },
  "loudnumbers__loudnumbers_norns": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/params/option"
+  ],
   "engines": [
    "PolyPerc"
   ],
@@ -2425,6 +2802,8 @@
   "scclasses": []
  },
  "loudnumbers__ppm_norns": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "TestSine"
   ],
@@ -2439,6 +2818,8 @@
   "scclasses": []
  },
  "loudnumbers__ufo": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "SupSawEV"
   ],
@@ -2463,6 +2844,8 @@
   ]
  },
  "lukes-anger__jiffy": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2473,6 +2856,8 @@
   "scclasses": []
  },
  "lylepmills__buoys": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2487,6 +2872,8 @@
   "scclasses": []
  },
  "lylepmills__seaflex": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolySub"
   ],
@@ -2499,6 +2886,8 @@
   "scclasses": []
  },
  "markijzerman__tidbit": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -2513,6 +2902,8 @@
   "scclasses": []
  },
  "markwheeler__arp_index": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -2526,6 +2917,8 @@
   "scclasses": []
  },
  "markwheeler__changes": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2536,6 +2929,8 @@
   "scclasses": []
  },
  "markwheeler__drum_room": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Timber"
   ],
@@ -2549,6 +2944,10 @@
   "scclasses": []
  },
  "markwheeler__loom__": {
+  "norns_calls": [
+   "screen_text_extents"
+  ],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -2564,6 +2963,8 @@
   "scclasses": []
  },
  "markwheeler__molly_the_poly": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -2582,6 +2983,8 @@
   ]
  },
  "markwheeler__overwintering": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Oystercatcher"
   ],
@@ -2602,6 +3005,8 @@
   ]
  },
  "markwheeler__passersby": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Passersby"
   ],
@@ -2623,6 +3028,8 @@
   ]
  },
  "markwheeler__timber": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Timber"
   ],
@@ -2647,6 +3054,8 @@
   ]
  },
  "markwheeler__tuner": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "TestSine"
   ],
@@ -2657,6 +3066,8 @@
   "scclasses": []
  },
  "mattb__beets": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2673,6 +3084,8 @@
   "scclasses": []
  },
  "melocoi___awed": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Sawed"
   ],
@@ -2692,6 +3105,8 @@
   ]
  },
  "melocoi__footfoot": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2704,6 +3119,8 @@
   "scclasses": []
  },
  "mhetrick__easygrain": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "EasyGlut"
   ],
@@ -2722,6 +3139,8 @@
   ]
  },
  "mhetrick__gemini__": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Gemini"
   ],
@@ -2739,6 +3158,8 @@
   ]
  },
  "midouest__bitebeet": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "ByteBeat"
@@ -2752,6 +3173,8 @@
   "scclasses": []
  },
  "midouest__endless-stairs": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Shepard"
   ],
@@ -2768,6 +3191,8 @@
   "scclasses": []
  },
  "midouest__just-play": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2780,6 +3205,8 @@
   "scclasses": []
  },
  "millxing__QUENCE": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -2795,6 +3222,8 @@
   "scclasses": []
  },
  "mimetaur__arcify": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "TestSine"
   ],
@@ -2807,6 +3236,8 @@
   "scclasses": []
  },
  "mimetaur__onehanded": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2817,6 +3248,8 @@
   "scclasses": []
  },
  "moapacha__leslie": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Leslie"
   ],
@@ -2833,6 +3266,8 @@
   ]
  },
  "moapacha__sonde": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Sonde"
   ],
@@ -2851,6 +3286,8 @@
   ]
  },
  "monome-community__nc01-drone": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2862,6 +3299,8 @@
   "scclasses": []
  },
  "monome-community__nc02-rs": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2873,6 +3312,8 @@
   "scclasses": []
  },
  "monome-community__nc03-ds": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2887,6 +3328,8 @@
   "scclasses": []
  },
  "monome__cc-canvas": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2900,6 +3343,8 @@
   "scclasses": []
  },
  "mortenwagner__fugarc": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2914,6 +3359,8 @@
   "scclasses": []
  },
  "mpelath__thorns": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2927,6 +3374,8 @@
   "scclasses": []
  },
  "mrglennjones__midarto": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2940,6 +3389,8 @@
   "scclasses": []
  },
  "nattog__awake-passersby": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Passersby"
   ],
@@ -2955,6 +3406,14 @@
   "scclasses": []
  },
  "nattog__passthrough": {
+  "norns_calls": [
+   "midi.add",
+   "midi.event",
+   "midi.remove"
+  ],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2969,6 +3428,8 @@
   "scclasses": []
  },
  "neauoire__monitor": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2979,6 +3440,8 @@
   "scclasses": []
  },
  "neauoire__punchcard": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -2990,6 +3453,8 @@
   "scclasses": []
  },
  "nf__rebound": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -3004,6 +3469,8 @@
   "scclasses": []
  },
  "ngwese__tambla": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3019,6 +3486,22 @@
   "scclasses": []
  },
  "niksilver__clockabout": {
+  "norns_calls": [
+   "inc_time",
+   "init",
+   "metro",
+   "metro_set_time",
+   "metro_start",
+   "metro_stop",
+   "metros",
+   "metros_to_trigger",
+   "set_metros_to_trigger",
+   "set_time",
+   "time"
+  ],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3031,6 +3514,8 @@
   "scclasses": []
  },
  "niksilver__midi-review__": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3043,6 +3528,8 @@
   "scclasses": []
  },
  "nolliegray__muses": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3057,6 +3544,8 @@
   "scclasses": []
  },
  "norns-study-group__pirate-radio": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PirateRadio"
   ],
@@ -3085,6 +3574,10 @@
   ]
  },
  "northern-information__arcologies": {
+  "norns_calls": [
+   "screen_export_png"
+  ],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -3103,6 +3596,8 @@
   "scclasses": []
  },
  "northern-information__bakeneko": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Goldeneye_ef20e1"
   ],
@@ -3121,6 +3616,8 @@
   ]
  },
  "northern-information__dronecaster": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Dronecaster"
   ],
@@ -3140,6 +3637,8 @@
   "scclasses": []
  },
  "northern-information__fiahod": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Fiahod"
   ],
@@ -3157,6 +3656,8 @@
   ]
  },
  "northern-information__gematria": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3170,6 +3671,8 @@
   "scclasses": []
  },
  "northern-information__goldeneye": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Goldeneye"
   ],
@@ -3189,6 +3692,8 @@
   ]
  },
  "northern-information__splicer": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -3201,6 +3706,8 @@
   "scclasses": []
  },
  "northern-information__tulpamancer": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3214,6 +3721,8 @@
   "scclasses": []
  },
  "northern-information__u": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3225,6 +3734,10 @@
   "scclasses": []
  },
  "northern-information__yggdrasil": {
+  "norns_calls": [
+   "screen_export_png"
+  ],
+  "core_modules": [],
   "engines": [
    "YggdrasilSynth"
   ],
@@ -3248,6 +3761,8 @@
   ]
  },
  "notjustmat__mangl": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MGlut"
   ],
@@ -3268,6 +3783,8 @@
   ]
  },
  "notjustmat__strides": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ack"
   ],
@@ -3281,6 +3798,8 @@
   "scclasses": []
  },
  "nunosmash__ashsynth": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ash"
   ],
@@ -3302,6 +3821,8 @@
   ]
  },
  "nunosmash__awake-ashsynth": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ash"
   ],
@@ -3318,6 +3839,8 @@
   "scclasses": []
  },
  "nvillar__tetra": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3329,6 +3852,8 @@
   "scclasses": []
  },
  "okyeron__clarck": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3339,6 +3864,8 @@
   "scclasses": []
  },
  "okyeron__grid-test": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3349,6 +3876,8 @@
   "scclasses": []
  },
  "okyeron__hid-demo__": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3360,6 +3889,8 @@
   "scclasses": []
  },
  "okyeron__midi-monitor": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -3374,6 +3905,8 @@
   "scclasses": []
  },
  "okyeron__torii": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "R"
   ],
@@ -3388,6 +3921,8 @@
   "scclasses": []
  },
  "oliviercreurer__compass": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "Decimatec"
@@ -3405,6 +3940,8 @@
   ]
  },
  "oliviercreurer__dunes": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Passersby"
   ],
@@ -3422,6 +3959,8 @@
   "scclasses": []
  },
  "oliviercreurer__patchwork": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3435,6 +3974,8 @@
   "scclasses": []
  },
  "p3r7__3d": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3445,6 +3986,8 @@
   "scclasses": []
  },
  "p3r7__p8": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3455,6 +3998,8 @@
   "scclasses": []
  },
  "p3r7__rpmate": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "TimberEq"
   ],
@@ -3481,6 +4026,8 @@
   ]
  },
  "pangrus__automs70": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3491,6 +4038,8 @@
   "scclasses": []
  },
  "pangrus__hachi": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Hachi"
   ],
@@ -3507,6 +4056,8 @@
   ]
  },
  "rehresman__32-harmony": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "32Harmony"
   ],
@@ -3521,6 +4072,8 @@
   ]
  },
  "robmckinnon__pitfalls": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3534,6 +4087,8 @@
   "scclasses": []
  },
  "roiyaru-bokujin__Duatone": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Duatone"
   ],
@@ -3548,6 +4103,8 @@
   "scclasses": []
  },
  "rwhaling__shfts": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3560,6 +4117,10 @@
   "scclasses": []
  },
  "ryanlaws__SMASH": {
+  "norns_calls": [
+   "screen_export_png"
+  ],
+  "core_modules": [],
   "engines": [
    "StereoLpg"
   ],
@@ -3581,6 +4142,8 @@
   ]
  },
  "ryleelyman__bitters": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "Bitters"
@@ -3599,6 +4162,10 @@
   ]
  },
  "ryleelyman__choukanzu": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3609,6 +4176,14 @@
   "scclasses": []
  },
  "ryleelyman__faeng": {
+  "norns_calls": [
+   "clock_schedule_sync",
+   "metro_set_time",
+   "metro_start",
+   "platform",
+   "platform.returns"
+  ],
+  "core_modules": [],
   "engines": [
    "None"
   ],
@@ -3634,6 +4209,8 @@
   ]
  },
  "ryleelyman__lamination": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "FormantPerc"
   ],
@@ -3654,6 +4231,8 @@
   ]
  },
  "ryleelyman__waver": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3666,6 +4245,8 @@
   "scclasses": []
  },
  "ryleelyman__xD1": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "xD1"
   ],
@@ -3685,6 +4266,8 @@
   ]
  },
  "rync__NARF": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3696,6 +4279,8 @@
   "scclasses": []
  },
  "rync__coverts": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Coverts"
   ],
@@ -3718,6 +4303,8 @@
   ]
  },
  "rync__magnetar": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Magnetar"
   ],
@@ -3737,6 +4324,8 @@
   ]
  },
  "rync__nompler": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "NOMpler"
   ],
@@ -3758,6 +4347,8 @@
   ]
  },
  "sarweiler__zellen": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -3772,6 +4363,8 @@
   "scclasses": []
  },
  "scazan__benjolis": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Benjolis"
   ],
@@ -3791,6 +4384,8 @@
   ]
  },
  "schollz__abacus": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3804,6 +4399,8 @@
   "scclasses": []
  },
  "schollz__acid-test": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "AcidTest"
   ],
@@ -3827,6 +4424,8 @@
   ]
  },
  "schollz__acrostic": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Acrostic"
   ],
@@ -3857,6 +4456,8 @@
   ]
  },
  "schollz__amen": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Amen"
   ],
@@ -3883,6 +4484,8 @@
   ]
  },
  "schollz__amenbreak": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "AmenBreak1"
@@ -3909,6 +4512,8 @@
   ]
  },
  "schollz__barcode": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3921,6 +4526,8 @@
   "scclasses": []
  },
  "schollz__blndr": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3931,6 +4538,8 @@
   "scclasses": []
  },
  "schollz__bloom": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Bloom"
   ],
@@ -3956,6 +4565,8 @@
   ]
  },
  "schollz__clcks": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -3967,6 +4578,8 @@
   "scclasses": []
  },
  "schollz__downtown": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Downtown"
   ],
@@ -3992,6 +4605,8 @@
   ]
  },
  "schollz__glitchlets": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Warb"
   ],
@@ -4011,6 +4626,8 @@
   ]
  },
  "schollz__graintopia": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "Graintopia"
@@ -4036,6 +4653,8 @@
   ]
  },
  "schollz__granchild": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "ZGlut"
   ],
@@ -4058,6 +4677,8 @@
   ]
  },
  "schollz__icarus": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Icarus"
   ],
@@ -4081,6 +4702,8 @@
   ]
  },
  "schollz__internorns": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MxInternorns"
   ],
@@ -4105,6 +4728,8 @@
   ]
  },
  "schollz__kolor": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Kolor"
   ],
@@ -4127,6 +4752,10 @@
   ]
  },
  "schollz__l_ll__l_": {
+  "norns_calls": [
+   "audio_get_cpu_load"
+  ],
+  "core_modules": [],
   "engines": [
    "EmissionSpectrum"
   ],
@@ -4155,6 +4784,8 @@
   ]
  },
  "schollz__lorenzos-drums": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "LorenzosDrums"
   ],
@@ -4179,6 +4810,8 @@
   ]
  },
  "schollz__makebreakbeat": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Makebreakbeat"
   ],
@@ -4198,6 +4831,8 @@
   ]
  },
  "schollz__moonraker": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Moonraker"
   ],
@@ -4223,6 +4858,8 @@
   ]
  },
  "schollz__mx.samples": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MxSamples"
   ],
@@ -4243,6 +4880,8 @@
   ]
  },
  "schollz__mx.synths": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MxSynths"
   ],
@@ -4271,6 +4910,8 @@
   ]
  },
  "schollz__norns.online": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4282,6 +4923,8 @@
   "scclasses": []
  },
  "schollz__o-o-o": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Odashodasho"
   ],
@@ -4306,6 +4949,8 @@
   ]
  },
  "schollz__oooooo": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "SimpleDelay",
    "SimpleDelayKolor"
@@ -4336,6 +4981,8 @@
   ]
  },
  "schollz__paracosms": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4347,6 +4994,8 @@
   "scclasses": []
  },
  "schollz__pitter-patter": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MxSamplez"
   ],
@@ -4368,6 +5017,8 @@
   ]
  },
  "schollz__piwip": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4380,6 +5031,8 @@
   "scclasses": []
  },
  "schollz__plonky": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 1,
@@ -4394,6 +5047,8 @@
   "scclasses": []
  },
  "schollz__rachim": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "Rachim"
@@ -4416,6 +5071,8 @@
   ]
  },
  "schollz__sampswap": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Sampswap"
   ],
@@ -4440,6 +5097,8 @@
   ]
  },
  "schollz__supertonic": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Supertonic"
   ],
@@ -4461,6 +5120,8 @@
   ]
  },
  "schollz__synthy": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Synthy"
   ],
@@ -4485,6 +5146,8 @@
   ]
  },
  "schollz__tapedeck": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "Tapedeck"
@@ -4503,6 +5166,10 @@
   ]
  },
  "schollz__thirtythree": {
+  "norns_calls": [
+   "vu"
+  ],
+  "core_modules": [],
   "engines": [
    "Thirtythree"
   ],
@@ -4531,6 +5198,8 @@
   ]
  },
  "schollz__tmi": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -4546,6 +5215,10 @@
   "scclasses": []
  },
  "schollz__warmreload": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4557,6 +5230,8 @@
   "scclasses": []
  },
  "schollz__wobblewobble": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Wobble"
   ],
@@ -4580,6 +5255,8 @@
   ]
  },
  "schollz__zxcvbn": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "Zxcvbn"
@@ -4618,6 +5295,8 @@
   ]
  },
  "seajaysec__ingenue": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -4636,6 +5315,8 @@
   "scclasses": []
  },
  "sixolet__nydl": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "NotYourDreamLooper"
   ],
@@ -4661,6 +5342,8 @@
   ]
  },
  "sixolet__phonotype": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Phonotype"
   ],
@@ -4684,6 +5367,8 @@
   ]
  },
  "skibu__taweeet": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "TestSine"
   ],
@@ -4698,6 +5383,8 @@
   "scclasses": []
  },
  "smonthms__gridofrings": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "KarplusRings_gor"
   ],
@@ -4718,6 +5405,8 @@
   ]
  },
  "sonocircuit__concrete": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4735,6 +5424,8 @@
   "scclasses": []
  },
  "sonocircuit__justharmonicon": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4748,6 +5439,8 @@
   "scclasses": []
  },
  "sonocircuit__midiplayer": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4759,6 +5452,8 @@
   "scclasses": []
  },
  "sonocircuit__mlre": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4777,6 +5472,10 @@
   "scclasses": []
  },
  "sonocircuit__nb_mxsynths": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4800,6 +5499,10 @@
   ]
  },
  "sonocircuit__nb_plyprc": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4814,6 +5517,10 @@
   ]
  },
  "sonocircuit__nb_smpKit": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4829,6 +5536,10 @@
   ]
  },
  "sonocircuit__sidvagn": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4842,6 +5553,8 @@
   "scclasses": []
  },
  "sonocircuit__streams": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Moonshine"
   ],
@@ -4859,6 +5572,8 @@
   "scclasses": []
  },
  "sonocircuit__stwnsh": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4874,6 +5589,8 @@
   "scclasses": []
  },
  "speakerdamage__here-there": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "HereThere"
   ],
@@ -4893,6 +5610,8 @@
   ]
  },
  "speakerdamage__tunnels": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Passersby",
    "TestSine"
@@ -4907,6 +5626,8 @@
   "scclasses": []
  },
  "speakerdamage__uhf": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Glut"
   ],
@@ -4919,6 +5640,10 @@
   "scclasses": []
  },
  "spgarbet__Ygg": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/paramset"
+  ],
   "engines": [
    "Ygg"
   ],
@@ -4941,6 +5666,8 @@
   ]
  },
  "spoitras__repeater": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Repeater"
   ],
@@ -4953,6 +5680,10 @@
   "scclasses": []
  },
  "stvnrlly__oblique": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4963,6 +5694,20 @@
   "scclasses": []
  },
  "subvertnormality__mosaic": {
+  "norns_calls": [
+   "clock",
+   "clock.run",
+   "clock.sleep",
+   "clock_cancel",
+   "clock_get_tempo",
+   "clock_get_time_beats",
+   "clock_schedule_sleep",
+   "clock_schedule_sync"
+  ],
+  "core_modules": [
+   "core/controlspec",
+   "core/params/control"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -4979,6 +5724,8 @@
   "scclasses": []
  },
  "synthetiv__caliper": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Caliper"
   ],
@@ -4996,6 +5743,8 @@
   ]
  },
  "synthetiv__euclidigons": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PrimitiveString"
   ],
@@ -5014,6 +5763,8 @@
   ]
  },
  "szymonkaliski__haze": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Haze"
   ],
@@ -5031,6 +5782,8 @@
   ]
  },
  "tai-studio__haven": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Haven"
   ],
@@ -5048,6 +5801,8 @@
   ]
  },
  "tai-studio__lissadron": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Lissadron"
   ],
@@ -5063,6 +5818,8 @@
   ]
  },
  "tapecanvas__nornsfetch": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5073,6 +5830,8 @@
   "scclasses": []
  },
  "tehn__ash": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ack",
    "Glut",
@@ -5091,6 +5850,8 @@
   "scclasses": []
  },
  "tehn__awake": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -5108,6 +5869,8 @@
   "scclasses": []
  },
  "tehn__blue": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5119,6 +5882,8 @@
   "scclasses": []
  },
  "tehn__mlr": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5132,6 +5897,8 @@
   "scclasses": []
  },
  "tehn__plasma": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5143,6 +5910,8 @@
   "scclasses": []
  },
  "tehn__ribbons": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -5159,6 +5928,8 @@
   "scclasses": []
  },
  "tgk__rangl": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Glut"
   ],
@@ -5174,6 +5945,8 @@
   "scclasses": []
  },
  "timothy-taylor__constellations": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -5189,6 +5962,8 @@
   "scclasses": []
  },
  "timothy-taylor__raft": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Ocean"
   ],
@@ -5205,6 +5980,8 @@
   ]
  },
  "tlubke__ekombi": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "SimplePassThru"
   ],
@@ -5221,6 +5998,8 @@
   "scclasses": []
  },
  "tlubke__shapes": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5231,6 +6010,8 @@
   "scclasses": []
  },
  "tomwaters__beacon": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5242,6 +6023,8 @@
   "scclasses": []
  },
  "tomwaters__breakthrough": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -5256,6 +6039,8 @@
   "scclasses": []
  },
  "tomwaters__get_in_the_sea": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -5270,6 +6055,10 @@
   "scclasses": []
  },
  "tomwaters__spirals": {
+  "norns_calls": [
+   "screen_export_png"
+  ],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -5286,6 +6075,8 @@
   "scclasses": []
  },
  "toneburst__bline": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Bline_Synth"
   ],
@@ -5309,6 +6100,8 @@
   ]
  },
  "ulf__jala": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MxSamples",
    "PolyPerc"
@@ -5323,6 +6116,8 @@
   "scclasses": []
  },
  "unit-cell__skylines": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "PolyPerc"
   ],
@@ -5338,6 +6133,8 @@
   "scclasses": []
  },
  "vicimity-dndrks__less_concepts": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Passersby"
   ],
@@ -5355,6 +6152,8 @@
   "scclasses": []
  },
  "whimsicalraps__bowering": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5363,6 +6162,8 @@
   "scclasses": []
  },
  "williamthazard__TetraBobo": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Tetrabobo"
   ],
@@ -5378,6 +6179,8 @@
   "scclasses": []
  },
  "williamthazard__Tetrabotis": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Tetrabotis"
   ],
@@ -5401,6 +6204,8 @@
   ]
  },
  "williamthazard__carters-delay-norns": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "CartersDelay"
   ],
@@ -5422,6 +6227,8 @@
   ]
  },
  "williamthazard__schicksalslied": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [
    "LiedMotor"
@@ -5443,6 +6250,8 @@
   ]
  },
  "williamthazard__scryingstone": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "scryingstone"
   ],
@@ -5457,6 +6266,8 @@
   "scclasses": []
  },
  "williamthazard__shnthsalslied": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5472,6 +6283,8 @@
   "scclasses": []
  },
  "xO-xN__nameless-nightmare": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Nameless_Nightmare"
   ],
@@ -5494,6 +6307,10 @@
   ]
  },
  "xmacex__fixed-filter-banking-crisis": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [
    "FixedFilterBank"
   ],
@@ -5514,6 +6331,10 @@
   ]
  },
  "xmacex__monomaniac": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5525,6 +6346,8 @@
   "scclasses": []
  },
  "xmacex__paranibbles": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5536,6 +6359,8 @@
   "scclasses": []
  },
  "xmacex__serialism": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5548,6 +6373,8 @@
   "scclasses": []
  },
  "xmacex__window-crowparator": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5560,6 +6387,8 @@
   "scclasses": []
  },
  "yams7457__colorwheel": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5574,6 +6403,8 @@
   "scclasses": []
  },
  "yotamorimoto__grd": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Grd"
   ],
@@ -5591,6 +6422,8 @@
   ]
  },
  "yotamorimoto__interpret": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "Interpret"
   ],
@@ -5603,6 +6436,8 @@
   "scclasses": []
  },
  "ypxk__cccccccc__": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5614,6 +6449,8 @@
   "scclasses": []
  },
  "ypxk__traffic": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [
    "MollyThePoly"
   ],
@@ -5629,6 +6466,8 @@
   "scclasses": []
  },
  "zjb-s__n.kria": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5642,6 +6481,10 @@
   "scclasses": []
  },
  "zjb-s__oilcan": {
+  "norns_calls": [],
+  "core_modules": [
+   "core/mods"
+  ],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,
@@ -5656,6 +6499,8 @@
   ]
  },
  "zjb-s__sempra": {
+  "norns_calls": [],
+  "core_modules": [],
   "engines": [],
   "sc_engines_defined": [],
   "scx": 0,

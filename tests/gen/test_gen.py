@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import sys
+import importlib.util
 import tempfile
 import unittest
 
@@ -20,6 +21,16 @@ import csource  # noqa: E402
 import gen  # noqa: E402
 import norns_api_coverage as cov  # noqa: E402
 import upstream_map as umap  # noqa: E402
+
+
+def _load_scan():
+    spec = importlib.util.spec_from_file_location("survey_scan", os.path.join(ROOT, "tools", "survey", "scan.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+scan = _load_scan()
 
 
 def read(path):
@@ -194,6 +205,51 @@ class Survey(unittest.TestCase):
         self.assertEqual(s["repos"], 3)
         self.assertEqual(s["flags"]["_norns"], ["a__one", "b__two"])
         self.assertEqual(s["flags"]["grid"], ["c__three"])
+
+
+class SurveyUsage(unittest.TestCase):
+    def test_lua_usage(self):
+        calls, mods = scan.lua_usage(
+            "local a = require 'core/clock'\n"
+            "local b = require(\"core.softcut\")\n"
+            "_norns.poll_start(1)\n"
+            "_norns.grid.key = function() end\n"
+            "-- _norns.commented()\n"
+            "--[[ _norns.block() require 'core/arc' ]]\n"
+            "local x = require 'lib/util'\n")
+        self.assertEqual(calls, {"poll_start", "grid.key"})
+        self.assertEqual(mods, {"core/clock", "core/softcut"})
+
+    def test_scan_records_usage_and_skips_only_git_dirs(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        for rel, text in (("o__a/a.lua", "_norns.level_adc(0)\nrequire 'core/arc'\n"),
+                          ("o__b.git.d/b.lua", "_norns.level_dac(0)\n"),
+                          ("o__a/.git/h.lua", "_norns.hidden()\n")):
+            path = os.path.join(tmp, rel)
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w") as f:
+                f.write(text)
+        res = scan.scan(tmp)
+        self.assertEqual(res["o__a"]["norns_calls"], {"level_adc"})
+        self.assertEqual(res["o__a"]["core_modules"], {"core/arc"})
+        self.assertEqual(res["o__b.git.d"]["norns_calls"], {"level_dac"})
+
+    def test_load_survey_per_function(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        p = os.path.join(tmp, "scan.json")
+        with open(p, "w") as f:
+            json.dump({"b": {"norns_calls": ["level_adc"], "core_modules": ["core/arc"]},
+                       "a": {"norns_calls": ["level_adc", "x"], "core_modules": []},
+                       "c": {}}, f)
+        s = cov.load_survey(p)
+        self.assertEqual(s["calls"]["level_adc"], ["a", "b"])
+        self.assertEqual(s["modules"], {"core/arc": ["b"]})
+
+    def test_committed_scan_json_has_usage(self):
+        s = cov.load_survey(os.path.join(ROOT, "tools", "survey", "scan.json"))
+        self.assertTrue(s["calls"])
 
 
 class Driver(unittest.TestCase):
