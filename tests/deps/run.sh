@@ -2,7 +2,9 @@
 # `just test deps`: the dependency cache (ticket #6).
 #  1. test-cache.sh: key, hit/miss, patches and lock self-test (fake set; any OS).
 #  2. On macOS arm64: builds tests/deps/link/ (through cmake/deps.cmake) against
-#     the cached `base` set, runs it, and fails if `otool -L` shows anything
+#     the cached `base` set, runs it (Lua, OSC, WAV, and libsndfile reading the
+#     link/fixtures/tone.flac and tone.ogg fixtures and round-tripping Opus
+#     and MP3), and fails if `otool -L` shows anything
 #     outside /usr/lib and /System (e.g. /opt/homebrew).
 #     With the cache missing it prints "SKIP deps_link (dependency cache
 #     missing: run just deps)" and fails, unless MORNS_ALLOW_MISSING_DEPS=1.
@@ -55,12 +57,14 @@ system_only() { # label files...: fail if otool -L shows a non-system library
 }
 
 test_link() { # 2. the `base` set through cmake/deps.cmake
-  cmake -S "$here/link" -B "$tmp/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  local link_build
+  link_build="$root/build/tests/deps/link"   # kept, so the binary can be inspected (otool -L)
+  cmake -S "$here/link" -B "$link_build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER="$(xcrun -f clang)" || return 1
-  cmake --build "$tmp/build" || return 1
-  "$tmp/build/deps_link" "$tmp/t.wav" || { echo "tests/deps/link/deps_link.c:1: error: deps_link failed"; return 1; }
-  system_only deps_link "$tmp/build/deps_link" || return 1
-  echo "deps_link: PASS (static lua, liblo, libsndfile; system libraries only)"
+  cmake --build "$link_build" || return 1
+  "$link_build/deps_link" "$tmp/t.wav" "$here/link/fixtures" || { echo "tests/deps/link/deps_link.c:1: error: deps_link failed"; return 1; }
+  system_only deps_link "$link_build/deps_link" || return 1
+  echo "deps_link: PASS (static lua, liblo, libsndfile with FLAC, Ogg/Vorbis, Opus, MPEG; system libraries only)"
 }
 
 # sclang_run sc-prefix yaml name tag [VAR=value...]: run tests/deps/sc/<name>.scd
