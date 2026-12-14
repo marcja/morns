@@ -6,6 +6,10 @@
 # On anything but macOS arm64 (or with MORNS_PORTABLE=1) it runs the portable
 # subset: each mac-only step prints "SKIP <step> (needs macOS arm64)" and the
 # final line is "CHECK: PASS (portable subset) in Ns".
+# Step "deps" only verifies the dependency cache (scripts/deps/) holds the
+# current key for every set; it never builds. When a set is missing it prints
+# "SKIP <set> deps (dependency cache missing: run just deps)" and fails, unless
+# MORNS_ALLOW_MISSING_DEPS=1 (then the dependency-linked tests skip too).
 # MORNS_CHECK_STEPS overrides the step list (used by tests/quiet_output).
 # Portable: bash 3.2/5.
 set -u
@@ -13,8 +17,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 qr="$root/scripts/quiet-run.sh"
 
-all_steps="fmt lint_shell lint_python docs submodules shell_tests build test"
-mac_only=" build test "
+all_steps="fmt lint_shell lint_python docs submodules deps shell_tests build test"
+mac_only=" deps build test "
 steps=${MORNS_CHECK_STEPS:-$all_steps}
 
 portable=0
@@ -78,6 +82,18 @@ failed=""
 for s in $steps; do
   if [ $portable = 1 ] && case "$mac_only" in *" $s "*) true ;; *) false ;; esac; then
     echo "SKIP $s (needs macOS arm64)"
+    continue
+  fi
+  if [ "$s" = deps ]; then
+    # Shown on the terminal (not just logged), so a missing cache is never silent.
+    if ! missing=$(bash scripts/deps/deps.sh --check 2>&1); then
+      printf '%s\n' "$missing" | sed -n 's/^DEPS \([^:]*\): MISSING.*/SKIP \1 deps (dependency cache missing: run just deps)/p'
+      printf '%s\n' "$missing" | /usr/bin/grep -v '^DEPS ' || true
+      if [ "${MORNS_ALLOW_MISSING_DEPS:-0}" != 1 ]; then
+        echo "FAIL deps (run just deps, or set MORNS_ALLOW_MISSING_DEPS=1)"
+        failed="$failed deps"
+      fi
+    fi
     continue
   fi
   if [ "$s" = test ] && case "$failed " in *" build "*) true ;; *) false ;; esac; then
