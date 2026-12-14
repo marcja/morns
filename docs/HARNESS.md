@@ -66,6 +66,7 @@ One task runner (`just`) with recipes designed for agents:
 | `just build [target]` | Incremental build; prints the first error with file:line and 5 lines of context, nothing else | < 30 s incremental |
 | `just test [path]` | Unit tests for a path; prints failures + one summary line | < 20 s |
 | `just check` | Format, lint, build, all fast tests | < 2 min |
+| `just deps [--check] [set]` | Builds missing dependency sets into the shared cache (or only checks); one line per set | cached: < 1 s |
 | `just run <script> [--inputs file]` | Headless engine: runs a script with scripted input; writes `out/<script>/screen-*.png`, `audio.wav`, `trace.jsonl`, and a short summary | < 30 s |
 | `just diff <script>` | Differential run against reference norns (DESIGN §9.1); prints only differences | < 1 min |
 | `just compat [script…]` | Compatibility harness for given scripts (or the curated set); prints pass/fail per script and the first error | varies |
@@ -75,7 +76,7 @@ One task runner (`just`) with recipes designed for agents:
 How this saves tokens and time:
 - **Quiet output by default.** Builds and tests write full logs to `out/logs/` and print only failures. Most token waste in agent loops is reading walls of passing output.
 - **The headless engine is the agent's eyes.** Screen PNGs (which the agent can view), WAV summaries (RMS, peak, silence detection) and the JSON trace let an agent check its work without a DAW or a human.
-- **Expensive dependencies are built once.** SuperCollider, sc3-plugins, mi-UGens, cairo and Lua are built into a shared cache (`~/.cache/morns/deps/<hash of submodule pins + build flags>`). Worktrees reuse it. `ccache` covers our own code. Rebuilding SuperCollider per worktree would cost far more time than anything else in the loop.
+- **Expensive dependencies are built once.** SuperCollider, sc3-plugins, mi-UGens, cairo and Lua are built into a shared cache (`~/.cache/morns/deps/<hash of submodule pins + build flags>`). Worktrees reuse it. `just deps [set]` builds a missing set (run it in the background), `just deps --check` only verifies, and `just check` never builds: it fails on a missing set unless `MORNS_ALLOW_MISSING_DEPS=1`. The key and layout are documented in `scripts/deps/common.sh`. `ccache` covers our own code. Rebuilding SuperCollider per worktree would cost far more time than anything else in the loop.
 
 ## 5a. Optimizing with `/goal`
 
