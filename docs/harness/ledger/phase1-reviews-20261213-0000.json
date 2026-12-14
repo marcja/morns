@@ -1,0 +1,7 @@
+{
+  "ticket": "phase1-reviews",
+  "time": "2026-12-13",
+  "outcome": "other",
+  "tokens": 725109,
+  "notes": "migrated from out/coordinator/ledger.jsonl:2; tokens = subagent_tokens; original outcome: 4 reviews"
+}

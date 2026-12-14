@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-06b1",
+  "ticket": 24,
+  "time": "2026-12-14T05:26:30Z",
+  "kind": "tooling",
+  "what": "meson sanity check failed: clang called by path (xcrun -f) finds no SDK without SDKROOT (ld: library 'System' not found)",
+  "cost": "5m",
+  "cause": "deps_init unsets SDKROOT; CMake adds -isysroot itself, meson does not",
+  "fix": "dep_meson passes -isysroot $(xcrun --show-sdk-path)"
+}

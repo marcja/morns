@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0002",
+  "ticket": "phase1",
+  "time": "2026-12-13",
+  "kind": "missing-info",
+  "what": "tools/survey/repos clones absent; reviewer recloned 349 repos",
+  "cost": "~15 min",
+  "cause": "gitignored survey clones not reproducible by script",
+  "fix": "add a clone script with serial retry to tools/survey",
+  "notes": "migrated from out/coordinator/friction.jsonl:2"
+}

@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0008",
+  "ticket": 4,
+  "time": "2026-12-13",
+  "kind": "tooling",
+  "what": "Catch2 rejects tags starting with _; just prints lowercase 'error: recipe'",
+  "cost": "small",
+  "cause": "tool quirks",
+  "fix": "none needed",
+  "notes": "migrated from out/coordinator/friction.jsonl:8"
+}

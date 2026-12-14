@@ -1,0 +1,11 @@
+{
+  "id": "f-20261213-0007",
+  "ticket": 4,
+  "time": "2026-12-13",
+  "kind": "docs",
+  "what": "ticket lists third_party/sources.lock but rules forbid editing third_party/**",
+  "cost": "small",
+  "cause": "ticket/rule contradiction",
+  "fix": "decide location (reviewer asked)",
+  "notes": "migrated from out/coordinator/friction.jsonl:7"
+}

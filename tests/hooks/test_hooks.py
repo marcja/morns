@@ -10,7 +10,7 @@ each expectation it lists.
 
 fixtures/bin/ goes first on PATH, so the merge gate's `gh pr diff` calls hit the
 stub there, never the network. Capture hooks always exit 0; their cases say
-what they must write: "friction": N new lines in docs/harness/friction.jsonl,
+what they must write: "friction": N new files in docs/harness/friction/,
 "tokens": the token total of a new out/harness/ledger-drafts.jsonl line (null:
 none). Both files must then pass `harness_log.py --validate`. @FIX@ is the
 fixtures directory.
@@ -32,7 +32,7 @@ RULES = {r: ("allow", "block") for r in [
 ]}
 RULES.update({"friction-capture": ("allow",), "token-capture": ("allow",)})
 FIX = os.path.join(HERE, "fixtures")
-FRICTION = "docs/harness/friction.jsonl"
+FRICTION = "docs/harness/friction"
 DRAFTS = "out/harness/ledger-drafts.jsonl"
 GUARD_RULE = {"goal-edit": "goal", "goal-bash": "goal", "adr-supersede": "adr-accepted"}
 
@@ -49,7 +49,7 @@ FILES = {
     "docs/decisions/0006-bold.md": "# 0006. Bold\n\n- **Status:** accepted\n\nKeep.\n",
     "bench/targets/cpu.json": "{}\n",
     "tests/golden/a.wav.json": "a\n",
-    FRICTION: "",
+    FRICTION + "/.gitkeep": "",
 }
 # Copied from this checkout so the capture hooks can validate their entries.
 COPY = ["scripts/harness_log.py", "docs/harness/schemas/friction.schema.json",
@@ -93,6 +93,18 @@ def lines(path):
         return [x for x in f.read().splitlines() if x.strip()]
 
 
+def entries(directory):
+    """Entry texts of a one-file-per-entry log, oldest name first."""
+    if not os.path.isdir(directory):
+        return []
+    out = []
+    for n in sorted(os.listdir(directory)):
+        if n.endswith(".json"):
+            with open(os.path.join(directory, n)) as f:
+                out.append(f.read())
+    return out
+
+
 def valid(log, path):
     p = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "harness_log.py"), log,
                         "--validate", path], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -102,7 +114,7 @@ def valid(log, path):
 
 def check_capture(c, repo, before_f, before_d):
     """'' if the capture case wrote what it should, else why not."""
-    fr, dr = lines(os.path.join(repo, FRICTION)), lines(os.path.join(repo, DRAFTS))
+    fr, dr = entries(os.path.join(repo, FRICTION)), lines(os.path.join(repo, DRAFTS))
     if "friction" in c:
         if len(fr) - before_f != c["friction"]:
             return "wrote %d friction entries, want %d" % (len(fr) - before_f, c["friction"])
@@ -163,7 +175,7 @@ def main():
             elif os.path.exists(marker):
                 os.remove(marker)
             data = subst(c["input"], repo, mainrepo)
-            before_f = len(lines(os.path.join(repo, FRICTION)))
+            before_f = len(entries(os.path.join(repo, FRICTION)))
             before_d = len(lines(os.path.join(repo, DRAFTS)))
             p = subprocess.run(
                 ["/bin/bash", os.path.join(HOOKS, c["hook"] + ".sh")],

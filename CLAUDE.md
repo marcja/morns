@@ -38,7 +38,7 @@ Read the log file named in a failure before rerunning with more output.
 | `just fmt` | Rewrite our C/C++/Lua with clang-format and stylua |
 | `just check-portable` | `just check` in a linux/amd64 container |
 | `just gen [--check]` | Regenerate `docs/generated/` (never hand-edit it); `--check` fails on drift (`tools/gen/`) |
-| `just friction ...` / `just ledger ...` | Append a validated entry to `docs/harness/*.jsonl`; `--validate [file]` checks |
+| `just friction ...` / `just ledger ...` | Write a validated entry file under `docs/harness/{friction,ledger}/`; `--validate [dir]` checks, `--export` prints JSONL |
 
 On Linux (or `MORNS_PORTABLE=1`), `just check` runs a **portable subset**: `build` and `test`
 print `SKIP` and the last line says `(portable subset)`. CI's macOS runner covers the rest.
@@ -88,7 +88,7 @@ Mechanically checked today; no need to remember these, just run `just check`:
 - `docs`: required docs exist and relative Markdown links resolve (`scripts/check-docs.sh`)
 - `budgets`: this file ≤ 150 lines, per-directory CLAUDE.md ≤ 60 (`scripts/check-doc-budgets.sh`)
 - `gen`: `docs/generated/` matches its generators; `@morns` status markers are valid (`tools/gen/gen.py`)
-- `harness_logs`: `docs/harness/{ledger,friction}.jsonl` match their schemas (`scripts/harness_log.py`)
+- `harness_logs`: `docs/harness/{ledger,friction}/*.json` match their schemas (`scripts/harness_log.py`)
 - Claude Code hooks (`.claude/hooks/`, registered in `.claude/settings.json`, tested by
   `just test hooks`; a block exits 2 with the rule name, so log it as `hook-blocked` friction):
   - `third_party/**` (incl. the vendored norns `lua/`) stays pristine: change it via `overlay/lua/` or `patches/`

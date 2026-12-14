@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-ad47",
+  "ticket": 24,
+  "time": "2026-12-14T05:29:52Z",
+  "kind": "wrong-assumption",
+  "what": "cairo meson could not use stage .pc files: they name the final prefix, files live under DESTDIR; PKG_CONFIG_SYSROOT_DIR not honored through meson; libpng.pc Requires.private zlib unresolvable",
+  "cost": "10m",
+  "cause": "deps framework stages to DESTDIR+PREFIX; only CMake consumers so far",
+  "fix": "dep_meson rewrites stage .pc copies to the stage path; libpng.sh installs a zlib.pc for the SDK zlib"
+}

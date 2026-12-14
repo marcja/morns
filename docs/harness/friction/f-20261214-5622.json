@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-5622",
+  "ticket": 8,
+  "time": "2026-12-14T05:36:26Z",
+  "kind": "wrong-assumption",
+  "what": "New .claude/settings.json hooks in the worktree did not apply to the running implementer session (git branch -D on a missing branch reached git)",
+  "cost": "small",
+  "cause": "Claude Code loads project hooks at session start from the main checkout; a worktree's new settings only apply to sessions started after merge",
+  "fix": "Live-test hook changes in a fresh session; rely on tests/hooks fixtures before merge"
+}
