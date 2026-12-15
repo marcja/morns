@@ -1,0 +1,41 @@
+// engine/sc_host/sc_spike.h: the morns-sc-spike harness (ticket #69), callable
+// in-process so tests/sc_host runs it without a child process.
+// Belongs here: the spike's command line and its render-to-WAV run.
+// Not here: World lifecycle (-> scsynth_world.h), the per-block call (-> rt/sc_block.h).
+// Used by: morns_sc_spike.cpp (main), tests/sc_host.
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+namespace morns::sc_host {
+
+struct SpikeOptions {
+    std::string synthdef;   // --synthdef: a .scsyndef file; its first def is played
+    double seconds = 1.0;   // --seconds: audio to render
+    std::string out;        // --out: the WAV (48 kHz, 2 channels, 32-bit float)
+    int udp_port = 57110;   // --udp-port: the World's OSC port on 127.0.0.1
+    std::string plugin_dir; // --plugins: UGen plugin dir (default: dependency cache)
+};
+
+struct SpikeResult {
+    bool ok = false;
+    std::string error;
+    uint64_t setup_blocks = 0;   // blocks run while /d_recv, /s_new and /sync completed
+    uint64_t render_blocks = 0;  // blocks written to the WAV: seconds * 48000 / 64
+    int64_t frames = 0;          // frames written to the WAV
+    double render_wall_secs = 0; // wall time of the render loop (no real-time pacing)
+};
+
+// Parses `--synthdef <file> --seconds <s> --out <wav> [--udp-port <p>]
+// [--plugins <dir>]`. False with `error` set on a missing or bad argument.
+bool parse_spike_args(int argc, char** argv, SpikeOptions& options, std::string& error);
+
+// Creates the World (48 kHz, 64 frames, 2 outputs), opens its UDP port, sends
+// it /d_recv <synthdef> and /s_new over UDP from a liblo client (running
+// blocks until /sync answers), then runs seconds * 48000 / 64 blocks back to
+// back and writes the output to `out`. Creates one World per call; call it at
+// most once per process (see ScWorld).
+SpikeResult run_spike(const SpikeOptions& options);
+
+} // namespace morns::sc_host
