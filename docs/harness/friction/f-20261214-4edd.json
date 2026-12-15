@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-4edd",
+  "ticket": 13,
+  "time": "2026-12-14T21:01:46Z",
+  "kind": "env",
+  "what": "just check fmt fails locally: stylua 2.7.0 found, tools.lock wants 2.6.0",
+  "cost": "1 min",
+  "cause": "local stylua newer than pin (known in toolchain.md)",
+  "fix": "none; CI uses the pinned version"
+}
