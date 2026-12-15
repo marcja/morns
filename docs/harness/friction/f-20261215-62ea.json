@@ -1,0 +1,10 @@
+{
+  "id": "f-20261215-62ea",
+  "ticket": 15,
+  "time": "2026-12-15T03:43:32Z",
+  "kind": "wrong-assumption",
+  "what": "Done-when lines of the form '! cmd' can never fail: just done runs done-when with bash -e -c, and set -e ignores commands negated with '!' (confirmed: bash -e -c '! true; echo x' prints x). Seen in #14 and #27 done-whens; the M0 tickets use '! cmd || exit 1'.",
+  "cost": "small",
+  "cause": "set -e exempts '!' pipelines; the ticket form doesn't warn about it",
+  "fix": "Document '! cmd || exit 1' in HARNESS §4 / the Ticket form, or have just done reject bare '!' lines"
+}
