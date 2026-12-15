@@ -12,6 +12,12 @@
 #     sclang, scsynth and the UGen plugins shows only system libraries (and
 #     @rpath/libscsynth), then sclang renders a SynthDef through scsynth in
 #     non-realtime mode (sc/smoke.scd). Missing: SKIP deps_sc, same rule.
+#     Then the morns driver (SC_AUDIO_API_MORNS, ticket #67): libscsynth
+#     exports _World_RunBlock and imports no CoreAudio device or host-time
+#     call; tests/deps/sc_driver/ (built through cmake/deps.cmake) creates a
+#     World at 48000/64 without an audio device, runs 100 silent blocks and
+#     checks that timestamped bundles follow the caller's sample counter,
+#     anchored to wall clock. Missing: SKIP deps_sc_driver, same rule.
 #  4. On macOS arm64, the `ugens` set (sc3-plugins, mi-UGens): `otool -L` of
 #     every Extensions .scx shows only system libraries, then sclang (class
 #     library + Extensions) renders Decimator, MoogLadder, DFM1, Greyhole,
@@ -29,7 +35,7 @@ root=$(cd "$here/../.." && pwd)
 bash "$here/test-cache.sh" || exit 1
 
 if [ "${MORNS_PORTABLE:-0}" = 1 ] || [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
-  echo "SKIP deps_link deps_sc deps_ugens deps_cairo (needs macOS arm64)"; exit 0
+  echo "SKIP deps_link deps_sc deps_sc_driver deps_ugens deps_cairo (needs macOS arm64)"; exit 0
 fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/deps-link.XXXXXX") || exit 2
@@ -139,6 +145,22 @@ test_sc() { # 3. the `supercollider` set: link check, then sclang -> scsynth NRT
   echo "deps_sc: PASS (libscsynth, sclang, scsynth, plugins: system libraries only; NRT render)"
 }
 
+test_sc_driver() { # 3b. the morns driver: exports, no CoreAudio, a World run block by block
+  local sc build bad
+  sc=$(bash "$root/scripts/deps/deps.sh" --prefix supercollider)
+  nm -gU "$sc/lib/libscsynth.dylib" | /usr/bin/grep -qE ' _World_RunBlock$' \
+    || { echo "tests/deps/run.sh:1: error: libscsynth does not export _World_RunBlock (built without SC_AUDIO_API_MORNS?)"; return 1; }
+  bad=$(nm -u "$sc/lib/libscsynth.dylib" | /usr/bin/grep -E '^_Audio(Device|Object|Hardware|GetCurrentHostTime|ConvertHostTime)')
+  [ -z "$bad" ] || { echo "$bad" | head -n 5; echo "tests/deps/run.sh:1: error: libscsynth still calls CoreAudio devices or host time (above)"; return 1; }
+  build="$root/build/tests/deps/sc_driver"   # kept, so the binary can be inspected
+  cmake -S "$here/sc_driver" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_CXX_COMPILER="$(xcrun -f clang++)" || return 1
+  cmake --build "$build" || return 1
+  "$build/deps_sc_driver" "$sc/share/SuperCollider/Resources/plugins" \
+    || { echo "tests/deps/sc_driver/sc_driver.cpp:1: error: deps_sc_driver failed"; return 1; }
+  echo "deps_sc_driver: PASS (World_RunBlock exported; World at 48000/64 with no audio device; silent blocks; bundles on the sample counter)"
+}
+
 test_ugens() { # 4. the `ugens` set: link check, then extension UGens in an NRT render
   local sc res ext n f c=0
   sc=$(bash "$root/scripts/deps/deps.sh" --prefix supercollider)
@@ -172,7 +194,7 @@ test_cairo() { # 5. the `cairo` set: FreeType text into a 128x64 PNG
 
 rc=0
 if cached base; then test_link || rc=1; else missing deps_link || rc=1; fi
-if cached supercollider; then test_sc || rc=1; else missing deps_sc || rc=1; fi
+if cached supercollider; then test_sc || rc=1; test_sc_driver || rc=1; else missing deps_sc || rc=1; missing deps_sc_driver || rc=1; fi
 if cached ugens; then test_ugens || rc=1; else missing deps_ugens || rc=1; fi
 if cached cairo; then test_cairo || rc=1; else missing deps_cairo || rc=1; fi
 exit $rc

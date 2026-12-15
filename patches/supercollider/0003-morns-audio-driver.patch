@@ -1,0 +1,290 @@
+morns: an externally clocked audio driver for an embedded scsynth.
+
+Adds the CMake option SC_AUDIO_API_MORNS (scsynth only; sclang keeps
+AUDIOAPI) and server/scsynth/SC_Morns.cpp, modeled on SC_AU.cpp: DriverSetup
+returns 48000 Hz / 64 frames, start and stop are no-ops, and no audio device
+is opened. The host runs one block per call to the new exported C function
+World_RunBlock(World*, in, out, sampleCount) (declared in SC_WorldOptions.h).
+Scheduled bundles run on the host's sample counter, anchored to wall clock
+with SC_TimeDLL. DESIGN §5.6, ADR 0002; morns ticket #67.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ad5ea5b..de6b985 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -197,6 +197,7 @@ else() # ARM platforms do not have SSE
+ endif()
+ 
+ set(AUDIOAPI "default" CACHE STRING "Audio API to use (one of {default,coreaudio,jack,portaudio,bela})")
++option(SC_AUDIO_API_MORNS "scsynth only: externally clocked driver run by the host with World_RunBlock (morns); sclang keeps AUDIOAPI" OFF)
+ 
+ if (AUDIOAPI STREQUAL jack)
+ 	# here we check for JACK metadata API
+diff --git a/include/server/SC_WorldOptions.h b/include/server/SC_WorldOptions.h
+index 9c64b39..52c7e09 100644
+--- a/include/server/SC_WorldOptions.h
++++ b/include/server/SC_WorldOptions.h
+@@ -117,3 +117,12 @@ SCSYNTH_DLLEXPORT_C bool World_SendPacketWithContext(struct World* inWorld, int
+ SCSYNTH_DLLEXPORT_C int World_CopySndBuf(struct World* world, uint32 index, struct SndBuf* outBuf, bool onlyIfChanged,
+                                          bool* didChange);
+ SCSYNTH_DLLEXPORT_C int scprintf(const char* fmt, ...);
++
++// Only in a libscsynth built with SC_AUDIO_API_MORNS (SC_Morns.cpp): runs one
++// block of inWorld->mBufLength (64) frames on the caller's thread. in/out hold
++// mNumInputs/mNumOutputs non-interleaved channels (in may be null with no
++// inputs). inSampleCount is the caller's sample counter at the block's first
++// frame; scheduled bundles run on it, anchored to wall clock. Returns false if
++// inWorld has no morns driver.
++SCSYNTH_DLLEXPORT_C bool World_RunBlock(struct World* inWorld, const float* const* in, float* const* out,
++                                        int64 inSampleCount);
+diff --git a/server/scsynth/CMakeLists.txt b/server/scsynth/CMakeLists.txt
+index 9acc3cf..e970046 100644
+--- a/server/scsynth/CMakeLists.txt
++++ b/server/scsynth/CMakeLists.txt
+@@ -33,7 +33,13 @@ if(AUDIOAPI STREQUAL "default")
+ 	endif(APPLE)
+ endif()
+ 
+-if(NOT AUDIOAPI MATCHES "^(jack|coreaudio|portaudio|bela)$")
++# morns: an externally clocked driver (SC_Morns.cpp). Set here, so it applies
++# to scsynth only; sclang still lists devices through AUDIOAPI.
++if(SC_AUDIO_API_MORNS)
++	set(AUDIOAPI morns)
++endif()
++
++if(NOT AUDIOAPI MATCHES "^(jack|coreaudio|portaudio|bela|morns)$")
+ 	message(FATAL_ERROR "Unrecognised audio API: ${AUDIOAPI}")
+ endif()
+ 
+@@ -145,6 +151,9 @@ elseif (AUDIOAPI STREQUAL portaudio)
+ 	list(APPEND scsynth_sources SC_PortAudio.cpp ${CMAKE_SOURCE_DIR}/common/SC_PaUtils.cpp)
+ 	add_definitions("-DSC_AUDIO_API=SC_AUDIO_API_PORTAUDIO" ${PORTAUDIO_DEFINITIONS})
+ 	include_directories(${PORTAUDIO_INCLUDE_DIRS})
++elseif (AUDIOAPI STREQUAL morns)
++	list(APPEND scsynth_sources SC_Morns.cpp)
++	add_definitions("-DSC_AUDIO_API=SC_AUDIO_API_MORNS")
+ elseif (AUDIOAPI STREQUAL bela)
+     list(APPEND scsynth_sources SC_Bela.cpp)
+     add_definitions("-DSC_AUDIO_API=SC_AUDIO_API_BELA" "-DSC_BELA" ${XENOMAI_DEFINITIONS} ${BELA_DEFINITIONS})
+diff --git a/server/scsynth/SC_CoreAudio.h b/server/scsynth/SC_CoreAudio.h
+index a95e915..a1b9f71 100644
+--- a/server/scsynth/SC_CoreAudio.h
++++ b/server/scsynth/SC_CoreAudio.h
+@@ -35,6 +35,7 @@
+ #define SC_AUDIO_API_AUDIOUNITS 4
+ #define SC_AUDIO_API_COREAUDIOIPHONE 5
+ #define SC_AUDIO_API_BELA 6
++#define SC_AUDIO_API_MORNS 7
+ 
+ #ifdef SC_IPHONE
+ #    define SC_AUDIO_API SC_AUDIO_API_COREAUDIOIPHONE
+diff --git a/server/scsynth/SC_Morns.cpp b/server/scsynth/SC_Morns.cpp
+new file mode 100644
+index 0000000..9efa589
+--- /dev/null
++++ b/server/scsynth/SC_Morns.cpp
+@@ -0,0 +1,204 @@
++/*
++    morns audio driver: an externally clocked driver for an embedded scsynth.
++    Modeled on SC_AU.cpp (setup returns fixed values, start/stop are no-ops)
++    and SC_PortAudio.cpp (the block loop and the SC_TimeDLL clock).
++
++    SuperCollider real time audio synthesis system
++    Copyright (c) 2002 James McCartney. All rights reserved.
++    http://www.audiosynth.com
++
++    This program is free software; you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation; either version 2 of the License, or
++    (at your option) any later version.
++
++    This program is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with this program; if not, write to the Free Software
++    Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301  USA
++*/
++
++// The host (the morns engine's audio thread) owns the clock: it calls
++// World_RunBlock once per 64-frame block. No audio device is opened.
++//
++// Time: scheduled bundles run on the host's sample counter, anchored to wall
++// clock (sclang stamps bundles with wall clock + server latency). A
++// delay-locked loop (SC_TimeDLL) smooths the wall-clock time of each block,
++// so a burst of blocks computed back to back doesn't pull time back. A jump in
++// the sample counter advances time by the skipped samples. If wall clock and
++// the smoothed time drift apart by more than kResyncSecs (the host stopped
++// calling, or ran far ahead), the loop resyncs to wall clock.
++
++#if SC_AUDIO_API == SC_AUDIO_API_MORNS
++
++#    include "SC_CoreAudio.h"
++#    include "SC_Prototypes.h"
++#    include "SC_HiddenWorld.h"
++#    include "SC_WorldOptions.h"
++#    include "SC_Time.hpp"
++#    include "SC_TimeDLL.hpp"
++#    include <chrono>
++#    include <cmath>
++#    include <cstring>
++
++namespace {
++const double kMornsSampleRate = 48000.;
++const int kMornsBlockSize = 64;
++// More than the longest burst a host buffer causes (8192 frames at 44.1 kHz is 186 ms).
++const double kResyncSecs = 0.25;
++
++inline double oscTimeSecondsNow() { return (uint64)OSCTime(getTime()) * kOSCtoSecs; }
++}
++
++int32 server_timeseed() { return timeSeed(); }
++
++int64 oscTimeNow() { return OSCTime(getTime()); }
++
++void initializeScheduler() {}
++
++void sc_SetDenormalFlags();
++
++class SC_MornsAudioDriver : public SC_AudioDriver {
++    SC_TimeDLL mDLL;
++    bool mClockStarted = false;
++    int64 mNextSampleCount = 0; // the sample counter the next block should have
++    double mSkippedSecs = 0.; // time skipped by counter jumps since the last resync
++
++    void Resync(double now, int64 sampleCount) {
++        mDLL.Reset(mSampleRate, mNumSamplesPerCallback, SC_TIME_DLL_BW, now);
++        mSkippedSecs = 0.;
++        mClockStarted = true;
++        mNextSampleCount = sampleCount;
++    }
++
++protected:
++    bool DriverSetup(int* outNumSamplesPerCallback, double* outSampleRate) override {
++        if (mWorld->mBufLength != kMornsBlockSize) {
++            scprintf("SC_MornsAudioDriver: block size must be %d, not %d\n", kMornsBlockSize, mWorld->mBufLength);
++            return false;
++        }
++        *outNumSamplesPerCallback = kMornsBlockSize;
++        *outSampleRate = kMornsSampleRate;
++        return true;
++    }
++    bool DriverStart() override {
++        mClockStarted = false;
++        return true;
++    }
++    bool DriverStop() override { return true; }
++
++public:
++    SC_MornsAudioDriver(struct World* inWorld): SC_AudioDriver(inWorld) {}
++    ~SC_MornsAudioDriver() override {}
++
++    void RunBlock(const float* const* inBuffers, float* const* outBuffers, int64 sampleCount);
++};
++
++SC_AudioDriver* SC_NewAudioDriver(struct World* inWorld) { return new SC_MornsAudioDriver(inWorld); }
++
++void SC_MornsAudioDriver::RunBlock(const float* const* inBuffers, float* const* outBuffers, int64 sampleCount) {
++    sc_SetDenormalFlags();
++    World* world = mWorld;
++    const int bufFrames = world->mBufLength;
++    const auto cpuStart = std::chrono::steady_clock::now();
++
++    // Clock: the DLL sees a contiguous run of blocks; counter jumps go to mSkippedSecs.
++    double now = oscTimeSecondsNow();
++    if (!mClockStarted || sampleCount < mNextSampleCount) {
++        Resync(now, sampleCount);
++    } else {
++        mSkippedSecs += (double)(sampleCount - mNextSampleCount) / mSampleRate;
++        if (std::fabs(now - (mDLL.NextPeriodTime() + mSkippedSecs)) > kResyncSecs)
++            Resync(now, sampleCount);
++        else
++            mDLL.Update(now - mSkippedSecs);
++    }
++    mNextSampleCount = sampleCount + bufFrames;
++    // Set before the packets below run: PerformOSCPacket reports lateness against it.
++    // OSC times since 1900 pass 2^63 in OSC units: convert through uint64, as SC_PortAudio.cpp does.
++    int64 oscTime = mOSCbuftime = (uint64)((mDLL.PeriodTime() + mSkippedSecs) * kSecondsToOSCunits + .5);
++    int64 oscInc = mOSCincrement = (uint64)(mDLL.Period() * kSecondsToOSCunits + .5);
++    mSmoothSampleRate = mDLL.SampleRate();
++    double oscToSamples = mOSCtoSamples = mSmoothSampleRate * kOSCtoSecs;
++
++    try {
++        mFromEngine.Free();
++        mToEngine.Perform();
++        mOscPacketsToEngine.Perform();
++
++        float* inBuses = world->mAudioBus + world->mNumOutputs * bufFrames;
++        float* outBuses = world->mAudioBus;
++        int32* inTouched = world->mAudioBusTouched + world->mNumOutputs;
++        int32* outTouched = world->mAudioBusTouched;
++        int32 bufCounter = world->mBufCounter;
++
++        // copy+touch inputs
++        if (inBuffers) {
++            for (uint32 k = 0; k < world->mNumInputs; ++k) {
++                memcpy(inBuses + k * bufFrames, inBuffers[k], bufFrames * sizeof(float));
++                inTouched[k] = bufCounter;
++            }
++        }
++
++        // run scheduled bundles that fall in this block, then the graph
++        int64 schedTime;
++        int64 nextTime = oscTime + oscInc;
++        while ((schedTime = mScheduler.NextTime()) <= nextTime) {
++            float diffTime = (float)(schedTime - oscTime) * oscToSamples + 0.5;
++            float diffTimeFloor = floor(diffTime);
++            world->mSampleOffset = (int)diffTimeFloor;
++            world->mSubsampleOffset = diffTime - diffTimeFloor;
++
++            if (world->mSampleOffset < 0)
++                world->mSampleOffset = 0;
++            else if (world->mSampleOffset >= world->mBufLength)
++                world->mSampleOffset = world->mBufLength - 1;
++
++            SC_ScheduledEvent event = mScheduler.Remove();
++            event.Perform();
++        }
++        world->mSampleOffset = 0;
++        world->mSubsampleOffset = 0.0f;
++
++        World_Run(world);
++
++        // copy touched outputs, silence the rest
++        for (uint32 k = 0; k < world->mNumOutputs; ++k) {
++            if (outTouched[k] == bufCounter)
++                memcpy(outBuffers[k], outBuses + k * bufFrames, bufFrames * sizeof(float));
++            else
++                memset(outBuffers[k], 0, bufFrames * sizeof(float));
++        }
++
++        world->mBufCounter++;
++        mOSCbuftime = nextTime;
++    } catch (std::exception& exc) {
++        scprintf("SC_MornsAudioDriver: exception in real time: %s\n", exc.what());
++    } catch (...) {
++        scprintf("SC_MornsAudioDriver: unknown exception in real time\n");
++    }
++
++    // CPU: time spent in this block as a percentage of the block period
++    double cpuUsage =
++        std::chrono::duration<double>(std::chrono::steady_clock::now() - cpuStart).count() * mBuffersPerSecond * 100.;
++    mAvgCPU = mAvgCPU + 0.1 * (cpuUsage - mAvgCPU);
++    if (cpuUsage > mPeakCPU || --mPeakCounter <= 0) {
++        mPeakCPU = cpuUsage;
++        mPeakCounter = mMaxPeakCounter;
++    }
++
++    mAudioSync.Signal();
++}
++
++bool World_RunBlock(struct World* inWorld, const float* const* in, float* const* out, int64 inSampleCount) {
++    if (!inWorld || !inWorld->mRealTime || !inWorld->hw || !inWorld->hw->mAudioDriver)
++        return false;
++    static_cast<SC_MornsAudioDriver*>(inWorld->hw->mAudioDriver)->RunBlock(in, out, inSampleCount);
++    return true;
++}
++
++#endif // SC_AUDIO_API_MORNS

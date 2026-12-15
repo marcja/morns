@@ -5,7 +5,10 @@
 # common.sh). Builds against the `base` set's static libsndfile ("@base" in
 # sets.txt), so nothing from `base` is needed at runtime. FFT is Apple vDSP
 # (SC's macOS default); no readline (sclang's FindReadline would pick
-# Homebrew's), no FFTW, no PortAudio (CoreAudio).
+# Homebrew's), no FFTW, no PortAudio. scsynth (library and executable) uses
+# the morns driver (SC_AUDIO_API_MORNS, patches/supercollider/0003): no audio
+# device; the host runs each 64-frame block with World_RunBlock. The scsynth
+# executable still renders in NRT mode; sclang lists devices through CoreAudio.
 #
 # Layout of the set's prefix:
 #   lib/libscsynth.1.0.0.dylib (+ .1, plain symlinks)  install name @rpath/libscsynth.1.dylib
@@ -27,7 +30,8 @@ dep_build() {
   # copies binaries and plugins into an app bundle under CMAKE_INSTALL_PREFIX
   # at *build* time unless scapp*dir are empty; so take the build outputs,
   # linked with their final rpath and install name from the start.
-  # libscsynth exports only SC's C API (World_*, SetPrintFunc, scprintf), not
+  # libscsynth exports only SC's C API (World_*, World_RunBlock included,
+  # SetPrintFunc, scprintf), not
   # the static libsndfile and Boost inside it: embedding it next to other
   # copies of those (M0) can't clash. UGen plugins use the InterfaceTable and
   # import nothing from it; sclang links its own static libsndfile.
@@ -35,7 +39,7 @@ dep_build() {
   # SC's bundled Boost 1.74 uses std::unary_function, which libc++ drops in
   # C++17 unless asked to keep it (a flag, not a patch).
   deps_cmake "$SRC" \
-    -DLIBSCSYNTH=ON -DSUPERNOVA=OFF \
+    -DLIBSCSYNTH=ON -DSUPERNOVA=OFF -DSC_AUDIO_API_MORNS=ON \
     -DSC_QT=OFF -DSC_IDE=OFF -DSC_EL=OFF -DSC_VIM=OFF -DSC_ED=OFF \
     -DNO_X11=ON -DNATIVE=OFF -DSC_HIDAPI=OFF -DSC_ABLETON_LINK=ON \
     -DENABLE_TESTSUITE=OFF -DINSTALL_HELP=OFF -DSC_DOC_RENDER=OFF \
