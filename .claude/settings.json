@@ -23,6 +23,16 @@
             "timeout": 60
           }
         ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "p=$CLAUDE_PROJECT_DIR; d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; gc() { (cd \"$1\" 2>/dev/null && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); }; if [ -z \"$d\" ] || [ ! -f \"$d/.claude/hooks/pre-handback.sh\" ] || [ -z \"$p\" ] || [ \"$(gc \"$d\")\" != \"$(gc \"$p\")\" ]; then d=$p; fi; exec /bin/bash \"$d/.claude/hooks/pre-handback.sh\"",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -54,7 +64,23 @@
         "hooks": [
           {
             "type": "command",
+            "command": "p=$CLAUDE_PROJECT_DIR; d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; gc() { (cd \"$1\" 2>/dev/null && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); }; if [ -z \"$d\" ] || [ ! -f \"$d/.claude/hooks/stop.sh\" ] || [ -z \"$p\" ] || [ \"$(gc \"$d\")\" != \"$(gc \"$p\")\" ]; then d=$p; fi; exec /bin/bash \"$d/.claude/hooks/stop.sh\"",
+            "timeout": 30
+          },
+          {
+            "type": "command",
             "command": "p=$CLAUDE_PROJECT_DIR; d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; gc() { (cd \"$1\" 2>/dev/null && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); }; if [ -z \"$d\" ] || [ ! -f \"$d/.claude/hooks/subagent-stop.sh\" ] || [ -z \"$p\" ] || [ \"$(gc \"$d\")\" != \"$(gc \"$p\")\" ]; then d=$p; fi; exec /bin/bash \"$d/.claude/hooks/subagent-stop.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "p=$CLAUDE_PROJECT_DIR; d=$(git rev-parse --show-superproject-working-tree 2>/dev/null); d=${d:-$(git rev-parse --show-toplevel 2>/dev/null)}; gc() { (cd \"$1\" 2>/dev/null && git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); }; if [ -z \"$d\" ] || [ ! -f \"$d/.claude/hooks/stop.sh\" ] || [ -z \"$p\" ] || [ \"$(gc \"$d\")\" != \"$(gc \"$p\")\" ]; then d=$p; fi; exec /bin/bash \"$d/.claude/hooks/stop.sh\"",
             "timeout": 30
           }
         ]

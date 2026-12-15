@@ -22,6 +22,7 @@ Rules
     adr-new       no ADR may be written or edited into Status: Accepted
     goal          while bench/.goal-active exists: nothing under bench/ or
                   tests/golden/
+    ticket-marker nothing under out/tickets/ (written only by just done/blocked)
   tests-only (registered in .claude/agents/test-writer.md frontmatter, not
   settings.json, so it applies to that agent only; dispatches on tool_name):
     tests-only    Edit/Write/MultiEdit/NotebookEdit outside tests/ inside the repo,
@@ -50,6 +51,11 @@ Rules
     goal          while bench/.goal-active exists: any command whose words
                   reference bench/ or tests/golden/, except `just bench ...`
                   and `just goal-check ...`
+    ticket-marker a redirect into out/tickets/, or a command with an argument
+                  that resolves there or to out/ itself (any string naming
+                  out/tickets, for python/perl/node/...), except `just
+                  done|blocked ...` and the readers cat/ls/grep/... (ADR 0026;
+                  a path built at runtime or held in a variable gets past)
 
 The repo root comes from the hook input's cwd (git rev-parse, promoted to the
 superproject when cwd is inside a submodule), never $CLAUDE_PROJECT_DIR.
@@ -78,6 +84,11 @@ import sys
 PROTECTED_BRANCH = "main"
 GOAL_MARKER = "bench/.goal-active"
 GOAL_PREFIXES = ("bench", "tests/golden")
+MARKER_PREFIX = "out/tickets"
+MARKER_PARENTS = ("out",)
+MARKER_READERS = {"cat", "ls", "head", "tail", "less", "jq", "wc", "stat", "file", "test", "[",
+                  "grep", "rg", "diff"}
+INTERPRETER_RE = re.compile(r"^(python[0-9.]*|perl|ruby|node|osascript|awk|gawk|php|lua[0-9.]*)$")
 ADR_RE = re.compile(r"^docs/decisions/(\d{4})-[^/]+\.md$")
 # Tolerates "- Status: X", "Status : X", "**Status:** X", "*Status:* X", "# Status: X".
 STATUS_RE = re.compile(r"^(?P<pre>[\s>#*_-]*)Status\s*[*_]*\s*:\s*[*_]*\s*(?P<val>.*)$", re.I)
@@ -223,6 +234,13 @@ def check_edit(data):
             "third-party",
             "%s is under third_party/, which stays pristine (D7). Change behavior through "
             "overlay/lua/ or a patch file in patches/." % rel,
+        )
+
+    if under(rel, MARKER_PREFIX):
+        raise Blocked(
+            "ticket-marker",
+            "%s is a done-gate marker (ADR 0026); only `just done <n>` and "
+            "`just blocked <n> \"<reason>\"` write it." % rel,
         )
 
     if goal_active(root) and any(under(rel, p) for p in GOAL_PREFIXES):
@@ -857,17 +875,46 @@ def check_gh(argv, d, root, env, via_xargs, assigns, raw=""):
         gate_pr(num, repo, d, assigns)
 
 
-def references_goal_path(words, root, d):
-    """First word naming bench/ or tests/golden/ (as a path, or inside a string)."""
+
+
+def references_path(words, root, d, prefixes, needles, exact=()):
+    """First word naming a path under prefixes or equal to one of exact (resolved
+    from d), or containing one of needles (inside a string; case-folded on macOS)."""
     for w in words:
         for c in [w] + ([w.split("=", 1)[1]] if "=" in w else []):
-            if any(p + "/" in c for p in GOAL_PREFIXES) or "tests/golden" in c:
+            if any(n in (c.lower() if FOLD_CASE else c) for n in needles):
                 return c
             if c and not c.startswith("-") and not any(ch.isspace() for ch in c):
                 rel = rel_to(root, os.path.join(d, os.path.expanduser(c)))
-                if rel and any(under(rel, p) for p in GOAL_PREFIXES):
+                if rel and (any(under(rel, p) for p in prefixes)
+                            or (rel.lower() if FOLD_CASE else rel) in exact):
                     return c
     return None
+
+
+def references_goal_path(words, root, d):
+    """First word naming bench/ or tests/golden/ (as a path, or inside a string)."""
+    return references_path(words, root, d, GOAL_PREFIXES, ("bench/", "tests/golden"))
+
+
+def check_marker_write(argv, redir, root, d):
+    """ticket-marker: out/tickets/ is written only by just done/blocked (ADR 0026)."""
+    # out/ itself counts too: replacing it (cp -r, mv, ln -s, tar -C, find out -exec)
+    # would swap the markers in from elsewhere.
+    hit = references_path(redir, root, d, (MARKER_PREFIX,), (), MARKER_PARENTS)
+    prog = os.path.basename(argv[0]) if argv else ""
+    if not hit and not (prog == "just" and argv[1:2] in (["done"], ["blocked"])) and prog not in MARKER_READERS:
+        # Words that resolve to a path under out/tickets/; for interpreters, also any
+        # string naming it (python -c "open('out/tickets/..')"). Not for other
+        # commands, so a commit message or a sed pattern that mentions it passes.
+        needles = (MARKER_PREFIX,) if INTERPRETER_RE.match(prog) else ()
+        hit = references_path(argv[1:], root, d, (MARKER_PREFIX,), needles, MARKER_PARENTS)
+    if hit:
+        raise Blocked(
+            "ticket-marker",
+            "'%s' touches out/tickets/, the done-gate markers (ADR 0026). Only `just done <n>` "
+            "and `just blocked <n> \"<reason>\"` write them." % hit,
+        )
 
 
 def check_script(cmd, d, root, depth=0, env=None):
@@ -913,6 +960,7 @@ def check_script(cmd, d, root, depth=0, env=None):
                     "HARNESS §5a). Only `just bench` and `just goal-check` may use bench/ and "
                     "tests/golden/." % (hit, GOAL_MARKER),
                 )
+        check_marker_write(argv, redir, root, d)
         if not argv:
             continue
         prog = os.path.basename(argv[0])
