@@ -66,6 +66,7 @@ WaitResult wait_while_equal_until(std::atomic<uint32_t>* word, uint32_t expected
             return word->load(std::memory_order_acquire) != expected ? WaitResult::changed
                                                                      : WaitResult::timed_out;
         case EINTR:
+        case EFAULT:
         case ENOMEM:
             continue; // spurious or transient early return: retry until the deadline
         default:

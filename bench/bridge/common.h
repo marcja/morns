@@ -19,14 +19,16 @@ struct Region {
     uint32_t magic;
     uint32_t host_frames;  // frames per host block
     uint64_t period_ticks; // host block period in mach ticks
+    uint32_t stall_at;     // test hook: engine stalls before answering this sequence (0: never)
+    uint32_t stall_ms;     // test hook: for this long
     // Each wake word on its own cache line (Apple Silicon lines are 128 bytes).
-    alignas(128) std::atomic<uint32_t> request;  // sequence of the latest host block
-    alignas(128) std::atomic<uint32_t> reply;    // sequence the engine last answered
-    alignas(128) std::atomic<uint32_t> state;    // EngineState
-    std::atomic<uint32_t> stop;                  // host -> engine: exit
-    std::atomic<uint32_t> answered;              // engine: replies sent
-    std::atomic<uint32_t> wake_errors;           // engine: wake_one failures
-    std::atomic<uint32_t> skipped;               // engine: requests never answered
+    alignas(128) std::atomic<uint32_t> request; // sequence of the latest host block
+    alignas(128) std::atomic<uint32_t> reply;   // sequence the engine last answered
+    alignas(128) std::atomic<uint32_t> state;   // EngineState
+    std::atomic<uint32_t> stop;                 // host -> engine: exit
+    std::atomic<uint32_t> answered;             // engine: replies sent
+    std::atomic<uint32_t> wake_errors;          // engine: wake_one failures
+    std::atomic<uint32_t> skipped; // engine: requests superseded before it saw them (lateness)
     alignas(128) float out[2][2 * kEngineBlock]; // stub output, 2 channels
 };
 
@@ -34,7 +36,10 @@ constexpr size_t kRegionBytes = (sizeof(Region) + 16383) & ~size_t{16383};
 
 // Make the calling thread a time-constraint (real-time) thread, as CoreAudio
 // does for IO threads. ADR 0021: p99 47 µs with it, 482 µs without.
+// Both values must fit in uint32 (checked by bridge-host when it parses options).
 inline bool make_time_constraint(uint64_t period_ticks, uint64_t computation_ticks) {
+    if (period_ticks > UINT32_MAX || computation_ticks > UINT32_MAX)
+        return false;
     thread_time_constraint_policy_data_t p{};
     p.period = static_cast<uint32_t>(period_ticks);
     p.computation = static_cast<uint32_t>(computation_ticks);

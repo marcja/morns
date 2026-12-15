@@ -9,7 +9,9 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fcntl.h>
+#include <mach/mach_time.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -55,8 +57,10 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "bridge-engine: bad region magic\n");
         return 1;
     }
-    // The engine's RT thread: about a 64-frame block of computation per host period.
-    uint64_t comp = wake::ns_to_ticks(1'333'333);
+    // Fault in the output pages now, not on the first RT block.
+    std::memset(r->out, 0, sizeof r->out);
+    // The engine's RT thread: about 0.5 ms of computation per host period.
+    uint64_t comp = wake::ns_to_ticks(500'000);
     if (comp >= r->period_ticks)
         comp = r->period_ticks / 2;
     if (!morns::bench::make_time_constraint(r->period_ticks, comp)) {
@@ -88,8 +92,10 @@ int main(int argc, char** argv) {
         uint32_t seq = r->request.load(std::memory_order_acquire);
         if (seq == last)
             continue;
-        if (seq - last > 1) // requests that arrived while we were busy: never answered
+        if (seq - last > 1) // superseded while we were late: an xrun, not a protocol error
             r->skipped.fetch_add(seq - last - 1, std::memory_order_relaxed);
+        if (seq == r->stall_at) // test hook (bridge-host --stall-at/--stall-ms)
+            mach_wait_until(mach_absolute_time() + wake::ns_to_ticks(r->stall_ms * 1'000'000ull));
         run_stub_blocks(r, phase);
         r->answered.fetch_add(1, std::memory_order_relaxed);
         r->reply.store(seq, std::memory_order_release);

@@ -1,18 +1,24 @@
 // bridge-host: the host side of the bridge wake bench (ticket #71).
 // Usage: bridge-host [--blocks N] [--frames F] [--rate HZ] [--budget-pct P]
 //                    [--warmup W] [--mechanism os_sync]
+//                    [--stall-at SEQ --stall-ms MS]   (test hook: stall the engine once)
 // Creates a POSIX shm region (/morns-<pid>-wake, DESIGN §5.2), spawns
 // bridge-engine (found next to this binary) with the name, and plays a host
 // audio thread: every F frames at HZ (paced with mach_wait_until) it bumps the
 // request word, wakes the engine and waits for the reply with a budget of P%
 // of the block (ADR 0021). Round trip = mach_absolute_time from the request
-// store to seeing the reply. Prints `bench/bench.py` suite JSON lines:
+// store to seeing the reply. A reply past the budget is an xrun; unlike the
+// real plugin, the host then keeps waiting (up to 1 s) so the recorded round
+// trip, and max_us, is the true one rather than capped at the budget.
+// Prints `bench/bench.py` suite JSON lines:
 //   {"metric": "wake.<mechanism>.h<F>.{p50,p99,max}_us", ...}
 //   {"metric": "wake.<mechanism>.h<F>.xruns_per_10k", ...}
 //   {"correctness": ..., "detail": ...}
-// A late reply (past budget) is an xrun; a lost (never answered) or duplicate
-// (out-of-order or extra) reply, or a failed wake, fails correctness. Warmup blocks count for
-// correctness but not for the timing statistics.
+// Lateness (late replies, requests the engine skipped because a newer one
+// arrived) only counts xruns. Correctness fails on protocol errors: a request
+// neither answered nor skipped (lost), a duplicate or out-of-order reply, a
+// failed wake, or an engine that does not exit cleanly. Warmup blocks count
+// for correctness but not for the timing statistics.
 #include "common.h"
 
 #include <bridge/wake.h>
@@ -48,6 +54,8 @@ struct Options {
     long budget_pct = 35;
     long warmup = 100;
     std::string mechanism = "os_sync";
+    long stall_at = 0, stall_ms = 0;
+    uint64_t period_ns = 0, period = 0, budget = 0; // derived; period/budget in ticks
 };
 
 [[noreturn]] void die(const char* msg) {
@@ -84,6 +92,10 @@ Options parse(int argc, char** argv) {
             o.budget_pct = parse_long(v, "--budget-pct");
         else if (a == "--warmup")
             o.warmup = parse_long(v, "--warmup");
+        else if (a == "--stall-at")
+            o.stall_at = parse_long(v, "--stall-at");
+        else if (a == "--stall-ms")
+            o.stall_ms = parse_long(v, "--stall-ms");
         else if (a == "--mechanism")
             o.mechanism = v;
         else {
@@ -98,6 +110,19 @@ Options parse(int argc, char** argv) {
     }
     if (o.warmup >= o.blocks)
         o.warmup = 0;
+    if (o.blocks > UINT32_MAX - 2 || o.budget_pct > 100) {
+        std::fprintf(stderr, "bridge-host: --blocks or --budget-pct out of range\n");
+        std::exit(2);
+    }
+    o.period_ns = static_cast<uint64_t>(o.frames) * 1'000'000'000ull / o.rate;
+    o.period = wake::ns_to_ticks(o.period_ns);
+    o.budget = wake::ns_to_ticks(o.period_ns * o.budget_pct / 100);
+    if (o.period == 0 || o.budget == 0 || o.period > UINT32_MAX) {
+        // thread_time_constraint_policy takes 32-bit tick counts.
+        std::fprintf(stderr,
+                     "bridge-host: block period out of range for a time-constraint thread\n");
+        std::exit(2);
+    }
     return o;
 }
 
@@ -123,9 +148,9 @@ double percentile_us(const std::vector<uint64_t>& sorted_ticks, double q) {
 
 int main(int argc, char** argv) {
     Options o = parse(argc, argv);
-    const uint64_t period_ns = static_cast<uint64_t>(o.frames) * 1'000'000'000ull / o.rate;
-    const uint64_t period = wake::ns_to_ticks(period_ns);
-    const uint64_t budget = wake::ns_to_ticks(period_ns * o.budget_pct / 100);
+    const uint64_t period = o.period;
+    const uint64_t budget = o.budget;
+    const uint64_t give_up = wake::ns_to_ticks(1'000'000'000); // per block, after the request
 
     // Shared region. Name <= 31 chars (macOS PSHMNAMLEN).
     char name[32];
@@ -134,17 +159,23 @@ int main(int argc, char** argv) {
     int fd = shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600);
     if (fd < 0)
         die("shm_open failed");
-    if (ftruncate(fd, morns::bench::kRegionBytes) != 0)
+    if (ftruncate(fd, morns::bench::kRegionBytes) != 0) {
+        shm_unlink(name);
         die("ftruncate failed");
+    }
     void* mem =
         mmap(nullptr, morns::bench::kRegionBytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     close(fd);
-    if (mem == MAP_FAILED)
+    if (mem == MAP_FAILED) {
+        shm_unlink(name);
         die("mmap failed");
+    }
     auto* r = new (mem) Region();
     r->magic = morns::bench::kMagic;
     r->host_frames = static_cast<uint32_t>(o.frames);
     r->period_ticks = period;
+    r->stall_at = static_cast<uint32_t>(o.stall_at);
+    r->stall_ms = static_cast<uint32_t>(o.stall_ms);
 
     // Spawn the engine.
     std::string exe = engine_path();
@@ -182,7 +213,9 @@ int main(int argc, char** argv) {
         r->request.store(seq, std::memory_order_release);
         if (wake::wake_one(&r->request) != 0)
             ++wake_errors;
-        bool on_time = false;
+        // Wait for the reply: within the budget it is on time; past it, an xrun,
+        // but keep waiting (bounded) so the true round trip is recorded.
+        bool answered = false;
         for (;;) {
             uint32_t got = r->reply.load(std::memory_order_acquire);
             if (got != seen) {
@@ -191,16 +224,17 @@ int main(int argc, char** argv) {
                 seen = got;
             }
             if (got == seq) {
-                on_time = true;
+                answered = true;
                 break;
             }
-            if (wake::wait_while_equal_until(&r->reply, got, deadline) != wake::WaitResult::changed)
+            if (wake::wait_while_equal_until(&r->reply, got, t0 + give_up) !=
+                wake::WaitResult::changed)
                 break;
         }
         const uint64_t t1 = mach_absolute_time();
         rtt[static_cast<size_t>(b)] = t1 - t0;
-        if (!on_time)
-            ++late;
+        if (!answered || t1 - t0 > budget)
+            ++late;    // given up after 1 s: the engine may still answer or skip it
         if (next < t1) // fell behind (e.g. a stalled host): resync, don't burst
             next = t1 + period;
     }
@@ -215,17 +249,34 @@ int main(int argc, char** argv) {
     // A distinct value, so the engine's wait returns now and sees `stop`.
     r->request.store(last_seq + 1, std::memory_order_release);
     wake::wake_one(&r->request);
+    // Bounded reap: give the engine 2 s to exit, then kill it and report it failed.
     int status = 0;
-    waitpid(child, &status, 0);
+    bool reaped = false;
+    for (int i = 0; i < 2000 && !reaped; ++i) {
+        pid_t w = waitpid(child, &status, WNOHANG);
+        if (w == child)
+            reaped = true;
+        else if (w < 0 && errno != EINTR)
+            break;
+        else
+            usleep(1000);
+    }
+    if (!reaped) {
+        kill(child, SIGKILL);
+        waitpid(child, nullptr, 0);
+    }
 
     const long answered = r->answered.load();
     const long skipped = r->skipped.load();
-    const long lost = o.blocks - std::min<long>(answered, o.blocks);
-    if (answered > o.blocks)
-        duplicate += answered - o.blocks;
-    const bool engine_ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
-    const bool correct =
-        lost == 0 && skipped == 0 && duplicate == 0 && engine_ok && wake_errors == 0;
+    // Every request is either answered or skipped (superseded while late);
+    // anything else was lost by the protocol.
+    const long accounted = answered + skipped;
+    const long lost = o.blocks - std::min<long>(accounted, o.blocks);
+    if (accounted > o.blocks)
+        duplicate += accounted - o.blocks;
+    const bool engine_ok = reaped && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    const long all_wake_errors = wake_errors + r->wake_errors.load();
+    const bool correct = lost == 0 && duplicate == 0 && engine_ok && all_wake_errors == 0;
 
     std::vector<uint64_t> sorted(rtt.begin() + o.warmup, rtt.end());
     std::sort(sorted.begin(), sorted.end());
@@ -238,11 +289,10 @@ int main(int argc, char** argv) {
     std::printf("{\"metric\": \"%s.max_us\", \"value\": %.3f}\n", scen, percentile_us(sorted, 1.0));
     std::printf("{\"metric\": \"%s.xruns_per_10k\", \"value\": %.3f}\n", scen,
                 10000.0 * static_cast<double>(late) / static_cast<double>(o.blocks));
-    const long all_wake_errors = wake_errors + r->wake_errors.load();
     std::printf("{\"correctness\": %s, \"detail\": \"%s: %ld blocks, %ld lost, %ld duplicate, "
-                "%ld late (xrun), %ld wake errors, engine %s\"}\n",
-                correct && all_wake_errors == 0 ? "true" : "false", scen, o.blocks, lost, duplicate,
-                late, all_wake_errors, engine_ok ? "exit 0" : "failed");
+                "%ld late (xrun), %ld skipped, %ld wake errors, engine %s\"}\n",
+                correct ? "true" : "false", scen, o.blocks, lost, duplicate, late, skipped,
+                all_wake_errors, engine_ok ? "exit 0" : "failed");
     munmap(mem, morns::bench::kRegionBytes);
     return 0;
 }

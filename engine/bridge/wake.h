@@ -9,8 +9,9 @@
 //     OS_CLOCK_MACH_ABSOLUTE_TIME, deadline) atomically compares *addr with expected
 //     and blocks only if equal. Returns >= 0 when woken or when the value already
 //     differs; -1 with ETIMEDOUT at the deadline; -1 with EINTR, EFAULT or ENOMEM on
-//     a spurious early return, after which the caller re-reads and retries
-//     (we retry EINTR and ENOMEM; EFAULT means a bad mapping here, so it is an error).
+//     a spurious or transient early return (the header says EFAULT can be
+//     transient under memory pressure), after which the caller re-reads and
+//     retries; we retry all three, bounded by the deadline.
 //     A deadline of 0 is EINVAL. We use the deadline variant rather than
 //     _with_timeout so that retries never stretch the budget.
 //   - os_sync_wake_by_address_any(addr, 4, ..._SHARED) wakes one waiter; it
@@ -46,6 +47,14 @@ int wake_one(std::atomic<uint32_t>* word) noexcept [[clang::nonblocking]];
 // Block while `*word == expected`, for at most `timeout_ns`. Returns at once if
 // the word already differs. Spurious early returns are retried until the
 // deadline. The only blocking call on the bridge's audio path.
+// Calling it from [[clang::nonblocking]] RT code: there is deliberately no
+// nonblocking wrapper. Each RT call site of the sanctioned wait suppresses the
+// effect check locally, so every such site stays visible in a grep:
+//   #pragma clang diagnostic push
+//   #pragma clang diagnostic ignored "-Wfunction-effects"
+//   auto r = morns::bridge::wait_while_equal_until(word, expected, deadline);
+//   #pragma clang diagnostic pop
+// (Plus the RTSan suppression for the same call, DESIGN §5.2 / §9.2, in M3.)
 WaitResult wait_while_equal(std::atomic<uint32_t>* word, uint32_t expected,
                             uint64_t timeout_ns) noexcept [[clang::blocking]];
 
