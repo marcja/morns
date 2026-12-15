@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-81e7",
+  "ticket": 33,
+  "time": "2026-12-14T16:00:30Z",
+  "kind": "wrong-assumption",
+  "what": "Logging friction (a tracked jsonl) after just done dirties the tree and invalidates the done marker",
+  "cost": "2m",
+  "cause": "Markers bind HEAD and a clean tree; friction.jsonl is tracked",
+  "fix": "Log friction before just done, or rerun just done after committing it; document the order in HARNESS"
+}

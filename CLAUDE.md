@@ -43,7 +43,9 @@ Read the log file named in a failure before rerunning with more output.
 On Linux (or `MORNS_PORTABLE=1`), `just check` runs a **portable subset**: `build` and `test`
 print `SKIP` and the last line says `(portable subset)`. CI's macOS runner covers the rest.
 
-Coming with #33, not built yet: `just done <ticket>` and `just blocked <ticket> "<reason>"`.
+Ending a ticket: commit, then `just done <n>` (runs the done-when and `just check`, writes
+`out/tickets/<n>.json`) or `just blocked <n> "<reason>"`, then say `TICKET DONE #<n>` or
+`TICKET BLOCKED #<n>`. The Stop/handback gate checks the marker against HEAD and a clean tree.
 
 ## Working a ticket
 
