@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-3392",
+  "ticket": 26,
+  "time": "2026-12-14T22:15:12Z",
+  "kind": "wrong-assumption",
+  "what": "Reference image build failed on linux/amd64: norns matron ssd1322.h includes arm_neon.h",
+  "cost": "1 failed CI run (49392145309) plus a Dockerfile fix",
+  "cause": "image was only ever built on arm64 locally",
+  "fix": "Dockerfile stubs ssd1322 (no-op) when uname -m is not aarch64"
+}

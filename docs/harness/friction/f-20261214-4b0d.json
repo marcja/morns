@@ -1,0 +1,10 @@
+{
+  "id": "f-20261214-4b0d",
+  "ticket": 26,
+  "time": "2026-12-14T21:03:04Z",
+  "kind": "env",
+  "what": "Worktree dir vanished mid-task; cd with 2>/dev/null silently ran checkout in main checkout",
+  "cost": "~5 min recovering (restored main, new worktree)",
+  "cause": "agent worktree removed after env change",
+  "fix": "use cd ... || exit; verify pwd"
+}

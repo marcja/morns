@@ -10,7 +10,8 @@
 #  - SuperCollider and sc3-plugins build from the submodules, not tarballs;
 #  - libgpiod comes from Debian (1.6.2) instead of a 1.6.4 source build;
 #    matron only links it, the headless image has no GPIO;
-#  - matron/wscript loses -mfpu=neon (ARM32-only; DESIGN §9.1), by sed below.
+#  - matron/wscript loses -mfpu=neon (ARM32-only; DESIGN §9.1), by sed below;
+#  - off arm64, the SSD1322 panel driver is stubbed out (needs <arm_neon.h>; headless anyway).
 # Works with the legacy builder (DOCKER_BUILDKIT=0): colima has no buildx.
 #
 # Path-lint note (#9): the norns home path appears in this directory's files
@@ -68,6 +69,23 @@ RUN useradd -m -d "$NORNS_HOME" we
 
 # norns v2.9.4 (the third_party/norns pin), unmodified but for -mfpu=neon.
 COPY norns $NORNS_HOME/norns
+# Non-arm64 (linux/amd64 CI, DESIGN §9.1): ssd1322 is the SPI OLED driver, whose header includes
+# <arm_neon.h> and whose update path is NEON. The headless image never drives a panel, so there
+# swap ssd1322.c for no-op stubs and drop the include. A no-op on arm64 (compiled as upstream).
+RUN if [ "$(uname -m)" != aarch64 ]; then \
+      cd "$NORNS_HOME/norns/matron/src/hardware/screen" && \
+      sed -i '/#include <arm_neon.h>/d' ssd1322.h && \
+      printf '%s\n' '#include "ssd1322.h"' \
+        'void ssd1322_init() {}' 'void ssd1322_deinit() {}' 'void ssd1322_refresh() {}' \
+        'void ssd1322_update(cairo_surface_t *s, bool t) { (void)s; (void)t; }' \
+        'void ssd1322_set_brightness(uint8_t b) { (void)b; }' \
+        'void ssd1322_set_contrast(uint8_t c) { (void)c; }' \
+        'void ssd1322_set_display_mode(ssd1322_display_mode_t m) { (void)m; }' \
+        'void ssd1322_set_gamma(double g) { (void)g; }' \
+        'void ssd1322_set_refresh_rate(uint8_t h) { (void)h; }' \
+        'uint8_t *ssd1322_resize_buffer(size_t n) { (void)n; return 0; }' > ssd1322.c; \
+    fi
+
 RUN cd "$NORNS_HOME/norns" && \
     sed -i "s/, '-mfpu=neon'\]/]/" matron/wscript && \
     ! grep -q "'-mfpu=neon'" matron/wscript && \
