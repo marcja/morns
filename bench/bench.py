@@ -36,6 +36,7 @@ bench/results/<git-sha>-<machine-id>.json (override dir: BENCH_RESULTS_DIR;
 baselines dir: BENCH_BASELINES_DIR). Python 3 standard library only.
 """
 import json
+import math
 import os
 import platform
 import re
@@ -107,12 +108,21 @@ def run_suite(suite, args, runs):
                 obj = json.loads(line)
             except ValueError:
                 die("suite %s printed non-JSON line: %s" % (suite, line[:200]))
+            if not isinstance(obj, dict):
+                die("suite %s printed a non-object line: %s" % (suite, line[:200]))
             if "metric" in obj:
-                samples.setdefault("%s.%s" % (suite, obj["metric"]), []).append(float(obj["value"]))
-            elif "correctness" in obj:
+                v = obj.get("value")
+                if not isinstance(obj["metric"], str) or isinstance(v, bool) or not isinstance(v, (int, float)):
+                    die("suite %s printed a malformed metric line: %s" % (suite, line[:200]))
+                if not math.isfinite(v):
+                    die("suite %s printed a non-finite value: %s" % (suite, line[:200]))
+                samples.setdefault("%s.%s" % (suite, obj["metric"]), []).append(float(v))
+            elif isinstance(obj.get("correctness"), bool):
                 seen_correct = True
-                correct = correct and bool(obj["correctness"])
+                correct = correct and obj["correctness"]
                 detail = str(obj.get("detail", ""))
+            else:
+                die("suite %s printed an unrecognized line: %s" % (suite, line[:200]))
     if not seen_correct:
         correct = False
     return samples, correct, detail
@@ -190,16 +200,23 @@ def main(argv):
         vals = samples.get(name)
         base = baselines.get(name)
         if vals is None:
-            lines.append("BENCH %s = missing   target %s   FAIL   (metric not produced by suite)" % (name, spec.get("op", "?")))
+            op = spec.get("op", "<=")
+            if op not in ("<=", ">="):
+                die("bad op %r for %s" % (op, name))
+            lim = effective_limit(spec, base)
+            lines.append("BENCH %s = missing   target %s %s   FAIL   (metric not produced by suite)" % (name, op, fmt(lim) if lim is not None else "?"))
             failed += 1
             continue
         med = statistics.median(vals)
         spread = max(vals) - min(vals)
         rel = spread / abs(med) if med else (0.0 if spread == 0 else float("inf"))
         bdesc = "baseline %s" % fmt(base) if base is not None else "no baseline"
-        status, tdesc = "PASS", "none"
+        status, tdesc = "", "no target"
         if spec is not None:
             op = spec.get("op", "<=")
+            if op not in ("<=", ">="):
+                die("bad op %r for %s" % (op, name))
+            status = "PASS"
             limit = effective_limit(spec, base)
             tdesc = "%s %s" % (op, fmt(limit) if limit is not None else "?")
             if limit is None:
@@ -208,14 +225,12 @@ def main(argv):
                 status = "NOISY"
             elif (op == "<=" and med > limit) or (op == ">=" and med < limit):
                 status = "FAIL"
-            elif op not in ("<=", ">="):
-                die("bad op %r for %s" % (op, name))
         if status == "FAIL":
             failed += 1
         elif status == "NOISY":
             noisy += 1
         results[name] = {"median": med, "spread": spread, "runs": vals, "status": status}
-        lines.append("BENCH %s = %s   target %s   %s   (%s, spread %s)" % (name, fmt(med), tdesc, status, bdesc, fmt(spread)))
+        lines.append("BENCH %s = %s   %s   %s(%s, spread %s)" % (name, fmt(med), ("target " + tdesc) if spec is not None else tdesc, (status + "   ") if status else "", bdesc, fmt(spread)))
 
     cstat = "PASS" if correct else "FAIL"
     lines.append("BENCH correctness = %s   %s" % ("; ".join(d for d in details if d) or "no detail", cstat))

@@ -10,7 +10,7 @@ cd "$root" || exit 1
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/bench.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fail=0
-err() { echo "tests/bench/run.sh:1: error: $*"; fail=1; }
+err() { echo "tests/bench/run.sh: error: $*"; fail=1; }
 bench() { python3 -B bench/bench.py "$@"; }
 export BENCH_RESULTS_DIR="$tmp/results" BENCH_BASELINES_DIR="$tmp/baselines"
 
@@ -64,6 +64,40 @@ bench no-such-suite >/dev/null 2>&1; rc=$?
 [ $rc -ne 0 ] || err "unknown suite exited 0"
 bench selftest --target "$tmp/missing.json" >/dev/null 2>&1; rc=$?
 [ $rc -ne 0 ] || err "missing target file exited 0"
+
+# Suite-driven error paths. mk <name> <suite args...> writes a target with suite_args.
+mk() {
+  n=$1; shift
+  a=""; for x in "$@"; do a="$a${a:+, }\"$x\""; done
+  printf '{"suite": "selftest", "suite_args": [%s], "metrics": {"selftest.alpha.value": {"op": "<=", "limit": 15}}}\n' "$a" > "$tmp/$n.json"
+}
+mk cfalse --correctness false
+out=$(bench selftest --target "$tmp/cfalse.json" 2>&1); rc=$?
+[ $rc = 1 ] || err "correctness false exited $rc, want 1"
+case $(printf '%s\n' "$out" | tail -n 1) in
+  "BENCH RESULT: FAIL (0 of 1 targets failed; 0 noisy; correctness FAIL)") ;;
+  *) err "correctness false RESULT wrong: $out" ;;
+esac
+mk cnone --correctness none
+out=$(bench selftest --target "$tmp/cnone.json" 2>&1); rc=$?
+[ $rc = 1 ] || err "no correctness line exited $rc, want 1"
+printf '%s\n' "$out" | tail -n 1 | /usr/bin/grep -q 'correctness FAIL' || err "no correctness line not FAIL: $out"
+mk omit --omit alpha.value
+out=$(bench selftest --target "$tmp/omit.json" 2>&1); rc=$?
+[ $rc = 1 ] || err "missing metric exited $rc, want 1"
+printf '%s\n' "$out" | /usr/bin/grep -Eq 'selftest\.alpha\.value = missing +target <= 15 +FAIL' || err "missing metric line wrong: $out"
+for bad in 'not json' '{"metric": "a.b", "value": NaN}' '{"metric": "a.b", "value": Infinity}' '5' '[1]' '{"metric": "a.b"}' '{"metric": "a.b", "value": true}' '{"correctness": "yes"}' '{"other": 1}'; do
+  mk bad --emit "$(printf '%s' "$bad" | sed 's/"/\\"/g')"
+  out=$(bench selftest --target "$tmp/bad.json" 2>&1); rc=$?
+  [ $rc = 2 ] || err "bad line '$bad' exited $rc, want 2"
+  case $out in *Traceback*) err "bad line '$bad' crashed: $out" ;; esac
+done
+# Bad op dies; metrics without a target say "no target".
+echo '{"metrics": {"selftest.alpha.value": {"op": "<", "limit": 15}}}' > "$tmp/op.json"
+bench selftest --target "$tmp/op.json" >/dev/null 2>&1; rc=$?
+[ $rc = 2 ] || err "bad op exited $rc, want 2"
+out=$(bench selftest 2>&1) || err "no-target run failed: $out"
+printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.beta\.value = 20 +no target +\(no baseline' || err "no-target line wrong: $out"
 
 [ $fail = 0 ] && echo "bench: ok"
 exit $fail
