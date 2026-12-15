@@ -2,6 +2,7 @@
 // Usage: bridge-host [--blocks N] [--frames F] [--rate HZ] [--budget-pct P]
 //                    [--warmup W] [--mechanism os_sync]
 //                    [--stall-at SEQ --stall-ms MS]   (test hook: stall the engine once)
+//                    [--crash-at SEQ]                 (test hook: engine exits at SEQ)
 // Creates a POSIX shm region (/morns-<pid>-wake, DESIGN §5.2), spawns
 // bridge-engine (found next to this binary) with the name, and plays a host
 // audio thread: every F frames at HZ (paced with mach_wait_until) it bumps the
@@ -54,7 +55,7 @@ struct Options {
     long budget_pct = 35;
     long warmup = 100;
     std::string mechanism = "os_sync";
-    long stall_at = 0, stall_ms = 0;
+    long stall_at = 0, stall_ms = 0, crash_at = 0;
     uint64_t period_ns = 0, period = 0, budget = 0; // derived; period/budget in ticks
 };
 
@@ -94,6 +95,8 @@ Options parse(int argc, char** argv) {
             o.warmup = parse_long(v, "--warmup");
         else if (a == "--stall-at")
             o.stall_at = parse_long(v, "--stall-at");
+        else if (a == "--crash-at")
+            o.crash_at = parse_long(v, "--crash-at");
         else if (a == "--stall-ms")
             o.stall_ms = parse_long(v, "--stall-ms");
         else if (a == "--mechanism")
@@ -176,6 +179,7 @@ int main(int argc, char** argv) {
     r->period_ticks = period;
     r->stall_at = static_cast<uint32_t>(o.stall_at);
     r->stall_ms = static_cast<uint32_t>(o.stall_ms);
+    r->crash_at = static_cast<uint32_t>(o.crash_at);
 
     // Spawn the engine.
     std::string exe = engine_path();
@@ -202,9 +206,14 @@ int main(int argc, char** argv) {
         die("thread_policy_set failed (time-constraint)");
 
     // The host audio thread: from here to the end of the loop nothing allocates.
-    uint32_t seen = 0; // last reply value observed
+    uint32_t seen = 0;                                    // last reply value observed
+    const uint64_t slice = wake::ns_to_ticks(10'000'000); // engine liveness check, once late
+    int status = 0;
+    bool reaped = false; // the engine exited (crashed) during the run
+    long done = 0;       // blocks issued
     uint64_t next = mach_absolute_time() + period;
-    for (long b = 0; b < o.blocks; ++b) {
+    for (long b = 0; b < o.blocks && !reaped; ++b) {
+        done = b + 1;
         mach_wait_until(next);
         next += period;
         const uint32_t seq = static_cast<uint32_t>(b + 1);
@@ -227,9 +236,20 @@ int main(int argc, char** argv) {
                 answered = true;
                 break;
             }
-            if (wake::wait_while_equal_until(&r->reply, got, t0 + give_up) !=
-                wake::WaitResult::changed)
+            // Within the budget, one wait. Once late, wait in 10 ms slices and
+            // check the engine is still alive, so a crash ends the run at once.
+            const uint64_t now = mach_absolute_time();
+            if (now >= t0 + give_up)
                 break;
+            uint64_t until = now < deadline ? deadline : std::min(now + slice, t0 + give_up);
+            wake::WaitResult w = wake::wait_while_equal_until(&r->reply, got, until);
+            if (w == wake::WaitResult::error)
+                break;
+            if (w == wake::WaitResult::timed_out && until > deadline &&
+                waitpid(child, &status, WNOHANG) == child) {
+                reaped = true; // the engine is gone: stop here
+                break;
+            }
         }
         const uint64_t t1 = mach_absolute_time();
         rtt[static_cast<size_t>(b)] = t1 - t0;
@@ -239,46 +259,65 @@ int main(int argc, char** argv) {
             next = t1 + period;
     }
 
-    // Let the final reply land, then stop the engine.
-    const uint32_t last_seq = static_cast<uint32_t>(o.blocks);
-    const uint64_t drain = mach_absolute_time() + wake::ns_to_ticks(200'000'000);
-    for (uint32_t cur = r->reply.load(); cur != last_seq; cur = r->reply.load())
-        if (wake::wait_while_equal_until(&r->reply, cur, drain) != wake::WaitResult::changed)
-            break;
-    r->stop.store(1, std::memory_order_release);
-    // A distinct value, so the engine's wait returns now and sees `stop`.
-    r->request.store(last_seq + 1, std::memory_order_release);
-    wake::wake_one(&r->request);
-    // Bounded reap: give the engine 2 s to exit, then kill it and report it failed.
-    int status = 0;
-    bool reaped = false;
-    for (int i = 0; i < 2000 && !reaped; ++i) {
-        pid_t w = waitpid(child, &status, WNOHANG);
-        if (w == child)
-            reaped = true;
-        else if (w < 0 && errno != EINTR)
-            break;
-        else
-            usleep(1000);
+    const bool crashed = reaped; // the engine exited before we asked it to
+    bool hung = false;
+    if (!crashed) {
+        // Let the final reply land, then stop the engine.
+        const uint32_t last_seq = static_cast<uint32_t>(o.blocks);
+        const uint64_t drain = mach_absolute_time() + wake::ns_to_ticks(200'000'000);
+        for (uint32_t cur = r->reply.load(); cur != last_seq; cur = r->reply.load())
+            if (wake::wait_while_equal_until(&r->reply, cur, drain) != wake::WaitResult::changed)
+                break;
+        r->stop.store(1, std::memory_order_release);
+        // A distinct value, so the engine's wait returns now and sees `stop`.
+        r->request.store(last_seq + 1, std::memory_order_release);
+        wake::wake_one(&r->request);
+        // Bounded reap: give the engine 2 s to exit, then kill it and report it failed.
+        for (int i = 0; i < 2000 && !reaped; ++i) {
+            pid_t w = waitpid(child, &status, WNOHANG);
+            if (w == child)
+                reaped = true;
+            else if (w < 0 && errno != EINTR)
+                break;
+            else
+                usleep(1000);
+        }
+        if (!reaped) {
+            hung = true;
+            kill(child, SIGKILL);
+            waitpid(child, nullptr, 0);
+        }
     }
-    if (!reaped) {
-        kill(child, SIGKILL);
-        waitpid(child, nullptr, 0);
-    }
+    char engine_desc[48];
+    if (hung)
+        std::snprintf(engine_desc, sizeof engine_desc, "hung (killed)");
+    else if (WIFEXITED(status))
+        std::snprintf(engine_desc, sizeof engine_desc, "%sexit %d", crashed ? "crashed, " : "",
+                      WEXITSTATUS(status));
+    else if (WIFSIGNALED(status))
+        std::snprintf(engine_desc, sizeof engine_desc, "%ssignal %d", crashed ? "crashed, " : "",
+                      WTERMSIG(status));
+    else
+        std::snprintf(engine_desc, sizeof engine_desc, "unknown status");
 
     const long answered = r->answered.load();
     const long skipped = r->skipped.load();
     // Every request is either answered or skipped (superseded while late);
-    // anything else was lost by the protocol.
+    // anything else (including blocks never issued after a crash) was lost.
     const long accounted = answered + skipped;
     const long lost = o.blocks - std::min<long>(accounted, o.blocks);
     if (accounted > o.blocks)
         duplicate += accounted - o.blocks;
-    const bool engine_ok = reaped && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    const bool engine_ok = !crashed && !hung && WIFEXITED(status) && WEXITSTATUS(status) == 0;
     const long all_wake_errors = wake_errors + r->wake_errors.load();
     const bool correct = lost == 0 && duplicate == 0 && engine_ok && all_wake_errors == 0;
 
-    std::vector<uint64_t> sorted(rtt.begin() + o.warmup, rtt.end());
+    // Timing over the blocks actually issued, past warmup (all of them if a
+    // crash came first; a 0 placeholder if none were).
+    const long from = done > o.warmup ? o.warmup : 0;
+    std::vector<uint64_t> sorted(rtt.begin() + from, rtt.begin() + done);
+    if (sorted.empty())
+        sorted.push_back(0);
     std::sort(sorted.begin(), sorted.end());
     char scen[64];
     std::snprintf(scen, sizeof scen, "wake.%s.h%ld", o.mechanism.c_str(), o.frames);
@@ -292,7 +331,7 @@ int main(int argc, char** argv) {
     std::printf("{\"correctness\": %s, \"detail\": \"%s: %ld blocks, %ld lost, %ld duplicate, "
                 "%ld late (xrun), %ld skipped, %ld wake errors, engine %s\"}\n",
                 correct ? "true" : "false", scen, o.blocks, lost, duplicate, late, skipped,
-                all_wake_errors, engine_ok ? "exit 0" : "failed");
+                all_wake_errors, engine_desc);
     munmap(mem, morns::bench::kRegionBytes);
     return 0;
 }

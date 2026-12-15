@@ -94,6 +94,8 @@ int main(int argc, char** argv) {
             continue;
         if (seq - last > 1) // superseded while we were late: an xrun, not a protocol error
             r->skipped.fetch_add(seq - last - 1, std::memory_order_relaxed);
+        if (seq == r->crash_at) // test hook (bridge-host --crash-at)
+            _exit(3);
         if (seq == r->stall_at) // test hook (bridge-host --stall-at/--stall-ms)
             mach_wait_until(mach_absolute_time() + wake::ns_to_ticks(r->stall_ms * 1'000'000ull));
         run_stub_blocks(r, phase);

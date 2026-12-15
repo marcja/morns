@@ -21,4 +21,12 @@ if(APPLE)
     PASS_REGULAR_EXPRESSION "\"correctness\": true"
     FAIL_REGULAR_EXPRESSION "\"correctness\": false;xruns_per_10k\", \"value\": 0\\.000"
     TIMEOUT 60)
+
+  # An engine that dies mid-run must end the run within seconds (not 1 s per
+  # remaining block) with correctness false and the engine's exit status.
+  add_test(NAME bridge_bench_crash COMMAND bridge-host --blocks 300 --warmup 10 --crash-at 50)
+  set_tests_properties(bridge_bench_crash PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "\"correctness\": false.*engine crashed, exit 3"
+    TIMEOUT 5)
 endif()

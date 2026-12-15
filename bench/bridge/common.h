@@ -21,6 +21,7 @@ struct Region {
     uint64_t period_ticks; // host block period in mach ticks
     uint32_t stall_at;     // test hook: engine stalls before answering this sequence (0: never)
     uint32_t stall_ms;     // test hook: for this long
+    uint32_t crash_at;     // test hook: engine _exit(3)s on this sequence (0: never)
     // Each wake word on its own cache line (Apple Silicon lines are 128 bytes).
     alignas(128) std::atomic<uint32_t> request; // sequence of the latest host block
     alignas(128) std::atomic<uint32_t> reply;   // sequence the engine last answered
