@@ -1,0 +1,7 @@
+{
+  "suite": "selftest",
+  "metrics": {
+    "selftest.alpha.value": {"op": "<=", "limit": 15},
+    "selftest.beta.value": {"op": ">=", "limit": 15}
+  }
+}

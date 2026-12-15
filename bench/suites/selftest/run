@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# selftest suite: deterministic fake metrics for tests/bench/run.sh (ticket #68).
+# Usage: run [--spread <fraction>]. BENCH_RUN (0-based, set by bench.py) picks a
+# fixed offset from a pattern whose median is 0, so the median of each metric is
+# exact and its relative spread is 2 * <fraction> (default 0.01).
+set -u
+spread=0.01
+if [ "${1:-}" = "--spread" ]; then spread=${2:?--spread needs a value}; fi
+run=${BENCH_RUN:-0}
+awk -v run="$run" -v s="$spread" 'BEGIN {
+  split("0 -1 1 -0.5 0.5 -0.25 0.25", o, " ")
+  d = o[(run % 7) + 1] * s
+  printf "{\"metric\": \"alpha.value\", \"value\": %.6f}\n", 10 * (1 + d)
+  printf "{\"metric\": \"beta.value\", \"value\": %.6f}\n", 20 * (1 + d)
+  print "{\"correctness\": true, \"detail\": \"selftest: 2 scenarios match\"}"
+}'
