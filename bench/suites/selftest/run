@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# selftest suite: deterministic fake metrics for tests/bench/run.sh (ticket #68).
+# Usage: run [--spread <fraction>] [--correctness true|false|none] [--omit <metric>]
+# [--emit <raw line>] (the last three drive the runner's error-path tests). BENCH_RUN (0-based, set by bench.py) picks a
+# fixed offset from a pattern whose median is 0, so the median of each metric is
+# exact and its relative spread is 2 * <fraction> (default 0.01).
+set -u
+spread=0.01 correct=true omit="" extra=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --spread) spread=${2:?--spread needs a value}; shift 2 ;;
+    --correctness) correct=${2:?--correctness needs true|false|none}; shift 2 ;;
+    --omit) omit=${2:?--omit needs a metric}; shift 2 ;;
+    --emit) extra=${2:?--emit needs a raw line}; shift 2 ;;
+    *) echo "selftest: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+run=${BENCH_RUN:-0}
+[ -z "$extra" ] || printf '%s\n' "$extra"
+awk -v run="$run" -v s="$spread" -v c="$correct" -v omit="$omit" 'BEGIN {
+  split("0 -1 1 -0.5 0.5 -0.25 0.25", o, " ")
+  d = o[(run % 7) + 1] * s
+  if (omit != "alpha.value") printf "{\"metric\": \"alpha.value\", \"value\": %.6f}\n", 10 * (1 + d)
+  if (omit != "beta.value") printf "{\"metric\": \"beta.value\", \"value\": %.6f}\n", 20 * (1 + d)
+  if (c != "none") printf "{\"correctness\": %s, \"detail\": \"selftest: 2 scenarios match\"}\n", c
+}'

@@ -124,3 +124,8 @@ check-portable:
 # Remove the build tree (keeps ccache and the shared source cache).
 clean:
     rm -rf {{build_dir}}
+
+# Performance benchmark (DESIGN 9.5): `just bench [suite] [--target spec] [--runs N]`;
+# ends with BENCH RESULT: PASS|FAIL and exits non-zero on FAIL. `just bench --machine-id` prints the id.
+bench *args:
+    python3 -B bench/bench.py {{args}}
