@@ -21,10 +21,10 @@ index ad5ea5b..de6b985 100644
  if (AUDIOAPI STREQUAL jack)
  	# here we check for JACK metadata API
 diff --git a/include/server/SC_WorldOptions.h b/include/server/SC_WorldOptions.h
-index 9c64b39..52c7e09 100644
+index 9c64b39..86e421c 100644
 --- a/include/server/SC_WorldOptions.h
 +++ b/include/server/SC_WorldOptions.h
-@@ -117,3 +117,12 @@ SCSYNTH_DLLEXPORT_C bool World_SendPacketWithContext(struct World* inWorld, int
+@@ -117,3 +117,14 @@ SCSYNTH_DLLEXPORT_C bool World_SendPacketWithContext(struct World* inWorld, int
  SCSYNTH_DLLEXPORT_C int World_CopySndBuf(struct World* world, uint32 index, struct SndBuf* outBuf, bool onlyIfChanged,
                                           bool* didChange);
  SCSYNTH_DLLEXPORT_C int scprintf(const char* fmt, ...);
@@ -34,7 +34,9 @@ index 9c64b39..52c7e09 100644
 +// mNumInputs/mNumOutputs non-interleaved channels (in may be null with no
 +// inputs). inSampleCount is the caller's sample counter at the block's first
 +// frame; scheduled bundles run on it, anchored to wall clock. Returns false if
-+// inWorld has no morns driver.
++// inWorld has no morns driver. out must not be null. Call it from one thread
++// only, and stop calling it before World_Cleanup: cleanup deletes the driver
++// under mDriverLock without syncing with the caller.
 +SCSYNTH_DLLEXPORT_C bool World_RunBlock(struct World* inWorld, const float* const* in, float* const* out,
 +                                        int64 inSampleCount);
 diff --git a/server/scsynth/CMakeLists.txt b/server/scsynth/CMakeLists.txt
@@ -80,10 +82,10 @@ index a95e915..a1b9f71 100644
  #    define SC_AUDIO_API SC_AUDIO_API_COREAUDIOIPHONE
 diff --git a/server/scsynth/SC_Morns.cpp b/server/scsynth/SC_Morns.cpp
 new file mode 100644
-index 0000000..9efa589
+index 0000000..e52820b
 --- /dev/null
 +++ b/server/scsynth/SC_Morns.cpp
-@@ -0,0 +1,204 @@
+@@ -0,0 +1,215 @@
 +/*
 +    morns audio driver: an externally clocked driver for an embedded scsynth.
 +    Modeled on SC_AU.cpp (setup returns fixed values, start/stop are no-ops)
@@ -115,9 +117,11 @@ index 0000000..9efa589
 +// clock (sclang stamps bundles with wall clock + server latency). A
 +// delay-locked loop (SC_TimeDLL) smooths the wall-clock time of each block,
 +// so a burst of blocks computed back to back doesn't pull time back. A jump in
-+// the sample counter advances time by the skipped samples. If wall clock and
-+// the smoothed time drift apart by more than kResyncSecs (the host stopped
-+// calling, or ran far ahead), the loop resyncs to wall clock.
++// the sample counter advances time by the skipped samples. The DLL alone would
++// take ~13 s to absorb a lag, so the loop resyncs to wall clock when time falls
++// behind it by more than kResyncBehindSecs (the host stopped calling: bundles
++// would run late) or runs ahead of it by more than kResyncAheadSecs. The bounds
++// are asymmetric: bursts only put blocks ahead of wall clock, never behind.
 +
 +#if SC_AUDIO_API == SC_AUDIO_API_MORNS
 +
@@ -134,8 +138,14 @@ index 0000000..9efa589
 +namespace {
 +const double kMornsSampleRate = 48000.;
 +const int kMornsBlockSize = 64;
-+// More than the longest burst a host buffer causes (8192 frames at 44.1 kHz is 186 ms).
-+const double kResyncSecs = 0.25;
++// Behind: a stall the host-callback jitter can't explain, and well under
++// Crone's 50 ms server latency, so a bundle never runs more than 20 ms after
++// its stamp. With host buffers over ~40 ms the DLL drifts toward the middle of
++// each burst and this may resync (a forward step of about 20 ms) now and then.
++const double kResyncBehindSecs = 0.02;
++// Ahead: more than the longest burst a host buffer causes (8192 frames at
++// 44.1 kHz is 186 ms).
++const double kResyncAheadSecs = 0.25;
 +
 +inline double oscTimeSecondsNow() { return (uint64)OSCTime(getTime()) * kOSCtoSecs; }
 +}
@@ -198,7 +208,8 @@ index 0000000..9efa589
 +        Resync(now, sampleCount);
 +    } else {
 +        mSkippedSecs += (double)(sampleCount - mNextSampleCount) / mSampleRate;
-+        if (std::fabs(now - (mDLL.NextPeriodTime() + mSkippedSecs)) > kResyncSecs)
++        double behind = now - (mDLL.NextPeriodTime() + mSkippedSecs);
++        if (behind > kResyncBehindSecs || behind < -kResyncAheadSecs)
 +            Resync(now, sampleCount);
 +        else
 +            mDLL.Update(now - mSkippedSecs);
@@ -263,6 +274,8 @@ index 0000000..9efa589
 +        world->mBufCounter++;
 +        mOSCbuftime = nextTime;
 +    } catch (std::exception& exc) {
++        // scprintf runs here on the host's audio thread: the engine's
++        // SetPrintFunc must be RT-safe (e.g. write to a lock-free ring).
 +        scprintf("SC_MornsAudioDriver: exception in real time: %s\n", exc.what());
 +    } catch (...) {
 +        scprintf("SC_MornsAudioDriver: unknown exception in real time\n");

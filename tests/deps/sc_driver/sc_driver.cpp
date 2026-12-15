@@ -7,8 +7,14 @@
  *   3. After a 600 ms stall (host stopped calling), a bundle stamped
  *      now + 50 ms runs about 37 blocks later in a burst: oscTime resyncs to
  *      wall clock rather than lagging it.
- *   4. A jump in the sample counter (30 blocks) advances oscTime by 30 blocks.
- * Neither bundle is reported late. Usage: deps_sc_driver <ugen plugin dir>.
+ *   4. A jump in the sample counter (30 blocks skipped) advances oscTime by
+ *      30 blocks (40 ms).
+ *   5. After a 150 ms stall with a contiguous counter (under the 0.25 s that
+ *      covers bursts ahead of wall clock), a bundle stamped now + 50 ms still
+ *      runs about 37 blocks later: time resyncs forward instead of lagging.
+ * The bounds widen by the wall time the test thread spent (preemption on a
+ * loaded CI runner shifts the result by that much). No bundle is reported
+ * late. Usage: deps_sc_driver <ugen plugin dir>.
  * Prints one "ok" line per check; exits non-zero on any failure. */
 #include "SC_World.h"
 #include "SC_WorldOptions.h"
@@ -78,6 +84,14 @@ static float gIn[2][64], gOut[2][64];
 static const float* const gIns[2] = {gIn[0], gIn[1]};
 static float* const gOuts[2] = {gOut[0], gOut[1]};
 
+static double wallSecs() {
+    using namespace std::chrono;
+    return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+
+// Blocks (1.333 ms each) that <secs> of wall time can shift a result by.
+static int blocksIn(double secs) { return (int)(secs * 48000. / 64.) + 1; }
+
 // Runs blocks from *sample until control bus <bus> reads 1; returns the
 // number of blocks run (the firing block included), or -1 after <limit>.
 static int blocksUntilSet(World* world, int64 sample, int bus, int limit) {
@@ -132,26 +146,47 @@ int main(int argc, char** argv) {
 
     // 3. stall, then a bundle 50 ms ahead (2400 samples = 37.5 blocks)
     std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    double t0 = wallSecs();
     if (!sendCSetAt(world, oscTimeIn(0.05), 0, 1.f))
         return fail("World_SendPacket failed");
     int n = blocksUntilSet(world, sample, 0, 1000);
+    int slack = blocksIn(wallSecs() - t0);
     sample += 64 * (n > 0 ? n : 0);
-    printf("bundle at +50 ms after a stall ran in block %d\n", n);
-    if (n < 34 || n > 41)
-        return fail("bundle after a stall did not run 34-41 blocks later");
+    printf("bundle at +50 ms after a 600 ms stall ran in block %d (slack %d)\n", n, slack);
+    if (n < 34 - slack || n > 41)
+        return fail("bundle after a 600 ms stall did not run about 38 blocks later");
     printf("ok after a 600 ms stall: bundle at +50 ms ran in block %d\n", n);
 
-    // 4. a 30-block jump in the sample counter counts as 40 ms of time
+    // 4. skip 30 blocks (40 ms) in the sample counter after a resync block
     std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    t0 = wallSecs();
     World_RunBlock(world, gIns, gOuts, sample); // resync after the stall
     sample += 64;
     if (!sendCSetAt(world, oscTimeIn(0.05), 1, 1.f))
         return fail("World_SendPacket failed");
-    n = blocksUntilSet(world, sample + 64 * 29, 1, 1000);
-    printf("bundle at +50 ms ran %d blocks after a 30-block counter jump\n", n);
-    if (n < 4 || n > 10)
+    int late = blocksIn(wallSecs() - t0); // a later stamp runs later
+    n = blocksUntilSet(world, sample + 64 * 30, 1, 1000);
+    slack = blocksIn(wallSecs() - t0);
+    sample += 64 * 30 + 64 * (n > 0 ? n : 0);
+    printf("bundle at +50 ms ran %d blocks after skipping 30 blocks (slack %d)\n", n, slack);
+    if (n < 4 - slack || n > 10 + late)
         return fail("a sample counter jump did not advance oscTime");
     printf("ok sample counter jump: bundle ran %d blocks later\n", n);
+
+    // 5. a 150 ms stall with a contiguous counter
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    World_RunBlock(world, gIns, gOuts, sample); // resync after the long stall
+    sample += 64;
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    t0 = wallSecs();
+    if (!sendCSetAt(world, oscTimeIn(0.05), 2, 1.f))
+        return fail("World_SendPacket failed");
+    n = blocksUntilSet(world, sample, 2, 1000);
+    slack = blocksIn(wallSecs() - t0);
+    printf("bundle at +50 ms after a 150 ms stall ran in block %d (slack %d)\n", n, slack);
+    if (n < 34 - slack || n > 41)
+        return fail("after a 150 ms stall oscTime lagged wall clock (bundle ran late)");
+    printf("ok after a 150 ms stall: bundle at +50 ms ran in block %d\n", n);
 
     if (logHas("late "))
         return fail("a bundle was reported late");

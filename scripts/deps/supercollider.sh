@@ -31,10 +31,10 @@ dep_build() {
   # at *build* time unless scapp*dir are empty; so take the build outputs,
   # linked with their final rpath and install name from the start.
   # libscsynth exports only SC's C API (World_*, World_RunBlock included,
-  # SetPrintFunc, scprintf), not
-  # the static libsndfile and Boost inside it: embedding it next to other
-  # copies of those (M0) can't clash. UGen plugins use the InterfaceTable and
-  # import nothing from it; sclang links its own static libsndfile.
+  # SetPrintFunc, scprintf), not the static libsndfile and Boost inside it:
+  # embedding it next to other copies of those (M0) can't clash. UGen plugins
+  # use the InterfaceTable and import nothing from it; sclang links its own
+  # static libsndfile.
   printf '%s\n' '_World_*' _SetPrintFunc _scprintf > "$BUILD/libscsynth.exports"
   # SC's bundled Boost 1.74 uses std::unary_function, which libc++ drops in
   # C++17 unless asked to keep it (a flag, not a patch).
