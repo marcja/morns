@@ -13,7 +13,10 @@ object per line on stdout and exits 0:
 The runner exports BENCH_RUN (0-based run index), passes the targets file's
 "suite_args" as arguments, and reports metrics as <suite>.<scenario>.<stat>.
 A metric's value is the median over runs; its spread is max - min; it is NOISY
-when spread / |median| exceeds the target's "noise" (default 0.10).
+only when the target limit lies within [min, max] of the runs (the verdict could
+flip between runs) and spread / |median| exceeds the target's "noise" (default
+0.10). When all runs are on one side of the limit it is PASS or FAIL as usual,
+however large the spread (#77).
 
 Targets file (bench/targets/*.json):
   {"suite": "...", "suite_args": [...],
@@ -221,7 +224,7 @@ def main(argv):
             tdesc = "%s %s" % (op, fmt(limit) if limit is not None else "?")
             if limit is None:
                 status = "FAIL"
-            elif rel > float(spec.get("noise", DEFAULT_NOISE)):
+            elif min(vals) <= limit <= max(vals) and rel > float(spec.get("noise", DEFAULT_NOISE)):
                 status = "NOISY"
             elif (op == "<=" and med > limit) or (op == ">=" and med < limit):
                 status = "FAIL"

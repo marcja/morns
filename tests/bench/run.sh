@@ -92,6 +92,15 @@ for bad in 'not json' '{"metric": "a.b", "value": NaN}' '{"metric": "a.b", "valu
   [ $rc = 2 ] || err "bad line '$bad' exited $rc, want 2"
   case $out in *Traceback*) err "bad line '$bad' crashed: $out" ;; esac
 done
+# Large spread, every run past the limit: FAIL (not NOISY). Straddling: NOISY (above).
+echo '{"suite_args": ["--spread", "0.5"], "metrics": {"selftest.alpha.value": {"op": "<=", "limit": 3, "noise": 0.05}}}' > "$tmp/past.json"
+out=$(bench selftest --target "$tmp/past.json" 2>&1); rc=$?
+[ $rc = 1 ] || err "large spread past limit exited $rc, want 1"
+printf '%s\n' "$out" | /usr/bin/grep -Eq 'selftest\.alpha\.value = .* FAIL ' || err "large spread past limit not FAIL: $out"
+# Large spread, every run on the passing side: PASS.
+echo '{"suite_args": ["--spread", "0.5"], "metrics": {"selftest.alpha.value": {"op": "<=", "limit": 99, "noise": 0.05}}}' > "$tmp/side.json"
+out=$(bench selftest --target "$tmp/side.json" 2>&1) || err "large spread on passing side failed: $out"
+printf '%s\n' "$out" | /usr/bin/grep -Eq 'selftest\.alpha\.value = .* PASS ' || err "large spread passing side not PASS: $out"
 # Bad op dies; metrics without a target say "no target".
 echo '{"metrics": {"selftest.alpha.value": {"op": "<", "limit": 15}}}' > "$tmp/op.json"
 bench selftest --target "$tmp/op.json" >/dev/null 2>&1; rc=$?
