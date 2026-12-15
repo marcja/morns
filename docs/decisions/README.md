@@ -31,6 +31,7 @@ Agents: read the records a ticket lists before starting. If a ticket needs a cho
 | [0024](0024-harness-merge-gate-push-rule-auto-capture.md) | Harness: merge-gate hook, narrowed push rule, automatic friction and token capture | Accepted |
 | [0025](0025-lua-clock-sample-counter.md) | Lua clock time base is the engine's 48 kHz sample counter, with an idle ticker (supersedes 0008 in part) | Accepted |
 | [0026](0026-stop-done-gate.md) | Harness: marker-based Stop/SubagentStop done gate | Accepted |
+| [0027](0027-bench-noisy-straddle.md) | Bench: a metric is NOISY only when its limit lies inside [min, max] of the runs | Proposed |
 
 ## Template
 
