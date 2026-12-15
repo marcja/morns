@@ -93,6 +93,19 @@ friction *args:
 ledger *args:
     python3 "{{justfile_directory()}}/scripts/harness_log.py" ledger "$@"
 
+# On a clean, committed tree, runs the ticket's done-when (read with gh) and
+# `just check`, then writes out/tickets/<n>.json bound to HEAD and the tree.
+# Record ticket <n> as done for the Stop gate (ADR 0026); exit 1 unless PASS.
+[positional-arguments]
+done ticket:
+    python3 -I -B .claude/hooks/done_gate.py done "$1"
+
+# e.g. just blocked 33 "waiting on decision #31"
+# Record ticket <n> as blocked for the Stop gate (ADR 0026), on a clean tree.
+[positional-arguments]
+blocked ticket reason:
+    python3 -I -B .claude/hooks/done_gate.py blocked "$1" "$2"
+
 # Build dependency sets (lua, liblo, libsndfile: `base`) into the shared cache
 # ~/.cache/morns/deps/<key>; one line per set, logs in out/logs/deps-<dep>.log.
 # Slow on a miss: run it in the background. `--check` never builds; `--prefix`

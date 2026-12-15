@@ -1,0 +1,8 @@
+["SubagentHandback"]
+{"type": "x", "message": "SubagentHandback"}
+{"type": "x", "message": {"content": "SubagentHandback"}}
+{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "SubagentHandback", "input": "string input"}]}}
+"SubagentHandback"
+{"type": "user", "message": {"role": "user", "content": "work ticket 8"}}
+{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "SubagentHandback", "input": {"message": "PR https://example.invalid/1\nTICKET DONE"}}]}}
+not json SubagentHandback
