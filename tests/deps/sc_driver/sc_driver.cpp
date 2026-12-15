@@ -90,7 +90,9 @@ static double wallSecs() {
 }
 
 // Blocks (1.333 ms each) that <secs> of wall time can shift a result by.
-static int blocksIn(double secs) { return (int)(secs * 48000. / 64.) + 1; }
+static int blocksIn(double secs) {
+    return (int)(secs * 48000. / 64.) + 1;
+}
 
 // Runs blocks from *sample until control bus <bus> reads 1; returns the
 // number of blocks run (the firing block included), or -1 after <limit>.
