@@ -1,0 +1,7 @@
+{
+  "ticket": 22,
+  "time": "2026-12-14T04:50:00Z",
+  "outcome": "merged",
+  "pr": 37,
+  "notes": "backfilled from GitHub (PR merge time); supersedes the pr-open record migrated from the coordinator log"
+}
