@@ -60,7 +60,7 @@ if(APPLE)
     COMMAND bridge-host --mechanism os_sync,mach_sem,spin --blocks 100 --warmup 10 --rate 4800)
   set_tests_properties(bridge_bench_all PROPERTIES
     LABELS bridge
-    PASS_REGULAR_EXPRESSION "wake\\.os_sync\\.h128\\.p99_us.*wake\\.mach_sem\\.h128\\.p99_us.*wake\\.spin\\.h128\\.fallback_pct.*\"correctness\": true"
+    PASS_REGULAR_EXPRESSION "wake\\.os_sync\\.h128\\.wi\\.p99_us.*wake\\.mach_sem\\.h128\\.wi\\.p99_us.*wake\\.spin\\.h128\\.wi\\.fallback_pct.*\"correctness\": true"
     FAIL_REGULAR_EXPRESSION "\"correctness\": false"
     TIMEOUT 60)
 
@@ -76,6 +76,61 @@ if(APPLE)
   # Unknown mechanisms (e.g. POSIX named semaphores, ruled out in DESIGN 5.2) are rejected.
   add_test(NAME bridge_bench_bad_mechanism COMMAND bridge-host --mechanism posix_sem)
   set_tests_properties(bridge_bench_bad_mechanism PROPERTIES
+    LABELS bridge
+    WILL_FAIL TRUE
+    TIMEOUT 10)
+
+  # Ticket #73: host blocks and the engine's own work interval.
+  # The full matrix in one run: a metric set per (block, work interval,
+  # mechanism) scenario and one correctness line for all of them.
+  add_test(NAME bridge_bench_matrix
+    COMMAND bridge-host --mechanism os_sync,mach_sem,spin --host-block 32,512
+            --work-interval on,off --blocks 40 --warmup 4)
+  set_tests_properties(bridge_bench_matrix PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "wake\\.spin\\.h32\\.wi\\.p99_us.*wake\\.spin\\.h32\\.nowi\\.p99_us.*wake\\.os_sync\\.h512\\.wi\\.p99_us.*wake\\.mach_sem\\.h512\\.nowi\\.p99_us.*\"correctness\": true"
+    FAIL_REGULAR_EXPRESSION "\"correctness\": false"
+    TIMEOUT 60)
+
+  # At 32 frames the engine still works in 64-frame blocks (ADR 0005), so the
+  # host wakes it on every other call; every wake runs inside a work interval.
+  add_test(NAME bridge_bench_h32_wakes_every_other
+    COMMAND bridge-host --host-block 32 --blocks 40 --warmup 4)
+  set_tests_properties(bridge_bench_h32_wakes_every_other PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "\"correctness\": true.*wake\\.os_sync\\.h32\\.wi: 40 host calls, 20 wakes, .*work interval 20/20"
+    TIMEOUT 60)
+
+  # Without the work interval the engine never starts one.
+  add_test(NAME bridge_bench_no_work_interval
+    COMMAND bridge-host --host-block 64 --work-interval off --blocks 40 --warmup 4)
+  set_tests_properties(bridge_bench_no_work_interval PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "\"correctness\": true.*wake\\.os_sync\\.h64\\.nowi: 40 host calls, 40 wakes, .*work interval off"
+    TIMEOUT 60)
+
+  # --seconds sizes each scenario by time: 0.2 s of 64-frame blocks is 150 calls.
+  add_test(NAME bridge_bench_seconds
+    COMMAND bridge-host --host-block 64 --seconds 0.2 --warmup 4)
+  set_tests_properties(bridge_bench_seconds PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "\"correctness\": true.*wake\\.os_sync\\.h64\\.wi: 150 host calls, 150 wakes"
+    TIMEOUT 60)
+
+  # --min-timed lengthens a short scenario to warmup + T wakes: 0.01 s of
+  # 512-frame blocks is 0 calls, raised to 4 + 20.
+  add_test(NAME bridge_bench_min_timed
+    COMMAND bridge-host --host-block 512 --seconds 0.01 --warmup 4 --min-timed 20)
+  set_tests_properties(bridge_bench_min_timed PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "\"correctness\": true.*wake\\.os_sync\\.h512\\.wi: 24 host calls, 24 wakes"
+    TIMEOUT 60)
+
+  # Host blocks the 64-frame engine block cannot tile, and unknown work
+  # interval settings, are rejected.
+  add_test(NAME bridge_bench_bad_host_block COMMAND bridge-host --host-block 96)
+  add_test(NAME bridge_bench_bad_work_interval COMMAND bridge-host --work-interval maybe)
+  set_tests_properties(bridge_bench_bad_host_block bridge_bench_bad_work_interval PROPERTIES
     LABELS bridge
     WILL_FAIL TRUE
     TIMEOUT 10)
