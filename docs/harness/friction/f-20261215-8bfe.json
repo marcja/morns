@@ -1,0 +1,10 @@
+{
+  "id": "f-20261215-8bfe",
+  "ticket": 69,
+  "time": "2026-12-15T05:06:03Z",
+  "kind": "docs",
+  "what": "Leading [[clang::nonblocking]] (as in tests/lints/fixtures/rt and engine/CLAUDE.md's phrasing) fails to compile with Apple clang: 'attribute cannot be applied to a declaration'",
+  "cost": "~3 min",
+  "cause": "nonblocking is a function-type attribute; it goes after the declarator: 'void f() [[clang::nonblocking]]'. The lint accepts either position, the fixtures show the wrong one",
+  "fix": "Show the trailing form in engine/CLAUDE.md and the lint-rt fixtures"
+}
