@@ -1,0 +1,10 @@
+{
+  "ticket": 72,
+  "time": "2026-12-18T02:19:57Z",
+  "start": "2026-12-18T01:39:54Z",
+  "end": "2026-12-18T02:19:57Z",
+  "outcome": "merged",
+  "pr": 87,
+  "rework": 1,
+  "notes": "Merge commit cb5fb91. 1 fix round: a spin-deadline test was flaky under load, 4 noise friction files were dropped, mach_sem notify was gated on sleeping. mach_sem had the best p99 (44 us at h128)."
+}
