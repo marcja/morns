@@ -1,0 +1,10 @@
+{
+  "id": "f-20261215-2263",
+  "ticket": "m0-ledger",
+  "time": "2026-12-15",
+  "kind": "wrong-assumption",
+  "what": "Parallel subagents share the session scratchpad. The #71 implementer's pr.md overwrote the #67 implementer's, and PR #78's body was briefly replaced with #71's until it was restored.",
+  "cost": "about 1 minute plus a restore",
+  "cause": "Generic scratch filenames in a shared directory.",
+  "fix": "Coordinator briefs now require unique names such as pr-<n>.md. Consider adding this to the HARNESS subagent-brief guidance."
+}

@@ -1,0 +1,10 @@
+{
+  "id": "f-20261215-5fa6",
+  "ticket": 69,
+  "time": "2026-12-15T05:06:03Z",
+  "kind": "wrong-assumption",
+  "what": "engine/sc_host/sc_world.h shadowed SuperCollider's SC_World.h: #include \"SC_World.h\" from sc_world.cpp found the local file (APFS is case-insensitive), so World was incomplete",
+  "cost": "~3 min",
+  "cause": "Quoted includes search the including file's dir first; names differing only in case collide on macOS",
+  "fix": "Renamed to scsynth_world.{h,cpp}; avoid file names that case-fold to an SC header (SC_*.h)"
+}

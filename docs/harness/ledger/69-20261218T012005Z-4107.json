@@ -1,0 +1,13 @@
+{
+  "ticket": 69,
+  "time": "2026-12-18T01:20:05Z",
+  "start": "2026-12-15T05:06:41Z",
+  "end": "2026-12-18T01:20:05Z",
+  "outcome": "merged",
+  "pr": 82,
+  "rework": 1,
+  "friction": [
+    "f-20261218-11b1"
+  ],
+  "notes": "Merge commit abb2ad2. 1 fix round: noexcept, a pragma, an mBufCounter assert, udp_port_attempts. Also needed a conflict-resolution merge after #80. Follow-up #83."
+}
