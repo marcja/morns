@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
-# bridge suite (DESIGN 9.5, tickets #71, #72): cross-process wake round trip
+# bridge suite (DESIGN 9.5, tickets #71-#73): cross-process wake round trip
 # between bridge-host and bridge-engine (bench/bridge/). Builds both quietly
 # (log: out/logs/bench-bridge-build.log), then runs bridge-host with the targets
-# file's suite_args, e.g. --blocks 5000 --frames 128 --mechanism os_sync,mach_sem,spin
-# (one scenario per mechanism, run in turn; one correctness line for all).
+# file's suite_args, e.g. --mechanism os_sync,mach_sem,spin --host-block
+# 32,64,128,512 --work-interval on,off --seconds 2.5 (bench/targets/bridge-m0.json:
+# every combination in turn, one correctness line for all; about 65 s a run).
+# With no targets file: os_sync, 128 frames, work interval on, 5000 blocks
+# (about 14 s a run).
+# Metrics: wake.<mechanism>.h<frames>.<wi|nowi>.<stat>; wi = the engine runs each
+# wake inside its own work interval (AudioWorkIntervalCreate), nowi = it does not.
+# The engine always works in 64-frame blocks (ADR 0005): at 32 frames the host
+# wakes it only on every other call (the others play the block it already
+# rendered), so the round trip, xruns and correctness cover the calls that wake it.
 # Only bridge-host's JSON lines reach stdout (bench/bench.py protocol).
 set -u
 root=$(cd "$(dirname "$0")/../../.." && pwd)

@@ -215,8 +215,12 @@ TEST_CASE("signalling with no waiter is not an error, and a stale mach_sem count
         Channel ping, pong;
         make_channels(m, s, ping, pong);
         s->ping.word.store(0);
+        // Pretend a waiter is asleep, so mach_sem really signals (notify skips
+        // the signal while `sleeping` is 0) and leaves a count of 2 behind.
+        s->ping.sleeping.store(1);
         REQUIRE(morns::bridge::notify(ping) == 0);
         REQUIRE(morns::bridge::notify(ping) == 0);
+        s->ping.sleeping.store(0);
         // The word is unchanged, so a wait still times out (stale signals are retried).
         uint64_t t0 = mach_absolute_time();
         REQUIRE(morns::bridge::wait_until(ping, 0, t0 + morns::bridge::ns_to_ticks(5'000'000)) ==
