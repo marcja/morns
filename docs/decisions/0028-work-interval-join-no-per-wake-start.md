@@ -39,4 +39,4 @@ This amends the per-wake work-interval clause of ADR 0021 (amends 0021). The res
 
 - A. Keep per-wake start/finish and change the interval's target: still pays the CLPC boost on every wake, and the measured doubling has no tuning that clearly removes it.
 - C. Make pipelined mode the default: hides wake latency but costs a block of latency for every user, against ADR 0021's synchronous default.
-- D. `mach_sem` with start/finish: the best of the start/finish rows (µs median) against 48.2 µs join-only.
+- D. `mach_sem` with start/finish: the best of the start/finish rows (87.5 µs median), against 48.2 µs join-only.
