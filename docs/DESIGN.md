@@ -461,7 +461,7 @@ How `/goal` constrains the design: the goal evaluator is a separate model that j
 The `rt` suite runs the engine headless and as fast as possible, measuring thread CPU time per block, so results don't depend on real-time pacing.
 
 **Keeping results trustworthy**
-- Each metric is the median of N repeated runs (default 7). The tool reports the spread and marks a metric **NOISY** when the spread exceeds a threshold, rather than reporting a pass or fail it can't support.
+- Each metric is the median of N repeated runs (default 7). The tool reports the spread and marks a metric **NOISY** when the spread exceeds a threshold and the target limit lies within the range the runs covered (so the verdict could flip between runs), rather than reporting a pass or fail it can't support. When every run is on the same side of the limit it is PASS or FAIL as usual.
 - Results depend on the machine, so baselines are stored per machine: `bench/baselines/<machine-id>.json` (chip, core count, macOS version). Targets can be absolute ("p99 ≤ 25% of budget") or relative to the baseline ("median ≥ 20% lower than baseline").
 - **Correctness check built in.** Every scenario also renders its audio and screen output and compares it to the golden output (same rules as the differential tests, §9.1). An optimization that changes the sound or the screen fails the benchmark, however fast it is.
 - Full results go to `bench/results/<git-sha>-<machine-id>.json` locally (gitignored, so they don't survive a clean); the final `BENCH` lines go into the ticket's ledger entry, which is the history that's kept.

@@ -1,0 +1,7 @@
+{
+  "suite": "bridge",
+  "suite_args": ["--mechanism", "os_sync", "--frames", "128", "--blocks", "5000"],
+  "metrics": {
+    "bridge.wake.os_sync.h128.p99_us": {"op": "<=", "limit": 100}
+  }
+}
