@@ -1,0 +1,10 @@
+{
+  "id": "f-20261218-11b1",
+  "ticket": 69,
+  "time": "2026-12-18T01:52:08Z",
+  "kind": "tooling",
+  "what": "The done gate looks for out/tickets/<n>.json relative to the session cwd. A non-isolated agent working in another ticket worktree (a conflict-fix agent for #69 in the #69 implementer worktree) has the marker under that worktree, so the gate blocked its hand-off containing the TICKET DONE phrase; the agent had to leave the phrase out.",
+  "cost": "small, one blocked hand-off",
+  "cause": "Marker path is resolved from the session cwd, not from the git toplevel of the worktree the agent actually works in.",
+  "fix": "Resolve out/tickets/<n>.json from the git toplevel of the cwd, or have coordinator briefs for non-isolated agents avoid the TICKET DONE phrase."
+}
