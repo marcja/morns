@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# bridge suite (DESIGN 9.5, ticket #71): cross-process wake round trip between
-# bridge-host and bridge-engine (bench/bridge/). Builds both quietly (log:
-# out/logs/bench-bridge-build.log), then runs bridge-host with the targets
-# file's suite_args, e.g. --blocks 5000 --frames 128 --mechanism os_sync.
+# bridge suite (DESIGN 9.5, tickets #71, #72): cross-process wake round trip
+# between bridge-host and bridge-engine (bench/bridge/). Builds both quietly
+# (log: out/logs/bench-bridge-build.log), then runs bridge-host with the targets
+# file's suite_args, e.g. --blocks 5000 --frames 128 --mechanism os_sync,mach_sem,spin
+# (one scenario per mechanism, run in turn; one correctness line for all).
 # Only bridge-host's JSON lines reach stdout (bench/bench.py protocol).
 set -u
 root=$(cd "$(dirname "$0")/../../.." && pwd)

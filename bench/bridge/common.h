@@ -1,7 +1,10 @@
-// Shared layout and helpers for bridge-host and bridge-engine (ticket #71).
+// Shared layout and helpers for bridge-host and bridge-engine (tickets #71, #72).
 // A bench-only stand-in for the real protocol (engine/bridge/protocol.h, M1):
-// one request word the host bumps, one reply word the engine answers on.
+// one request word the host bumps, one reply word the engine answers on, each
+// woken with the mechanism under test (engine/bridge/wake.h).
 #pragma once
+
+#include <bridge/wake.h>
 
 #include <atomic>
 #include <cstdint>
@@ -22,14 +25,19 @@ struct Region {
     uint32_t stall_at;     // test hook: engine stalls before answering this sequence (0: never)
     uint32_t stall_ms;     // test hook: for this long
     uint32_t crash_at;     // test hook: engine _exit(3)s on this sequence (0: never)
+    uint32_t mechanism;    // morns::bridge::Mechanism under test
+    uint64_t spin_ticks;   // spin: hard bound on each spin before the blocking fallback
     // Each wake word on its own cache line (Apple Silicon lines are 128 bytes).
-    alignas(128) std::atomic<uint32_t> request; // sequence of the latest host block
-    alignas(128) std::atomic<uint32_t> reply;   // sequence the engine last answered
-    alignas(128) std::atomic<uint32_t> state;   // EngineState
-    std::atomic<uint32_t> stop;                 // host -> engine: exit
-    std::atomic<uint32_t> answered;             // engine: replies sent
-    std::atomic<uint32_t> wake_errors;          // engine: wake_one failures
-    std::atomic<uint32_t> skipped; // engine: requests superseded before it saw them (lateness)
+    // mach_sem: semaphore 0 wakes `request`, semaphore 1 wakes `reply` (handed
+    // to the engine at spawn, morns::bridge::adopt_semaphores).
+    morns::bridge::SharedChannel request;     // sequence of the latest host block
+    morns::bridge::SharedChannel reply;       // sequence the engine last answered
+    alignas(128) std::atomic<uint32_t> state; // EngineState (always os_sync)
+    std::atomic<uint32_t> stop;               // host -> engine: exit
+    std::atomic<uint32_t> answered;           // engine: replies sent
+    std::atomic<uint32_t> wake_errors;        // engine: wake_one failures
+    std::atomic<uint32_t> skipped;   // engine: requests superseded before it saw them (lateness)
+    std::atomic<uint32_t> fallbacks; // engine, spin: requests whose wait blocked after the spin
     alignas(128) float out[2][2 * kEngineBlock]; // stub output, 2 channels
 };
 
