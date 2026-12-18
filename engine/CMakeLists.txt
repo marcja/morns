@@ -1,7 +1,30 @@
 # morns engine (DESIGN §6): platform, matron, crone, sc_host, bridge, devices.
-# Empty for now: an interface target that later tickets fill with sources.
+# morns_engine: an interface target carrying the engine include root.
 add_library(morns_engine INTERFACE)
 target_include_directories(morns_engine INTERFACE ${CMAKE_CURRENT_SOURCE_DIR})
+
+# Embedded scsynth (ADR 0002): rt/sc_block (the per-block call) and sc_host/
+# (World lifecycle, UDP port, the morns-sc-spike harness, ticket #69). Needs
+# the `supercollider` set (libscsynth with the morns driver) and `base`
+# (liblo, libsndfile); without them the targets are skipped.
+morns_deps(supercollider)
+morns_deps(base)
+if(MORNS_DEPS_SUPERCOLLIDER_FOUND AND MORNS_DEPS_BASE_FOUND)
+  add_library(morns_sc_host STATIC
+    rt/sc_block.cpp
+    sc_host/scsynth_world.cpp
+    sc_host/sc_spike.cpp)
+  target_link_libraries(morns_sc_host PUBLIC morns_engine morns::scsynth PRIVATE morns::lo morns::sndfile)
+  target_compile_definitions(morns_sc_host PRIVATE
+    MORNS_SC_PLUGIN_DIR="${MORNS_DEPS_SUPERCOLLIDER_DIR}/share/SuperCollider/Resources/plugins")
+  # Executables linking morns_sc_host find libscsynth in the dependency cache.
+  target_link_options(morns_sc_host INTERFACE "LINKER:-rpath,${MORNS_DEPS_SUPERCOLLIDER_DIR}/lib")
+
+  add_executable(morns-sc-spike sc_host/morns_sc_spike.cpp)
+  target_link_libraries(morns-sc-spike PRIVATE morns_sc_host)
+else()
+  morns_deps_skip(morns-sc-spike)
+endif()
 
 # Cross-process wake primitive (engine/bridge/wake.h, ticket #71). macOS 14.4+ only.
 if(APPLE)
