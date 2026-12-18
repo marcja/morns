@@ -8,9 +8,12 @@ Usage: just bench [suite] [--target <targets.json>] [--runs N] [--machine-id]
   --runs  repeats per suite (default 7; each metric is the median).
   --record-baseline  after the run, write every metric's median to this
           machine's baseline file (below), keeping metrics already there that
-          this run did not produce, with the chip, core count, OS version, git
-          commit, date and the load average taken before the run (record only
-          on a quiet machine, DESIGN 9.5). Nothing is written if correctness
+          from suites this run did not cover (a covered suite's metrics it no
+          longer emits are dropped), with the chip, core count, OS version, git
+          commit and whether the tree was dirty, date and the load average taken
+          before the run (record only
+          on a quiet machine, DESIGN 9.5; at a 1-minute load of 1.0 or more the
+          file says "provisional": true). Nothing is written if correctness
           FAILs. Target verdicts still use the baseline from before the run.
 
 Suite protocol: bench/suites/<suite>/run is an executable that prints one JSON
@@ -58,6 +61,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_NOISE = 0.10
+QUIET_LOADAVG = 1.0  # a baseline recorded at or above this 1-minute load is provisional
 SUITE_TIMEOUT = 600  # seconds per suite run; a hung suite exits 2
 
 
@@ -168,15 +172,20 @@ def effective_limit(spec, baseline):
     return None
 
 
-def record_baseline(path, mid, sha, loadavg, medians):
-    """Merge medians into the baseline file at path, with the machine's details."""
+def record_baseline(path, mid, sha, loadavg, medians, suites):
+    """Merge medians into the baseline file at path, with the machine's details.
+    Metrics of the suites just run that they no longer emit are dropped."""
     old = load_json(path, "baseline") if os.path.exists(path) else {}
-    metrics = dict(old.get("metrics", {}))
+    metrics = {k: v for k, v in old.get("metrics", {}).items()
+               if not any(k.startswith(s + ".") for s in suites)}
     metrics.update(medians)
+    dirty = run_cmd(["git", "-C", ROOT, "status", "--porcelain"]) != ""
     chip, cores, osv = machine_info()
     doc = {"machine_id": mid, "chip": chip, "cores": cores, "os": osv,
            "loadavg": [round(x, 2) for x in loadavg],
-           "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "git": sha,
+           "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "git": sha, "dirty": dirty,
+           # Not quiet (DESIGN 9.5): 1-minute load average at the start of 1.0 or more.
+           "provisional": loadavg[0] >= QUIET_LOADAVG,
            "metrics": {k: round(metrics[k], 3) for k in sorted(metrics)}}
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -299,7 +308,7 @@ def main(argv):
             print("bench: warning: correctness FAIL, baseline not recorded", file=sys.stderr)
         else:
             record_baseline(base_path, mid, sha, loadavg,
-                            {n: statistics.median(v) for n, v in samples.items()})
+                            {n: statistics.median(v) for n, v in samples.items()}, names)
 
     print("\n".join(lines))
     return 0 if verdict == "PASS" else 1

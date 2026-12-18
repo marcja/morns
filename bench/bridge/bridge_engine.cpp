@@ -1,17 +1,18 @@
-// bridge-engine: the engine side of the bridge wake bench (tickets #71-#73).
+// bridge-engine: the engine side of the bridge wake bench (tickets #71-#74).
 // Usage: bridge-engine <shm-name>   (spawned by bridge-host)
 // Maps the host's shm region, becomes a time-constraint thread, then for each
 // new request runs the region's engine_blocks 64-frame stub blocks and replies
 // with the request's sequence, waiting and waking with the region's mechanism
 // (for mach_sem, the semaphores the host handed over at spawn). Exits when the
 // host sets `stop` or goes away.
-// Work interval (DESIGN §5.2, ticket #73): when the region asks for it, the
-// thread creates its own (AudioWorkIntervalCreate; CLAP gives no host
-// workgroup to join), joins it, and brackets each answered request with
-// os_workgroup_interval_start(request_time, request_time + budget) and
-// os_workgroup_interval_finish after the reply's wake.
-// What it costs (PR #89 review, isolated instrumented h128 runs): joining
-// alone (no start/finish) gives the same latency as no interval. With the
+// Work interval (DESIGN §5.2, tickets #73, #74, ADR 0028): unless the region
+// says kWiOff, the thread creates its own (AudioWorkIntervalCreate; CLAP gives
+// no host workgroup to join) and joins it. With kWiOn it also brackets each
+// answered request with os_workgroup_interval_start(request_time,
+// request_time + budget) and os_workgroup_interval_finish after the reply's
+// wake; with kWiJoin (ADR 0028) it never starts or finishes it.
+// What start/finish costs (PR #89 review, isolated instrumented h128 runs;
+// join-only numbers are in docs/research/bridge-wake.md). With the
 // start/finish cadence CLPC moves the thread to a faster core or clock (the
 // stub work drops from 5.4 to 0.8 us), but its wake-from-idle latency
 // doubles (mach_sem request-to-woken p50 12.9 -> 24.3 us, p99 27 -> 57 us),
@@ -110,7 +111,8 @@ int main(int argc, char** argv) {
     // The engine's own work interval, joined by this (time-constraint) thread.
     os_workgroup_interval_t wi = nullptr;
     os_workgroup_join_token_s join_token{};
-    if (r->work_interval != 0) {
+    const bool per_wake = r->work_interval == morns::bench::kWiOn;
+    if (r->work_interval != morns::bench::kWiOff) {
         wi = AudioWorkIntervalCreate("morns.bridge-engine", OS_CLOCK_MACH_ABSOLUTE_TIME, nullptr);
         if (wi == nullptr) {
             fail(r, "AudioWorkIntervalCreate failed");
@@ -120,6 +122,7 @@ int main(int argc, char** argv) {
             fail(r, "os_workgroup_join failed");
             return 1;
         }
+        r->joined.store(1, std::memory_order_relaxed);
     }
     const uint64_t budget = r->budget_ticks;
     r->state.store(morns::bench::kReady, std::memory_order_release);
@@ -157,7 +160,7 @@ int main(int argc, char** argv) {
         // The interval runs from the host's request to its reply deadline
         // (a stall below counts as work inside it).
         bool in_interval = false;
-        if (wi != nullptr) {
+        if (per_wake) {
             const uint64_t start = r->request_time.load(std::memory_order_relaxed);
             if (os_workgroup_interval_start(wi, start, start + budget, nullptr) == 0)
                 in_interval = true;

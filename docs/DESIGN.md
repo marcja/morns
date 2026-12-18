@@ -126,7 +126,7 @@ Sync model **[AGREED] D5**: synchronous handoff with fixed internal latency. In 
 
 Spike before committing (M0): cross-process wake mechanism with a timed wait. D21 picks `os_sync_wait_on_address_with_timeout` with `OS_SYNC_WAIT_ON_ADDRESS_SHARED` (needs macOS 14.4+, [ADR 0021](decisions/0021-pipelined-bridge-option-macos-14-4.md)); the spike still measures it against a Mach semaphore (`semaphore_timedwait`, port handed to the engine at spawn), and a bounded spin. POSIX named semaphores are out: macOS has no `sem_timedwait`, and unnamed `sem_init` returns `ENOSYS`. A quick probe on an idle Mac measured p99 47 µs with both threads time-constraint and p99 482 µs without, so the engine RT thread must be a time-constraint thread.
 
-CLAP has no audio-workgroup extension, so the plugin never learns the host's workgroup. The engine creates its own work interval (`AudioWorkIntervalCreate`), joins its RT thread to it, and calls `os_workgroup_interval_start`/`finish` around each wake with the deadline taken from the shell's wake time plus budget. M0(b) measures with and without it.
+CLAP has no audio-workgroup extension, so the plugin never learns the host's workgroup. The engine creates its own work interval (`AudioWorkIntervalCreate`) and joins its RT thread to it, with no per-wake `os_workgroup_interval_start`/`finish` (ADR 0028): starting and finishing it on each wake doubled wake latency in M0(b) (`docs/research/bridge-wake.md`).
 
 The wait inside `process()` is the **single sanctioned blocking point** on the host audio thread. It lives in one function marked `[[clang::blocking]]`, called through an explicit RealtimeSanitizer suppression, and a lint checks that nothing else reachable from `process()` blocks (§9.2).
 
@@ -375,7 +375,7 @@ Each milestone ends with something runnable and a measurable exit criterion.
 | # | Milestone | Exit criterion |
 |---|---|---|
 | H0 | Agent harness | Repo scaffold, SuperCollider version determined and pinned, dependency cache, `just` commands, CLAUDE.md files, ADRs, hooks, CI, reference-norns Docker image, M0 tickets. See `docs/HARNESS.md` §10. |
-| M0 | Spikes | (a) libscsynth with a custom driver, driven 64 frames at a time from a C harness, plays PolyPerc via sclang. (b) Cross-process wake latency measured. Pick a mechanism: p99 under 100 µs at 128-frame host blocks, with and without the engine's own work interval. |
+| M0 | Spikes | (a) libscsynth with a custom driver, driven 64 frames at a time from a C harness, plays PolyPerc via sclang. (b) Cross-process wake latency measured. Pick a mechanism: p99 under 100 µs at 128-frame host blocks, with the engine's RT thread joined to its own work interval and no per-wake start/finish (ADR 0028). |
 | M1 | Headless engine, Lua + crone | `morns-engine --headless --script awake` runs, writes the screen to PNG every N ms, renders audio to WAV. Virtual grid device works, driven from tests. Scripts with no engine (about 35% of the catalog; many also need crow or MIDI) are runnable. |
 | M2 | SuperCollider | Engines load. `engine.*` commands and polls work. `jack_connect` shim works. Catalog scripts using PolyPerc, MollyThePoly and Timber pass the harness. |
 | M3 | Plugin shell | Loads in Bitwig as CLAP. Audio, MIDI in/out, host clock, resizable GUI with screen, controls, log drawer and software grid panel, save/restore state. Passes `clap-validator` and our CLAP test host. |

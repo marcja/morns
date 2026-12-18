@@ -1,7 +1,7 @@
 // bridge-host: the host side of the bridge wake bench (tickets #71-#74).
 // Usage: bridge-host [--blocks N | --seconds S] [--min-timed T] [--host-block F[,F...]] [--rate HZ]
 //                    [--budget-pct P] [--warmup W] [--mechanism M[,M...]]
-//                    [--work-interval on|off[,on|off]] [--spin-us US]
+//                    [--work-interval on|join|off[,...]] [--spin-us US]
 //                    [--load-host-block F[,F...]]
 //                    [--stall-at SEQ --stall-ms MS]   (test hook: stall the engine once)
 //                    [--crash-at SEQ]                 (test hook: engine exits at SEQ)
@@ -21,21 +21,20 @@
 // rest play the block already rendered), so the round trip, the xruns and the
 // correctness counts cover only the calls that wake it, with the budget still
 // P% of the host block. Other sizes are rejected.
-// Work interval (--work-interval, default on; ticket #73, DESIGN §5.2): with
-// "on" the engine joins its own AudioWorkIntervalCreate interval and runs each
-// wake between os_workgroup_interval_start(request time, request time + budget)
-// and _finish. "off": a time-constraint thread only. Mechanisms (engine/bridge/
-// wake.h): os_sync (default), mach_sem, spin; the spin bound is --spin-us
-// (default 50). Comma-separated lists run every (host block, mechanism, work
-// interval) combination in turn, each with a fresh region and engine. Work
-// interval is innermost and alternates which setting goes first, so on/off
-// pairs run back to back under the same conditions; the whole order rotates
-// by BENCH_RUN * n / 7 (bench.py's 7 runs spread over the list), so no
-// scenario always runs first.
-// CPU load (--load-host-block, ticket #74, DESIGN §9.2): at each listed host
-// block (which must also be in --host-block), every (mechanism, work interval)
-// scenario runs a second time, right after its idle run, with the load
-// generator on (load.h: one busy thread per performance core at default
+// Work interval (--work-interval, default on; tickets #73, #74, DESIGN §5.2,
+// ADR 0028): with "on" (metric label wi) the engine joins its own
+// AudioWorkIntervalCreate interval and runs each wake between
+// os_workgroup_interval_start(request time, request time + budget) and _finish.
+// "join" (label join; the ADR 0028 configuration): it joins the interval and
+// never starts or finishes it. "off" (label nowi): a time-constraint thread only. Mechanisms
+// (engine/bridge/ wake.h): os_sync (default), mach_sem, spin; the spin bound is --spin-us (default
+// 50). Comma-separated lists run every (host block, mechanism, work interval) combination in turn,
+// each with a fresh region and engine. Work interval is innermost and alternates which setting goes
+// first, so on/off pairs run back to back under the same conditions; the whole order rotates by
+// BENCH_RUN * n / 7 (bench.py's 7 runs spread over the list), so no scenario always runs first. CPU
+// load (--load-host-block, ticket #74, DESIGN §9.2): at each listed host block (which must also be
+// in --host-block), every (mechanism, work interval) scenario runs a second time, right after its
+// idle run, with the load generator on (load.h: one busy thread per performance core at default
 // priority plus a memory-bandwidth thread) from just before the host loop to
 // just after it.
 // Length per scenario: --blocks host calls (default 5000), or --seconds of
@@ -43,7 +42,7 @@
 // lengthens any scenario to at least T timed wakes after the warmup, so p99
 // is not just the max at big host blocks.
 // Prints `bench/bench.py` suite JSON lines, per scenario (S = <mechanism>.
-// h<F>.<wi|nowi>; L = idle, or load under CPU load):
+// h<F>.<wi|join|nowi>; L = idle, or load under CPU load):
 //   {"metric": "wake.S.{p50,p99,max}_us", ...}               (idle)
 //   {"metric": "wake.S.load.{p50,p99,max}_us", ...}          (load)
 //   {"metric": "xruns_per_10k.S.L", ...}                     (per 10k wakes)
@@ -100,7 +99,7 @@ struct Options {
     long budget_pct = 35;
     long warmup = 100; // wakes
     std::vector<wake::Mechanism> mechanisms{wake::Mechanism::os_sync};
-    std::vector<bool> work_interval{true};
+    std::vector<uint32_t> work_interval{morns::bench::kWiOn}; // WorkInterval values
     long spin_us = static_cast<long>(wake::kDefaultSpinNs / 1000);
     std::vector<long> load_frames; // host blocks that also run under CPU load
     long stall_at = 0, stall_ms = 0, crash_at = 0;
@@ -109,8 +108,8 @@ struct Options {
 // One (host block, work interval, mechanism) combination, with derived timing.
 struct Scenario {
     long frames = 0;
-    bool wi = true;
-    bool load = false; // run with the CPU-load generator on
+    uint32_t wi = morns::bench::kWiOn; // WorkInterval
+    bool load = false;                 // run with the CPU-load generator on
     wake::Mechanism mech = wake::Mechanism::os_sync;
     long calls = 0;  // host calls
     long every = 1;  // the host wakes the engine on every `every`-th call
@@ -119,6 +118,11 @@ struct Scenario {
     uint32_t engine_blocks = 1;
     uint64_t period = 0, budget = 0; // host block period and reply budget, ticks
 };
+
+// Metric label for a WorkInterval setting.
+const char* wi_label(uint32_t wi) {
+    return wi == morns::bench::kWiOn ? "wi" : wi == morns::bench::kWiJoin ? "join" : "nowi";
+}
 
 [[noreturn]] void die(const char* msg) {
     std::fprintf(stderr, "bridge-host: %s\n", msg);
@@ -193,14 +197,17 @@ Options parse(int argc, char** argv) {
         else if (a == "--work-interval") {
             o.work_interval.clear();
             for (const std::string& w : split(v)) {
-                if (w != "on" && w != "off") {
-                    std::fprintf(stderr,
-                                 "bridge-host: --work-interval takes on, off or a list of them, "
-                                 "not '%s'\n",
-                                 w.c_str());
+                if (w != "on" && w != "off" && w != "join") {
+                    std::fprintf(
+                        stderr,
+                        "bridge-host: --work-interval takes on, join, off or a list of them, "
+                        "not '%s'\n",
+                        w.c_str());
                     std::exit(2);
                 }
-                o.work_interval.push_back(w == "on");
+                o.work_interval.push_back(w == "on"     ? morns::bench::kWiOn
+                                          : w == "join" ? morns::bench::kWiJoin
+                                                        : morns::bench::kWiOff);
             }
         } else if (a == "--mechanism") {
             o.mechanisms.clear();
@@ -363,7 +370,7 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
     r->host_frames = static_cast<uint32_t>(sc.frames);
     r->period_ticks = period * static_cast<uint64_t>(sc.every); // the engine's wake period
     r->engine_blocks = sc.engine_blocks;
-    r->work_interval = sc.wi ? 1 : 0;
+    r->work_interval = sc.wi;
     r->budget_ticks = budget;
     r->stall_at = static_cast<uint32_t>(o.stall_at);
     r->stall_ms = static_cast<uint32_t>(o.stall_ms);
@@ -541,7 +548,11 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
     // With the work interval on, every answered request ran inside one.
     const long intervals = r->intervals.load();
     const long interval_errors = r->interval_errors.load();
-    const bool wi_ok = !sc.wi || (interval_errors == 0 && intervals == answered);
+    const bool joined = r->joined.load() != 0;
+    const bool wi_ok = sc.wi == morns::bench::kWiOff ? !joined && intervals == 0
+                       : sc.wi == morns::bench::kWiJoin
+                           ? joined && intervals == 0 && interval_errors == 0
+                           : joined && interval_errors == 0 && intervals == answered;
     const bool correct =
         lost == 0 && duplicate == 0 && engine_ok && all_wake_errors == 0 && wi_ok && load_ok;
 
@@ -554,7 +565,7 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
     std::sort(sorted.begin(), sorted.end());
     char base[48], scen[64];
     std::snprintf(base, sizeof base, "%s.h%ld.%s", wake::mechanism_name(mech), sc.frames,
-                  sc.wi ? "wi" : "nowi");
+                  wi_label(sc.wi));
     std::snprintf(scen, sizeof scen, "wake.%s%s", base, sc.load ? ".load" : "");
     std::printf("{\"metric\": \"%s.p50_us\", \"value\": %.3f}\n", scen,
                 percentile_us(sorted, 0.50));
@@ -576,8 +587,11 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
                                  : 0.0);
     }
     char wi_desc[64];
-    if (!sc.wi)
+    if (sc.wi == morns::bench::kWiOff)
         std::snprintf(wi_desc, sizeof wi_desc, "off");
+    else if (sc.wi == morns::bench::kWiJoin)
+        std::snprintf(wi_desc, sizeof wi_desc, "%s, %ld started", joined ? "joined" : "NOT joined",
+                      intervals + interval_errors);
     else if (interval_errors == 0)
         std::snprintf(wi_desc, sizeof wi_desc, "%ld/%ld", intervals, answered);
     else

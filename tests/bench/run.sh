@@ -120,13 +120,29 @@ b = json.load(open(sys.argv[1]))
 m = b["metrics"]
 assert m["selftest.alpha.value"] == 10 and m["selftest.beta.value"] == 20, m
 assert m["other.suite.metric"] == 7, m
-for k in ("machine_id", "chip", "cores", "os", "loadavg", "date", "git"):
+for k in ("machine_id", "chip", "cores", "os", "loadavg", "date", "git", "dirty"):
     assert k in b, k
 assert isinstance(b["cores"], int) and b["cores"] > 0, b["cores"]
+assert isinstance(b["dirty"], bool), b["dirty"]
+assert b["provisional"] == (b["loadavg"][0] >= 1.0), b
 assert len(b["loadavg"]) == 3, b["loadavg"]
 PY
 out=$(bench selftest --target bench/targets/selftest-pass.json) || err "run after recording failed"
 printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value += .*\(baseline 10,' || err "recorded baseline not used: $out"
+# Recording again prunes this suite's metrics it no longer emits (selftest.gone.value),
+# and keeps other suites' metrics.
+python3 -B - "$tmp/baselines/$mid.json" <<'PY'
+import json, sys
+b = json.load(open(sys.argv[1])); b["metrics"]["selftest.gone.value"] = 3
+json.dump(b, open(sys.argv[1], "w"))
+PY
+bench selftest --record-baseline >/dev/null 2>&1 || err "second --record-baseline failed"
+python3 -B - "$tmp/baselines/$mid.json" <<'PY' || err "stale metric not pruned: $(cat "$tmp/baselines/$mid.json")"
+import json, sys
+m = json.load(open(sys.argv[1]))["metrics"]
+assert "selftest.gone.value" not in m, m
+assert m["other.suite.metric"] == 7 and m["selftest.alpha.value"] == 10, m
+PY
 # A run that fails correctness records nothing.
 mk cfalse2 --correctness false
 cp "$tmp/baselines/$mid.json" "$tmp/before.json"

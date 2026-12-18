@@ -109,6 +109,24 @@ if(APPLE)
     PASS_REGULAR_EXPRESSION "\"correctness\": true.*wake\\.os_sync\\.h64\\.nowi: 40 host calls, 40 wakes, .*work interval off"
     TIMEOUT 60)
 
+  # Join mode (ADR 0028, #90 option B): the engine joins its work interval but
+  # never starts or finishes it, so the run reports the interval joined and 0
+  # intervals started. Metrics carry the label "join".
+  add_test(NAME bridge_bench_join
+    COMMAND bridge-host --host-block 64 --work-interval join --blocks 40 --warmup 4)
+  set_tests_properties(bridge_bench_join PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "wake\\.os_sync\\.h64\\.join\\.p99_us.*xruns_per_10k\\.os_sync\\.h64\\.join\\.idle.*\"correctness\": true.*wake\\.os_sync\\.h64\\.join: 40 host calls, 40 wakes, .*work interval joined, 0 started"
+    TIMEOUT 60)
+
+  # All three settings in one list: one scenario each.
+  add_test(NAME bridge_bench_wi_join_nowi
+    COMMAND bridge-host --host-block 64 --work-interval on,join,off --blocks 40 --warmup 4)
+  set_tests_properties(bridge_bench_wi_join_nowi PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "wake\\.os_sync\\.h64\\.wi\\.p99_us.*wake\\.os_sync\\.h64\\.join\\.p99_us.*wake\\.os_sync\\.h64\\.nowi\\.p99_us.*\"correctness\": true, \"detail\": \"3 of 3 scenarios correct"
+    TIMEOUT 60)
+
   # --seconds sizes each scenario by time: 0.2 s of 64-frame blocks is 150 calls.
   add_test(NAME bridge_bench_seconds
     COMMAND bridge-host --host-block 64 --seconds 0.2 --warmup 4)
@@ -136,7 +154,7 @@ if(APPLE)
   set_tests_properties(bridge_bench_load PROPERTIES
     LABELS bridge
     PASS_REGULAR_EXPRESSION "xruns_per_10k\\.os_sync\\.h128\\.wi\\.idle\".*wake\\.os_sync\\.h128\\.wi\\.load\\.p99_us.*xruns_per_10k\\.os_sync\\.h128\\.wi\\.load\".*\"correctness\": true, \"detail\": \"2 of 2 scenarios correct.*; load: [0-9]+ busy threads \\+ 1 memory thread"
-    FAIL_REGULAR_EXPRESSION "\"correctness\": false;wake\\.os_sync\\.h128\\.wi\\.xruns_per_10k"
+    FAIL_REGULAR_EXPRESSION "\"correctness\": false;xruns_per_10k[^\"]*\", \"value\": [1-9]"
     TIMEOUT 60)
 
   # A load host block that is not in --host-block is rejected.
