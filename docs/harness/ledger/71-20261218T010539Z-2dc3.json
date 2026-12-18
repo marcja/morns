@@ -1,0 +1,10 @@
+{
+  "ticket": 71,
+  "time": "2026-12-18T01:05:39Z",
+  "start": "2026-12-15T04:42:23Z",
+  "end": "2026-12-18T01:05:39Z",
+  "outcome": "merged",
+  "pr": 80,
+  "rework": 2,
+  "notes": "Merge commit 4f7a880. 2 fix rounds: stall-safe smoke test, bounded waitpid, crash detection. os_sync h128 p99 about 54-83 us."
+}
