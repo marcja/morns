@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <mach/mach_time.h>
 #include <new>
+#include <string>
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -105,5 +106,205 @@ TEST_CASE("a wake reaches a waiter in another process", "[bridge]") {
     REQUIRE(waitpid(child, &status, 0) == child);
     REQUIRE(WIFEXITED(status));
     REQUIRE(WEXITSTATUS(status) == 0);
+    munmap(s, 16384);
+}
+
+// ---- Mechanism selection (ticket #72): os_sync, mach_sem, spin ----
+
+namespace {
+
+using morns::bridge::Channel;
+using morns::bridge::Mechanism;
+using morns::bridge::SharedChannel;
+
+struct SharedPair {
+    SharedChannel ping;
+    SharedChannel pong;
+};
+
+SharedPair* map_pair() {
+    static_assert(sizeof(SharedPair) <= 16384);
+    char name[32];
+    std::snprintf(name, sizeof name, "/morns-%d-tpair", static_cast<int>(getpid()));
+    shm_unlink(name);
+    int fd = shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600);
+    REQUIRE(fd >= 0);
+    REQUIRE(ftruncate(fd, 16384) == 0);
+    void* p = mmap(nullptr, 16384, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    close(fd);
+    shm_unlink(name);
+    REQUIRE(p != MAP_FAILED);
+    return new (p) SharedPair();
+}
+
+const Mechanism kAll[] = {Mechanism::os_sync, Mechanism::mach_sem, Mechanism::spin};
+
+// Channels for both directions; for mach_sem, two fresh semaphores.
+void make_channels(Mechanism m, SharedPair* s, Channel& ping, Channel& pong) {
+    ping = Channel{m, &s->ping, 0, morns::bridge::ns_to_ticks(morns::bridge::kDefaultSpinNs)};
+    pong = Channel{m, &s->pong, 0, ping.spin_ticks};
+    if (m == Mechanism::mach_sem) {
+        REQUIRE(morns::bridge::create_semaphore(&ping.sem) == 0);
+        REQUIRE(morns::bridge::create_semaphore(&pong.sem) == 0);
+    }
+}
+
+void free_channels(Channel& ping, Channel& pong) {
+    morns::bridge::destroy_semaphore(ping.sem);
+    morns::bridge::destroy_semaphore(pong.sem);
+}
+
+} // namespace
+
+TEST_CASE("mechanism names round-trip and unknown names are rejected", "[bridge]") {
+    for (Mechanism m : kAll) {
+        Mechanism back = Mechanism::os_sync;
+        REQUIRE(morns::bridge::parse_mechanism(morns::bridge::mechanism_name(m), &back));
+        REQUIRE(back == m);
+    }
+    Mechanism out = Mechanism::spin;
+    REQUIRE_FALSE(morns::bridge::parse_mechanism("posix_sem", &out));
+    REQUIRE_FALSE(morns::bridge::parse_mechanism("", &out));
+    REQUIRE(out == Mechanism::spin);
+    REQUIRE(std::string(morns::bridge::mechanism_name(Mechanism::mach_sem)) == "mach_sem");
+}
+
+TEST_CASE("every mechanism returns at once when the word already differs", "[bridge]") {
+    SharedPair* s = map_pair();
+    for (Mechanism m : kAll) {
+        Channel ping, pong;
+        make_channels(m, s, ping, pong);
+        s->ping.word.store(5);
+        bool fell_back = true;
+        uint64_t t0 = mach_absolute_time();
+        REQUIRE(morns::bridge::wait_until(ping, 4, t0 + morns::bridge::ns_to_ticks(1'000'000'000),
+                                          &fell_back) == WaitResult::changed);
+        REQUIRE(ns_since(t0) < 100'000'000);
+        REQUIRE_FALSE(fell_back);
+        free_channels(ping, pong);
+    }
+    munmap(s, 16384);
+}
+
+TEST_CASE("every mechanism times out after its budget when nobody signals", "[bridge]") {
+    SharedPair* s = map_pair();
+    for (Mechanism m : kAll) {
+        Channel ping, pong;
+        make_channels(m, s, ping, pong);
+        s->ping.word.store(0);
+        const uint64_t budget_ns = 20'000'000; // 20 ms, well past the spin bound
+        bool fell_back = false;
+        uint64_t t0 = mach_absolute_time();
+        REQUIRE(morns::bridge::wait_until(ping, 0, t0 + morns::bridge::ns_to_ticks(budget_ns),
+                                          &fell_back) == WaitResult::timed_out);
+        uint64_t elapsed = ns_since(t0);
+        REQUIRE(elapsed >= budget_ns);
+        REQUIRE(elapsed < 2'000'000'000);
+        // Only the spin mechanism has a fallback; past its bound it must take it.
+        REQUIRE(fell_back == (m == Mechanism::spin));
+        REQUIRE(s->ping.sleeping.load() == 0);
+        free_channels(ping, pong);
+    }
+    munmap(s, 16384);
+}
+
+TEST_CASE("signalling with no waiter is not an error, and a stale mach_sem count is harmless",
+          "[bridge]") {
+    SharedPair* s = map_pair();
+    for (Mechanism m : kAll) {
+        Channel ping, pong;
+        make_channels(m, s, ping, pong);
+        s->ping.word.store(0);
+        REQUIRE(morns::bridge::signal(ping) == 0);
+        REQUIRE(morns::bridge::signal(ping) == 0);
+        // The word is unchanged, so a wait still times out (stale signals are retried).
+        uint64_t t0 = mach_absolute_time();
+        REQUIRE(morns::bridge::wait_until(ping, 0, t0 + morns::bridge::ns_to_ticks(5'000'000)) ==
+                WaitResult::timed_out);
+        free_channels(ping, pong);
+    }
+    munmap(s, 16384);
+}
+
+TEST_CASE("the semaphore handoff publishes ports that adopt_semaphores reads back", "[bridge]") {
+    semaphore_t a = 0, b = 0;
+    REQUIRE(morns::bridge::create_semaphore(&a) == 0);
+    REQUIRE(morns::bridge::create_semaphore(&b) == 0);
+    semaphore_t sems[2] = {a, b};
+    REQUIRE(morns::bridge::handoff_semaphores_begin(sems, 2) == 0);
+    semaphore_t got[2] = {0, 0};
+    REQUIRE(morns::bridge::adopt_semaphores(got, 2) == 0); // same task: same names
+    REQUIRE(got[0] == a);
+    REQUIRE(got[1] == b);
+    morns::bridge::handoff_semaphores_end();
+    REQUIRE(morns::bridge::adopt_semaphores(got, 2) == -1);          // slots cleared
+    REQUIRE(morns::bridge::handoff_semaphores_begin(sems, 4) == -1); // at most 3 slots
+    morns::bridge::destroy_semaphore(a);
+    morns::bridge::destroy_semaphore(b);
+}
+
+// os_sync and spin across fork. mach_sem needs the posix_spawn handoff (fork
+// does not carry registered ports reliably), so its cross-process round trip is
+// covered by the bridge_bench_*_mach_sem tests, which spawn bridge-engine.
+TEST_CASE("os_sync and spin round-trip to another process", "[bridge]") {
+    for (Mechanism m : {Mechanism::os_sync, Mechanism::spin}) {
+        INFO("mechanism " << morns::bridge::mechanism_name(m));
+        SharedPair* s = map_pair();
+        Channel ping, pong;
+        make_channels(m, s, ping, pong);
+        pid_t child = fork();
+        REQUIRE(child >= 0);
+        if (child == 0) {
+            // Ten ping-pongs: answer each ping n with pong n.
+            for (uint32_t n = 1; n <= 10; ++n) {
+                uint64_t deadline =
+                    mach_absolute_time() + morns::bridge::ns_to_ticks(10'000'000'000ull);
+                if (morns::bridge::wait_until(ping, n - 1, deadline) != WaitResult::changed)
+                    _exit(2);
+                s->pong.word.store(s->ping.word.load(), std::memory_order_release);
+                if (morns::bridge::signal(pong) != 0)
+                    _exit(4);
+            }
+            _exit(0);
+        }
+        for (uint32_t n = 1; n <= 10; ++n) {
+            if (n == 1)
+                usleep(50'000); // let the child block first
+            s->ping.word.store(n, std::memory_order_release);
+            REQUIRE(morns::bridge::signal(ping) == 0);
+            uint64_t deadline =
+                mach_absolute_time() + morns::bridge::ns_to_ticks(10'000'000'000ull);
+            while (s->pong.word.load() != n && mach_absolute_time() < deadline)
+                morns::bridge::wait_until(pong, n - 1, deadline); // pong goes n-1 -> n
+            REQUIRE(s->pong.word.load() == n);
+        }
+        int status = 0;
+        REQUIRE(waitpid(child, &status, 0) == child);
+        REQUIRE(WIFEXITED(status));
+        REQUIRE(WEXITSTATUS(status) == 0);
+        free_channels(ping, pong);
+        munmap(s, 16384);
+    }
+}
+
+// The spin is bounded only because WFE wakes on the arm64 event stream; pin
+// that: with no writer and a spin bound longer than the deadline, the wait must
+// return close to the deadline, without a fallback.
+TEST_CASE("a spin with no writer returns at its deadline", "[bridge]") {
+    SharedPair* s = map_pair();
+    s->ping.word.store(0);
+    Channel c{Mechanism::spin, &s->ping, 0, morns::bridge::ns_to_ticks(100'000'000)};
+    for (int i = 0; i < 20; ++i) {
+        bool fell_back = true;
+        uint64_t t0 = mach_absolute_time();
+        REQUIRE(morns::bridge::wait_until(c, 0, t0 + morns::bridge::ns_to_ticks(2'000'000),
+                                          &fell_back) == WaitResult::timed_out);
+        REQUIRE(ns_since(t0) < 2'000'000 + 1'000'000); // 1 ms margin for preemption
+        REQUIRE_FALSE(fell_back);
+    }
+    // A deadline already in the past returns at once.
+    uint64_t t0 = mach_absolute_time();
+    REQUIRE(morns::bridge::wait_until(c, 0, t0 - 1) == WaitResult::timed_out);
+    REQUIRE(ns_since(t0) < 1'000'000);
     munmap(s, 16384);
 }

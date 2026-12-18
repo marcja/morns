@@ -1,4 +1,4 @@
-# Bridge tests (ticket #71): the cross-process wake primitive (engine/bridge/wake.h),
+# Bridge tests (tickets #71, #72): the cross-process wake primitive (engine/bridge/wake.h),
 # plus short runs of the bridge bench programs that check function, not timing.
 # The bench runs use a 26.7 ms block (128 frames at --rate 4800) so a loaded CI
 # runner does not make them late; lateness would only count xruns anyway.
@@ -29,4 +29,45 @@ if(APPLE)
     LABELS bridge
     PASS_REGULAR_EXPRESSION "\"correctness\": false.*engine crashed, exit 3"
     TIMEOUT 5)
+
+  # Ticket #72: the same smoke, stall and crash checks for the Mach semaphore
+  # (ports handed to the engine at spawn) and the bounded spin.
+  foreach(mech mach_sem spin)
+    add_test(NAME bridge_bench_smoke_${mech}
+      COMMAND bridge-host --mechanism ${mech} --blocks 100 --warmup 10 --rate 4800)
+    set_tests_properties(bridge_bench_smoke_${mech} PROPERTIES
+      LABELS bridge
+      PASS_REGULAR_EXPRESSION "\"correctness\": true"
+      TIMEOUT 60)
+    add_test(NAME bridge_bench_stall_${mech}
+      COMMAND bridge-host --mechanism ${mech} --blocks 200 --warmup 10 --stall-at 50 --stall-ms 100)
+    set_tests_properties(bridge_bench_stall_${mech} PROPERTIES
+      LABELS bridge
+      PASS_REGULAR_EXPRESSION "\"correctness\": true"
+      FAIL_REGULAR_EXPRESSION "\"correctness\": false;xruns_per_10k\", \"value\": 0\\.000"
+      TIMEOUT 60)
+    add_test(NAME bridge_bench_crash_${mech}
+      COMMAND bridge-host --mechanism ${mech} --blocks 300 --warmup 10 --crash-at 50)
+    set_tests_properties(bridge_bench_crash_${mech} PROPERTIES
+      LABELS bridge
+      PASS_REGULAR_EXPRESSION "\"correctness\": false.*engine crashed, exit 3"
+      TIMEOUT 5)
+  endforeach()
+
+  # One run over all three mechanisms: metrics for each, the spin fallback rate,
+  # and a single correctness line that ANDs them.
+  add_test(NAME bridge_bench_all
+    COMMAND bridge-host --mechanism os_sync,mach_sem,spin --blocks 100 --warmup 10 --rate 4800)
+  set_tests_properties(bridge_bench_all PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "wake\\.os_sync\\.h128\\.p99_us.*wake\\.mach_sem\\.h128\\.p99_us.*wake\\.spin\\.h128\\.fallback_pct.*\"correctness\": true"
+    FAIL_REGULAR_EXPRESSION "\"correctness\": false"
+    TIMEOUT 60)
+
+  # Unknown mechanisms (e.g. POSIX named semaphores, ruled out in DESIGN 5.2) are rejected.
+  add_test(NAME bridge_bench_bad_mechanism COMMAND bridge-host --mechanism posix_sem)
+  set_tests_properties(bridge_bench_bad_mechanism PROPERTIES
+    LABELS bridge
+    WILL_FAIL TRUE
+    TIMEOUT 10)
 endif()

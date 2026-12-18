@@ -1,4 +1,4 @@
-// Cross-process wake and timed wait on a 32-bit word in shared memory (ticket #71).
+// Cross-process wake and timed wait on a 32-bit word in shared memory (tickets #71, #72).
 //
 // The bridge's sanctioned blocking point (DESIGN §5.2, ADR 0021): one side changes
 // a word in the shm region and calls wake_one(); the other side blocks in
@@ -28,6 +28,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <mach/mach_types.h>
 
 namespace morns::bridge {
 
@@ -61,6 +62,72 @@ WaitResult wait_while_equal(std::atomic<uint32_t>* word, uint32_t expected,
 // Same, with an absolute deadline in mach_absolute_time ticks.
 WaitResult wait_while_equal_until(std::atomic<uint32_t>* word, uint32_t expected,
                                   uint64_t deadline_ticks) noexcept [[clang::blocking]];
+
+// ---- Mechanism selection (ticket #72) ----
+//
+// The bridge's protocol state is always a sequence word in shm; a mechanism only
+// decides how a waiter blocks on it and how the other side wakes it. Same
+// semantics for all three: signal() after storing a new value; wait_until()
+// returns `changed` once the word differs from `expected`, `timed_out` at the
+// deadline, `error` if the kernel rejects the call. Spurious wakes are retried.
+//   os_sync  : os_sync_wait_on_address / os_sync_wake_by_address_any on the word
+//              (the functions above).
+//   mach_sem : a Mach semaphore per direction (semaphore_timedwait /
+//              semaphore_signal). The host creates both and hands send rights to
+//              the engine at spawn (see handoff_semaphores_begin). A signal that
+//              nobody consumed stays counted; the waiter re-checks the word, so a
+//              stale count costs one extra loop turn, never a false `changed`.
+//   spin     : spin on the word (ARM WFE on an exclusive load, which a write to
+//              the line wakes) for at most spin_ticks, then fall back to the
+//              os_sync wait. The waiter flags `sleeping` before it blocks, and the
+//              signaller only makes the wake syscall when the flag is set
+//              (Dekker-style, with seq_cst fences on both sides).
+enum class Mechanism : uint32_t { os_sync = 0, mach_sem = 1, spin = 2 };
+
+// Default hard bound on the spin before the blocking fallback.
+constexpr uint64_t kDefaultSpinNs = 50'000;
+
+// "os_sync", "mach_sem", "spin" (or "?" for an out-of-range value).
+const char* mechanism_name(Mechanism m) noexcept;
+// Parse a name from mechanism_name(); false (and *out untouched) if unknown.
+bool parse_mechanism(const char* name, Mechanism* out) noexcept;
+
+// The shared-memory half of one direction of a wake channel.
+struct SharedChannel {
+    alignas(128) std::atomic<uint32_t> word{0}; // the sequence word (own cache line)
+    std::atomic<uint32_t> sleeping{0};          // spin: 1 while the waiter blocks
+};
+
+// One process's view of one direction. Plain value; set up off the RT path.
+struct Channel {
+    Mechanism mechanism = Mechanism::os_sync;
+    SharedChannel* shared = nullptr;
+    semaphore_t sem = 0;     // mach_sem: this process's name for the semaphore
+    uint64_t spin_ticks = 0; // spin: hard bound on the spin, mach ticks
+};
+
+// Wake the waiter on `c` (call after storing the new word). 0, or -1 on error.
+int signal(const Channel& c) noexcept [[clang::nonblocking]];
+
+// Wait while c.shared->word == expected, until `deadline_ticks`. *fell_back (if
+// given) is set when the spin mechanism ran out its bound and blocked.
+// RT call sites suppress -Wfunction-effects locally, as for wait_while_equal_until.
+WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
+                      bool* fell_back = nullptr) noexcept [[clang::blocking]];
+
+// Mach semaphores (mach_sem). Create one owned by this task (count 0); 0 or -1.
+int create_semaphore(semaphore_t* out) noexcept;
+// Destroy one made by create_semaphore; 0 is ignored.
+void destroy_semaphore(semaphore_t sem) noexcept;
+
+// Spawn handoff (host side): make up to 3 semaphores visible to the next child
+// this task posix_spawns, then call handoff_semaphores_end() right after
+// posix_spawn. Not thread-safe: serialize spawns (why this handoff, in wake.cpp).
+int handoff_semaphores_begin(const semaphore_t* sems, uint32_t n) noexcept;
+void handoff_semaphores_end() noexcept;
+// Spawn handoff (child side): fetch the n semaphores the parent handed over,
+// as send rights in this task. 0, or -1 if fewer than n arrived.
+int adopt_semaphores(semaphore_t* out, uint32_t n) noexcept;
 
 // mach_absolute_time ticks <-> nanoseconds.
 uint64_t ticks_to_ns(uint64_t ticks) noexcept [[clang::nonblocking]];

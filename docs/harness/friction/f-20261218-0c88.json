@@ -1,0 +1,11 @@
+{
+  "id": "f-20261218-0c88",
+  "ticket": 72,
+  "time": "2026-12-18T01:19:49Z",
+  "kind": "command-failed",
+  "what": "`cd /private/tmp/claude-501/s/366301756176/scratchpad/probe72 && ./stress_pg os_sync; ./stress_pg os_sync` failed: Exit code 1; child slow n=2747 dt=1000 ms r=1 fb=0 ping=2746",
+  "cost": "9s run; retry cost unknown",
+  "cause": "not triaged (auto-captured by the PostToolUseFailure hook)",
+  "fix": "triage: rewrite cause/fix, or delete this entry if the failure was the code under work",
+  "notes": "auto: .claude/hooks/capture.py"
+}

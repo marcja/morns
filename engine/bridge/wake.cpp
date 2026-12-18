@@ -1,8 +1,13 @@
-// Cross-process wake and timed wait (ticket #71); API notes in wake.h.
+// Cross-process wake and timed wait (tickets #71, #72); API notes in wake.h.
 #include "wake.h"
 
 #include <cerrno>
+#include <cstring>
+#include <initializer_list>
+#include <mach/mach.h>
+#include <mach/mach_param.h>
 #include <mach/mach_time.h>
+#include <mach/semaphore.h>
 #include <os/os_sync_wait_on_address.h>
 
 namespace morns::bridge {
@@ -78,6 +83,221 @@ WaitResult wait_while_equal_until(std::atomic<uint32_t>* word, uint32_t expected
 WaitResult wait_while_equal(std::atomic<uint32_t>* word, uint32_t expected,
                             uint64_t timeout_ns) noexcept [[clang::blocking]] {
     return wait_while_equal_until(word, expected, mach_absolute_time() + ns_to_ticks(timeout_ns));
+}
+
+// ---- Mechanism selection (ticket #72) ----
+
+const char* mechanism_name(Mechanism m) noexcept {
+    switch (m) {
+    case Mechanism::os_sync:
+        return "os_sync";
+    case Mechanism::mach_sem:
+        return "mach_sem";
+    case Mechanism::spin:
+        return "spin";
+    }
+    return "?";
+}
+
+bool parse_mechanism(const char* name, Mechanism* out) noexcept {
+    for (Mechanism m : {Mechanism::os_sync, Mechanism::mach_sem, Mechanism::spin}) {
+        if (std::strcmp(name, mechanism_name(m)) == 0) {
+            *out = m;
+            return true;
+        }
+    }
+    return false;
+}
+
+int signal(const Channel& c) noexcept [[clang::nonblocking]] {
+    switch (c.mechanism) {
+    case Mechanism::os_sync:
+        return wake_one(&c.shared->word);
+    case Mechanism::mach_sem: {
+        // A kernel call that wakes the waiter (or counts the signal); it never
+        // blocks the caller.
+        kern_return_t kr;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wfunction-effects"
+        kr = semaphore_signal(c.sem);
+#pragma clang diagnostic pop
+        return kr == KERN_SUCCESS ? 0 : -1;
+    }
+    case Mechanism::spin:
+        // Pairs with the fence in wait_until: either the waiter sees our new word
+        // before it blocks, or we see its `sleeping` flag and make the syscall.
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        if (c.shared->sleeping.load(std::memory_order_relaxed) == 0)
+            return 0; // the waiter is spinning (or not waiting): it sees the word
+        return wake_one(&c.shared->word);
+    }
+    return -1;
+}
+
+namespace {
+
+WaitResult wait_mach_sem(const Channel& c, uint32_t expected, uint64_t deadline_ticks) noexcept
+    [[clang::blocking]] {
+    for (;;) {
+        if (c.shared->word.load(std::memory_order_acquire) != expected)
+            return WaitResult::changed;
+        const uint64_t now = mach_absolute_time();
+        if (now >= deadline_ticks)
+            return WaitResult::timed_out;
+        // Stale counts: a signal whose waiter saw the new word without waiting
+        // (reply already there, or requests the engine skipped) stays counted
+        // and makes one later wait return early. At most one stale count per
+        // unconsumed signal, so one extra syscall turn each, bounded by the
+        // deadline; never a false `changed` (the word is re-checked).
+        // semaphore_timedwait takes a relative timeout. Returning a little early
+        // (rounding) only means one more turn of the loop.
+        const uint64_t rem = ticks_to_ns(deadline_ticks - now);
+        mach_timespec_t ts{static_cast<unsigned int>(rem / 1'000'000'000ull),
+                           static_cast<clock_res_t>(rem % 1'000'000'000ull)};
+        kern_return_t kr = semaphore_timedwait(c.sem, ts);
+        switch (kr) {
+        case KERN_SUCCESS:             // signalled (possibly a stale count): re-check
+        case KERN_OPERATION_TIMED_OUT: // re-check the word and the deadline
+        case KERN_ABORTED:             // interrupted: retry until the deadline
+            continue;
+        default: // KERN_TERMINATED (the owner died), KERN_INVALID_ARGUMENT, ...
+            return WaitResult::error;
+        }
+    }
+}
+
+WaitResult wait_spin(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
+                     bool* fell_back) noexcept [[clang::blocking]] {
+    // Spin phase, hard-bounded by min(now + spin_ticks, deadline). On arm64 the
+    // exclusive load arms the monitor, so WFE sleeps until the line is written
+    // (or the next event-stream tick, well under a microsecond on M-series:
+    // measured mean 10 ns, max 0.2 µs with no writer); the bound is re-checked
+    // after every WFE.
+    const uint64_t start = mach_absolute_time();
+    if (start >= deadline_ticks) // already past the deadline: never spin past it
+        return c.shared->word.load(std::memory_order_acquire) != expected ? WaitResult::changed
+                                                                          : WaitResult::timed_out;
+    const uint64_t spin_end =
+        deadline_ticks - start > c.spin_ticks ? start + c.spin_ticks : deadline_ticks;
+    auto* raw = reinterpret_cast<volatile uint32_t*>(&c.shared->word);
+    for (;;) {
+#if defined(__aarch64__)
+        uint32_t v = __builtin_arm_ldaex(raw);
+        if (v != expected) {
+            __builtin_arm_clrex();
+            return WaitResult::changed;
+        }
+        __builtin_arm_wfe();
+#else
+        if (*raw != expected)
+            return WaitResult::changed;
+        __builtin_ia32_pause();
+#endif
+        if (mach_absolute_time() >= spin_end)
+            break;
+    }
+#if defined(__aarch64__)
+    __builtin_arm_clrex();
+#endif
+    if (spin_end >= deadline_ticks) // spun to the deadline: no fallback needed
+        return c.shared->word.load(std::memory_order_acquire) != expected ? WaitResult::changed
+                                                                          : WaitResult::timed_out;
+    // Fallback: flag that we block, then block on the word with os_sync.
+    c.shared->sleeping.store(1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with signal()
+    if (c.shared->word.load(std::memory_order_relaxed) != expected) {
+        // Changed just as the spin ended: not counted as a fallback.
+        c.shared->sleeping.store(0, std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        return WaitResult::changed;
+    }
+    if (fell_back)
+        *fell_back = true;
+    WaitResult r = wait_while_equal_until(&c.shared->word, expected, deadline_ticks);
+    c.shared->sleeping.store(0, std::memory_order_relaxed);
+    return r;
+}
+
+} // namespace
+
+WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
+                      bool* fell_back) noexcept [[clang::blocking]] {
+    if (fell_back)
+        *fell_back = false;
+    switch (c.mechanism) {
+    case Mechanism::os_sync:
+        return wait_while_equal_until(&c.shared->word, expected, deadline_ticks);
+    case Mechanism::mach_sem:
+        return wait_mach_sem(c, expected, deadline_ticks);
+    case Mechanism::spin:
+        return wait_spin(c, expected, deadline_ticks, fell_back);
+    }
+    return WaitResult::error;
+}
+
+int create_semaphore(semaphore_t* out) noexcept {
+    *out = 0;
+    return semaphore_create(mach_task_self(), out, SYNC_POLICY_FIFO, 0) == KERN_SUCCESS ? 0 : -1;
+}
+
+void destroy_semaphore(semaphore_t sem) noexcept {
+    if (sem != 0)
+        semaphore_destroy(mach_task_self(), sem);
+}
+
+// How the engine gets the semaphores: the task's registered ports.
+//
+// mach_ports_register() stores up to TASK_PORT_REGISTER_MAX (3) send rights on
+// the calling task; a task posix_spawn creates from it (no SETEXEC) starts with
+// copies, which the child reads with mach_ports_lookup(). Not fork: a forked
+// child got only the first slot back in testing.
+// No bootstrap server, no message protocol, works for an unsigned or sandboxed
+// child, and the child keeps its normal bootstrap port. Verified on macOS 27
+// (Apple Silicon) with posix_spawn (bridge_bench_*_mach_sem tests, ticket #72).
+//
+// Rejected:
+//   - posix_spawnattr_setspecialport_np(TASK_BOOTSTRAP_PORT): replaces the
+//     child's launchd bootstrap port, so the engine would have to run a
+//     check-in protocol to get the real one back before it could use any
+//     system service (CoreMIDI, CoreAudio, Bonjour); only the bootstrap,
+//     host-exception and audit special ports are meaningful there.
+//   - bootstrap_register/bootstrap_check_in a named service: deprecated, needs a
+//     global name, and sandboxed hosts may not register services.
+//   - Sending the rights in a Mach message: needs a receive port the child can
+//     already reach, which is the same bootstrap problem.
+// Caveats for M3 (the plugin runs inside a DAW's task): registered ports are
+// per task, so spawns from different instances must be serialized (a
+// non-RT mutex around begin/spawn/end), and any child the DAW spawns in that
+// window also inherits the rights (harmless: semaphores carry no data). The
+// slots are cleared right after the spawn.
+int handoff_semaphores_begin(const semaphore_t* sems, uint32_t n) noexcept {
+    if (n == 0 || n > TASK_PORT_REGISTER_MAX)
+        return -1;
+    mach_port_t ports[TASK_PORT_REGISTER_MAX] = {};
+    for (uint32_t i = 0; i < n; ++i)
+        ports[i] = sems[i];
+    return mach_ports_register(mach_task_self(), ports, n) == KERN_SUCCESS ? 0 : -1;
+}
+
+void handoff_semaphores_end() noexcept {
+    mach_port_t none[TASK_PORT_REGISTER_MAX] = {};
+    mach_ports_register(mach_task_self(), none, TASK_PORT_REGISTER_MAX);
+}
+
+int adopt_semaphores(semaphore_t* out, uint32_t n) noexcept {
+    mach_port_array_t ports = nullptr;
+    mach_msg_type_number_t count = 0;
+    if (mach_ports_lookup(mach_task_self(), &ports, &count) != KERN_SUCCESS)
+        return -1;
+    int rc = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        out[i] = i < count ? ports[i] : MACH_PORT_NULL;
+        if (out[i] == MACH_PORT_NULL)
+            rc = -1;
+    }
+    vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(ports),
+                  count * sizeof(mach_port_t));
+    return rc;
 }
 
 } // namespace morns::bridge
