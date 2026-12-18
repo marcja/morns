@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
-# bridge suite (DESIGN 9.5, tickets #71-#73): cross-process wake round trip
+# bridge suite (DESIGN 9.5, tickets #71-#74): cross-process wake round trip
 # between bridge-host and bridge-engine (bench/bridge/). Builds both quietly
 # (log: out/logs/bench-bridge-build.log), then runs bridge-host with the targets
 # file's suite_args, e.g. --mechanism os_sync,mach_sem,spin --host-block
-# 32,64,128,512 --work-interval on,off --seconds 1 --min-timed 1000
-# (bench/targets/bridge-m0.json: every combination in turn, one correctness line
-# for all; each scenario has at least 1000 timed wakes after the 100 warmup
-# ones, so h512 alone takes about 12 s; about 110 s a run, 13 min for 7).
+# 32,64,128,512 --work-interval on,join,off --seconds 1 --min-timed 1000
+# --load-host-block 128 (bench/targets/bridge-m0.json: every combination in
+# turn, the 128-frame ones once idle and once under CPU load, one correctness
+# line for all; each scenario has at least 1000 timed wakes after the 100
+# warmup ones, so h512 alone takes about 12 s; about 190 s a run, 22 min for 7).
 # With no targets file: os_sync, 128 frames, work interval on, 5000 blocks
 # (about 14 s a run).
-# Metrics: wake.<mechanism>.h<frames>.<wi|nowi>.<stat>; wi = the engine runs each
-# wake inside its own work interval (AudioWorkIntervalCreate), nowi = it does not.
+# Metrics: wake.<mechanism>.h<frames>.<wi|join|nowi>[.load].<stat> and
+# xruns_per_10k.<mechanism>.h<frames>.<wi|join|nowi>.<idle|load>; wi = the engine
+# runs each wake inside its own work interval (AudioWorkIntervalCreate, started
+# and finished per wake), join = it joins the interval but never starts or
+# finishes it (ADR 0028, the M0 reference), nowi = no interval; load = one busy thread per performance core plus a memory-bandwidth
+# thread run during the scenario (bench/bridge/load.h).
 # The engine always works in 64-frame blocks (ADR 0005): at 32 frames the host
 # wakes it only on every other call (the others play the block it already
 # rendered), so the round trip, xruns and correctness cover the calls that wake it.

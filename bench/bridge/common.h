@@ -19,13 +19,18 @@ constexpr int kMaxEngineBlocks = 16;    // per wake: host blocks up to 1024 fram
 
 enum EngineState : uint32_t { kBooting = 0, kReady = 1, kFailed = 2 };
 
+// The engine's own work interval (tickets #73, #74; ADR 0028):
+// kWiOn joins it and starts/finishes it around every wake (DESIGN §5.2 before
+// ADR 0028), kWiJoin joins it and never starts or finishes it (ADR 0028).
+enum WorkInterval : uint32_t { kWiOff = 0, kWiOn = 1, kWiJoin = 2 };
+
 struct Region {
     uint32_t magic;
     uint32_t host_frames;   // frames per host block
     uint64_t period_ticks;  // engine wake period in mach ticks (the host period, or
                             // a whole engine block's when host blocks are smaller)
     uint32_t engine_blocks; // 64-frame blocks the engine runs per wake
-    uint32_t work_interval; // 1: the engine joins its own work interval (ticket #73)
+    uint32_t work_interval; // WorkInterval: off, on (join + start/finish per wake), join only
     uint64_t budget_ticks;  // the host's reply budget, for the interval's deadline
     uint32_t stall_at;      // test hook: engine stalls before answering this sequence (0: never)
     uint32_t stall_ms;      // test hook: for this long
@@ -48,6 +53,7 @@ struct Region {
     std::atomic<uint32_t> fallbacks; // engine, spin: requests whose wait blocked after the spin
     std::atomic<uint32_t> intervals; // engine: work intervals started and finished cleanly
     std::atomic<uint32_t> interval_errors; // engine: os_workgroup_interval_start/finish failures
+    std::atomic<uint32_t> joined;          // engine: 1 once it has joined its work interval
     alignas(128) float out[2][kMaxEngineBlocks * kEngineBlock]; // stub output, 2 channels
 };
 
