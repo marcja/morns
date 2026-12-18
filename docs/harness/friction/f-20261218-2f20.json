@@ -1,0 +1,10 @@
+{
+  "id": "f-20261218-2f20",
+  "ticket": "m0-ledger",
+  "time": "2026-12-18T01:52:08Z",
+  "kind": "tooling",
+  "what": "Strict \"require branches up to date\" with several PRs merging in sequence keeps knocking each other BEHIND. Every coordinator merge forces an update-branch and a full CI rerun on the next PR. Marc auto-merge on owner PR #79 kept being pre-empted until the coordinator paused its merges (also held #85 for a while).",
+  "cost": "unknown, repeated CI reruns and a merge hold",
+  "cause": "Up-to-date requirement on main serializes merges; coordinator merges win races against owner auto-merge.",
+  "fix": "Use a merge queue, or have the coordinator pause merges while an owner PR with auto-merge is pending."
+}
