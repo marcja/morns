@@ -1,0 +1,10 @@
+{
+  "id": "f-20261218-c5e8",
+  "ticket": 74,
+  "time": "2026-12-18T06:46:37Z",
+  "kind": "wrong-assumption",
+  "what": "No idle machine was available for the bench baseline. Concurrent agent sessions kept the 1-minute load at 1.4-9, and ambient load moved p99 by 3-4x, so the baseline was marked provisional.",
+  "cost": "provisional baseline that needs re-recording",
+  "cause": "agent sessions ran concurrently on the only bench machine",
+  "fix": "Record baselines in a dedicated session with no other agents, or on a CI runner."
+}
