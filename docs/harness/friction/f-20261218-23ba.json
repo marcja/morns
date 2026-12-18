@@ -1,0 +1,10 @@
+{
+  "id": "f-20261218-23ba",
+  "ticket": 74,
+  "time": "2026-12-18T06:46:37Z",
+  "kind": "wrong-assumption",
+  "what": "Decision request #90 cited join-only latency numbers that were actually the no-work-interval numbers under another label. The bench had no join-only mode. Adversarial review of PR #91 caught it after Marc had accepted the recommendation, so the evidence was corrected on the issue and in ADR PR #93.",
+  "cost": "one extra fix round plus an ADR correction",
+  "cause": "the numbers were relabelled rather than reproduced by a command, and nobody reviewed the data before the decision was filed",
+  "fix": "A decision request must cite only measurements the code can reproduce, with the command. The coordinator should send an adversarial review of the data before filing the decision."
+}

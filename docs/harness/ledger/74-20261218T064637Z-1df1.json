@@ -1,0 +1,14 @@
+{
+  "ticket": 74,
+  "time": "2026-12-18T06:46:37Z",
+  "start": "2026-12-18T04:31:36Z",
+  "end": "2026-12-18T06:46:37Z",
+  "outcome": "merged",
+  "pr": 91,
+  "rework": 2,
+  "friction": [
+    "f-20261218-23ba",
+    "f-20261218-c5e8"
+  ],
+  "notes": "Merge commit a7e6c35. Blocked on decision request #90; Marc chose option B (join the work interval, no per-wake start/finish), recorded as ADR 0028 in PR #93. 2 fix rounds: round 1 added a real --work-interval join mode, a provisional baseline and the DESIGN 5.2 wording; round 2 was doc wording. h128 join p99: mach_sem 48, os_sync 80, spin 59 us."
+}
