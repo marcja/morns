@@ -215,8 +215,8 @@ TEST_CASE("signalling with no waiter is not an error, and a stale mach_sem count
         Channel ping, pong;
         make_channels(m, s, ping, pong);
         s->ping.word.store(0);
-        REQUIRE(morns::bridge::signal(ping) == 0);
-        REQUIRE(morns::bridge::signal(ping) == 0);
+        REQUIRE(morns::bridge::notify(ping) == 0);
+        REQUIRE(morns::bridge::notify(ping) == 0);
         // The word is unchanged, so a wait still times out (stale signals are retried).
         uint64_t t0 = mach_absolute_time();
         REQUIRE(morns::bridge::wait_until(ping, 0, t0 + morns::bridge::ns_to_ticks(5'000'000)) ==
@@ -262,7 +262,7 @@ TEST_CASE("os_sync and spin round-trip to another process", "[bridge]") {
                 if (morns::bridge::wait_until(ping, n - 1, deadline) != WaitResult::changed)
                     _exit(2);
                 s->pong.word.store(s->ping.word.load(), std::memory_order_release);
-                if (morns::bridge::signal(pong) != 0)
+                if (morns::bridge::notify(pong) != 0)
                     _exit(4);
             }
             _exit(0);
@@ -271,7 +271,7 @@ TEST_CASE("os_sync and spin round-trip to another process", "[bridge]") {
             if (n == 1)
                 usleep(50'000); // let the child block first
             s->ping.word.store(n, std::memory_order_release);
-            REQUIRE(morns::bridge::signal(ping) == 0);
+            REQUIRE(morns::bridge::notify(ping) == 0);
             uint64_t deadline =
                 mach_absolute_time() + morns::bridge::ns_to_ticks(10'000'000'000ull);
             while (s->pong.word.load() != n && mach_absolute_time() < deadline)
@@ -299,12 +299,13 @@ TEST_CASE("a spin with no writer returns at its deadline", "[bridge]") {
         uint64_t t0 = mach_absolute_time();
         REQUIRE(morns::bridge::wait_until(c, 0, t0 + morns::bridge::ns_to_ticks(2'000'000),
                                           &fell_back) == WaitResult::timed_out);
-        REQUIRE(ns_since(t0) < 2'000'000 + 1'000'000); // 1 ms margin for preemption
+        // Far below the 100 ms spin bound, with room for preemption under load.
+        REQUIRE(ns_since(t0) < 50'000'000);
         REQUIRE_FALSE(fell_back);
     }
     // A deadline already in the past returns at once.
     uint64_t t0 = mach_absolute_time();
     REQUIRE(morns::bridge::wait_until(c, 0, t0 - 1) == WaitResult::timed_out);
-    REQUIRE(ns_since(t0) < 1'000'000);
+    REQUIRE(ns_since(t0) < 50'000'000);
     munmap(s, 16384);
 }

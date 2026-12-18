@@ -109,11 +109,16 @@ bool parse_mechanism(const char* name, Mechanism* out) noexcept {
     return false;
 }
 
-int signal(const Channel& c) noexcept [[clang::nonblocking]] {
+int notify(const Channel& c) noexcept [[clang::nonblocking]] {
     switch (c.mechanism) {
     case Mechanism::os_sync:
         return wake_one(&c.shared->word);
     case Mechanism::mach_sem: {
+        // Same Dekker pairing as spin: signal only when the waiter flagged that
+        // it blocks, so unconsumed counts rarely pile up.
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        if (c.shared->sleeping.load(std::memory_order_relaxed) == 0)
+            return 0; // the waiter is not blocking: it sees the word
         // A kernel call that wakes the waiter (or counts the signal); it never
         // blocks the caller.
         kern_return_t kr;
@@ -136,19 +141,18 @@ int signal(const Channel& c) noexcept [[clang::nonblocking]] {
 
 namespace {
 
-WaitResult wait_mach_sem(const Channel& c, uint32_t expected, uint64_t deadline_ticks) noexcept
-    [[clang::blocking]] {
+WaitResult wait_mach_sem_flagged(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
+                                 int* error_code) noexcept [[clang::blocking]] {
     for (;;) {
         if (c.shared->word.load(std::memory_order_acquire) != expected)
             return WaitResult::changed;
         const uint64_t now = mach_absolute_time();
         if (now >= deadline_ticks)
             return WaitResult::timed_out;
-        // Stale counts: a signal whose waiter saw the new word without waiting
-        // (reply already there, or requests the engine skipped) stays counted
-        // and makes one later wait return early. At most one stale count per
-        // unconsumed signal, so one extra syscall turn each, bounded by the
-        // deadline; never a false `changed` (the word is re-checked).
+        // Stale counts: a signal sent after we flagged `sleeping` but whose new
+        // word we saw without waiting stays counted and makes one later wait
+        // return early. At most one per such signal, so one extra syscall turn
+        // each, bounded by the deadline; never a false `changed`.
         // semaphore_timedwait takes a relative timeout. Returning a little early
         // (rounding) only means one more turn of the loop.
         const uint64_t rem = ticks_to_ns(deadline_ticks - now);
@@ -161,13 +165,26 @@ WaitResult wait_mach_sem(const Channel& c, uint32_t expected, uint64_t deadline_
         case KERN_ABORTED:             // interrupted: retry until the deadline
             continue;
         default: // KERN_TERMINATED (the owner died), KERN_INVALID_ARGUMENT, ...
+            if (error_code)
+                *error_code = kr;
             return WaitResult::error;
         }
     }
 }
 
-WaitResult wait_spin(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
-                     bool* fell_back) noexcept [[clang::blocking]] {
+WaitResult wait_mach_sem(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
+                         int* error_code) noexcept [[clang::blocking]] {
+    if (c.shared->word.load(std::memory_order_acquire) != expected)
+        return WaitResult::changed;
+    c.shared->sleeping.store(1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with notify()
+    WaitResult r = wait_mach_sem_flagged(c, expected, deadline_ticks, error_code);
+    c.shared->sleeping.store(0, std::memory_order_relaxed);
+    return r;
+}
+
+WaitResult wait_spin(const Channel& c, uint32_t expected, uint64_t deadline_ticks, bool* fell_back,
+                     int* error_code) noexcept [[clang::blocking]] {
     // Spin phase, hard-bounded by min(now + spin_ticks, deadline). On arm64 the
     // exclusive load arms the monitor, so WFE sleeps until the line is written
     // (or the next event-stream tick, well under a microsecond on M-series:
@@ -204,7 +221,7 @@ WaitResult wait_spin(const Channel& c, uint32_t expected, uint64_t deadline_tick
                                                                           : WaitResult::timed_out;
     // Fallback: flag that we block, then block on the word with os_sync.
     c.shared->sleeping.store(1, std::memory_order_relaxed);
-    std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with signal()
+    std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with notify()
     if (c.shared->word.load(std::memory_order_relaxed) != expected) {
         // Changed just as the spin ended: not counted as a fallback.
         c.shared->sleeping.store(0, std::memory_order_relaxed);
@@ -214,23 +231,29 @@ WaitResult wait_spin(const Channel& c, uint32_t expected, uint64_t deadline_tick
     if (fell_back)
         *fell_back = true;
     WaitResult r = wait_while_equal_until(&c.shared->word, expected, deadline_ticks);
+    if (r == WaitResult::error && error_code)
+        *error_code = errno;
     c.shared->sleeping.store(0, std::memory_order_relaxed);
     return r;
 }
 
 } // namespace
 
-WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
-                      bool* fell_back) noexcept [[clang::blocking]] {
+WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_ticks, bool* fell_back,
+                      int* error_code) noexcept [[clang::blocking]] {
     if (fell_back)
         *fell_back = false;
     switch (c.mechanism) {
-    case Mechanism::os_sync:
-        return wait_while_equal_until(&c.shared->word, expected, deadline_ticks);
+    case Mechanism::os_sync: {
+        WaitResult r = wait_while_equal_until(&c.shared->word, expected, deadline_ticks);
+        if (r == WaitResult::error && error_code)
+            *error_code = errno;
+        return r;
+    }
     case Mechanism::mach_sem:
-        return wait_mach_sem(c, expected, deadline_ticks);
+        return wait_mach_sem(c, expected, deadline_ticks, error_code);
     case Mechanism::spin:
-        return wait_spin(c, expected, deadline_ticks, fell_back);
+        return wait_spin(c, expected, deadline_ticks, fell_back, error_code);
     }
     return WaitResult::error;
 }
@@ -269,7 +292,9 @@ void destroy_semaphore(semaphore_t sem) noexcept {
 // per task, so spawns from different instances must be serialized (a
 // non-RT mutex around begin/spawn/end), and any child the DAW spawns in that
 // window also inherits the rights (harmless: semaphores carry no data). The
-// slots are cleared right after the spawn.
+// host clears its slots right after the spawn, and the child clears its own
+// (in adopt_semaphores) so the engine's later children (sclang, shell
+// commands) do not inherit them either.
 int handoff_semaphores_begin(const semaphore_t* sems, uint32_t n) noexcept {
     if (n == 0 || n > TASK_PORT_REGISTER_MAX)
         return -1;
@@ -297,6 +322,7 @@ int adopt_semaphores(semaphore_t* out, uint32_t n) noexcept {
     }
     vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(ports),
                   count * sizeof(mach_port_t));
+    handoff_semaphores_end(); // our own children must not inherit them
     return rc;
 }
 

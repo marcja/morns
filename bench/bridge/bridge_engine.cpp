@@ -94,10 +94,13 @@ int main(int argc, char** argv) {
     while (r->stop.load(std::memory_order_acquire) == 0) {
         // Bounded wait so a vanished host is noticed within 20 ms.
         bool fell_back = false;
+        int err = 0;
         wake::WaitResult w = wake::wait_until(
-            req, last, mach_absolute_time() + wake::ns_to_ticks(20'000'000), &fell_back);
+            req, last, mach_absolute_time() + wake::ns_to_ticks(20'000'000), &fell_back, &err);
         if (w == wake::WaitResult::error) {
-            std::perror("bridge-engine: wait");
+            // err is errno (os_sync, spin) or a kern_return_t (mach_sem): no perror.
+            std::fprintf(stderr, "bridge-engine: %s wait error %d\n", wake::mechanism_name(mech),
+                         err);
             return 1;
         }
         if (w == wake::WaitResult::timed_out) {
@@ -121,7 +124,7 @@ int main(int argc, char** argv) {
         run_stub_blocks(r, phase);
         r->answered.fetch_add(1, std::memory_order_relaxed);
         r->reply.word.store(seq, std::memory_order_release);
-        if (wake::signal(rep) != 0)
+        if (wake::notify(rep) != 0)
             r->wake_errors.fetch_add(1, std::memory_order_relaxed);
         last = seq;
     }

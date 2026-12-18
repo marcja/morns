@@ -67,21 +67,35 @@ WaitResult wait_while_equal_until(std::atomic<uint32_t>* word, uint32_t expected
 //
 // The bridge's protocol state is always a sequence word in shm; a mechanism only
 // decides how a waiter blocks on it and how the other side wakes it. Same
-// semantics for all three: signal() after storing a new value; wait_until()
+// semantics for all three: notify() after storing a new value; wait_until()
 // returns `changed` once the word differs from `expected`, `timed_out` at the
 // deadline, `error` if the kernel rejects the call. Spurious wakes are retried.
 //   os_sync  : os_sync_wait_on_address / os_sync_wake_by_address_any on the word
 //              (the functions above).
 //   mach_sem : a Mach semaphore per direction (semaphore_timedwait /
 //              semaphore_signal). The host creates both and hands send rights to
-//              the engine at spawn (see handoff_semaphores_begin). A signal that
-//              nobody consumed stays counted; the waiter re-checks the word, so a
-//              stale count costs one extra loop turn, never a false `changed`.
+//              the engine at spawn (see handoff_semaphores_begin). The waiter
+//              flags `sleeping` and notify() signals only when it is set, so
+//              counts rarely go stale; one that does (the waiter saw the new word
+//              just after flagging) costs one extra loop turn, never a false
+//              `changed`, because the waiter re-checks the word.
 //   spin     : spin on the word (ARM WFE on an exclusive load, which a write to
 //              the line wakes) for at most spin_ticks, then fall back to the
 //              os_sync wait. The waiter flags `sleeping` before it blocks, and the
-//              signaller only makes the wake syscall when the flag is set
+//              notifier only makes the wake syscall when the flag is set
 //              (Dekker-style, with seq_cst fences on both sides).
+//              spin_ticks must be far below the caller's wait budget (bridge-host
+//              rejects more than a quarter of the block period). A spinning
+//              waiter that shares a core with its notifier delays it by up to
+//              spin_ticks. The bound holds because WFE also wakes on the arm64
+//              event stream (the kernel's periodic event; tested in
+//              tests/bridge); if an OS release turned it off, WFE would sleep
+//              until the line is written.
+//
+// Pitfall for every mechanism: pass the value you already know as `expected`.
+// `while (w != n) wait_until(c, w.load(), ...)` loses wakes: if the new value
+// lands between the two loads, the wait sleeps for a change that never comes.
+// Write `while (w != n) wait_until(c, n - 1, ...)` (or the value you last saw).
 enum class Mechanism : uint32_t { os_sync = 0, mach_sem = 1, spin = 2 };
 
 // Default hard bound on the spin before the blocking fallback.
@@ -95,8 +109,12 @@ bool parse_mechanism(const char* name, Mechanism* out) noexcept;
 // The shared-memory half of one direction of a wake channel.
 struct SharedChannel {
     alignas(128) std::atomic<uint32_t> word{0}; // the sequence word (own cache line)
-    std::atomic<uint32_t> sleeping{0};          // spin: 1 while the waiter blocks
+    std::atomic<uint32_t> sleeping{0};          // spin, mach_sem: 1 while the waiter blocks
 };
+// wait_spin reads `word` with an exclusive load through a plain uint32_t*.
+static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t) &&
+                  alignof(std::atomic<uint32_t>) == alignof(uint32_t),
+              "the ldaex in wait_spin needs std::atomic<uint32_t> laid out as uint32_t");
 
 // One process's view of one direction. Plain value; set up off the RT path.
 struct Channel {
@@ -107,13 +125,16 @@ struct Channel {
 };
 
 // Wake the waiter on `c` (call after storing the new word). 0, or -1 on error.
-int signal(const Channel& c) noexcept [[clang::nonblocking]];
+int notify(const Channel& c) noexcept [[clang::nonblocking]];
 
 // Wait while c.shared->word == expected, until `deadline_ticks`. *fell_back (if
-// given) is set when the spin mechanism ran out its bound and blocked.
+// given) is set when the spin mechanism ran out its bound and blocked. On
+// `error`, *error_code (if given) gets errno (os_sync, spin) or the
+// kern_return_t (mach_sem).
 // RT call sites suppress -Wfunction-effects locally, as for wait_while_equal_until.
 WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
-                      bool* fell_back = nullptr) noexcept [[clang::blocking]];
+                      bool* fell_back = nullptr, int* error_code = nullptr) noexcept
+    [[clang::blocking]];
 
 // Mach semaphores (mach_sem). Create one owned by this task (count 0); 0 or -1.
 int create_semaphore(semaphore_t* out) noexcept;
@@ -126,7 +147,8 @@ void destroy_semaphore(semaphore_t sem) noexcept;
 int handoff_semaphores_begin(const semaphore_t* sems, uint32_t n) noexcept;
 void handoff_semaphores_end() noexcept;
 // Spawn handoff (child side): fetch the n semaphores the parent handed over,
-// as send rights in this task. 0, or -1 if fewer than n arrived.
+// as send rights in this task, then clear this task's registered slots so its
+// own children do not inherit them. 0, or -1 if fewer than n arrived.
 int adopt_semaphores(semaphore_t* out, uint32_t n) noexcept;
 
 // mach_absolute_time ticks <-> nanoseconds.

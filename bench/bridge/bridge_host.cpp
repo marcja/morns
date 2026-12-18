@@ -148,6 +148,14 @@ Options parse(int argc, char** argv) {
                      "bridge-host: block period out of range for a time-constraint thread\n");
         std::exit(2);
     }
+    // The spin must stay far below the reply budget, or a spinning waiter
+    // eats the block (and delays a notifier sharing its core).
+    if (static_cast<uint64_t>(o.spin_us) * 1000 > o.period_ns / 4) {
+        std::fprintf(stderr,
+                     "bridge-host: --spin-us %ld is more than a quarter of the %llu us block\n",
+                     o.spin_us, static_cast<unsigned long long>(o.period_ns / 1000));
+        std::exit(2);
+    }
     return o;
 }
 
@@ -206,8 +214,10 @@ bool run_one(const Options& o, wake::Mechanism mech, std::string& detail) {
     wake::Channel req{mech, &r->request, 0, r->spin_ticks};
     wake::Channel rep{mech, &r->reply, 0, r->spin_ticks};
     if (mech == wake::Mechanism::mach_sem) {
-        if (wake::create_semaphore(&req.sem) != 0 || wake::create_semaphore(&rep.sem) != 0)
+        if (wake::create_semaphore(&req.sem) != 0 || wake::create_semaphore(&rep.sem) != 0) {
+            shm_unlink(name);
             die("semaphore_create failed");
+        }
     }
 
     // Spawn the engine; for mach_sem, hand it send rights to both semaphores.
@@ -216,8 +226,10 @@ bool run_one(const Options& o, wake::Mechanism mech, std::string& detail) {
     pid_t child = 0;
     if (mech == wake::Mechanism::mach_sem) {
         semaphore_t sems[2] = {req.sem, rep.sem};
-        if (wake::handoff_semaphores_begin(sems, 2) != 0)
+        if (wake::handoff_semaphores_begin(sems, 2) != 0) {
+            shm_unlink(name);
             die("mach_ports_register failed");
+        }
     }
     const int spawn_rc = posix_spawn(&child, exe.c_str(), nullptr, nullptr, child_argv, environ);
     if (mech == wake::Mechanism::mach_sem)
@@ -257,7 +269,7 @@ bool run_one(const Options& o, wake::Mechanism mech, std::string& detail) {
         const uint64_t t0 = mach_absolute_time();
         const uint64_t deadline = t0 + budget;
         r->request.word.store(seq, std::memory_order_release);
-        if (wake::signal(req) != 0)
+        if (wake::notify(req) != 0)
             ++wake_errors;
         bool block_fell_back = false;
         // Wait for the reply: within the budget it is on time; past it, an xrun,
@@ -293,8 +305,8 @@ bool run_one(const Options& o, wake::Mechanism mech, std::string& detail) {
         }
         const uint64_t t1 = mach_absolute_time();
         rtt[static_cast<size_t>(b)] = t1 - t0;
-        if (block_fell_back)
-            ++fallbacks;
+        if (block_fell_back && b >= o.warmup)
+            ++fallbacks; // timed blocks only, like the latency statistics
         if (!answered || t1 - t0 > budget)
             ++late;    // given up after 1 s: the engine may still answer or skip it
         if (next < t1) // fell behind (e.g. a stalled host): resync, don't burst
@@ -313,7 +325,7 @@ bool run_one(const Options& o, wake::Mechanism mech, std::string& detail) {
         r->stop.store(1, std::memory_order_release);
         // A distinct value, so the engine's wait returns now and sees `stop`.
         r->request.word.store(last_seq + 1, std::memory_order_release);
-        wake::signal(req);
+        wake::notify(req);
         // Bounded reap: give the engine 2 s to exit, then kill it and report it failed.
         for (int i = 0; i < 2000 && !reaped; ++i) {
             pid_t w = waitpid(child, &status, WNOHANG);
@@ -373,8 +385,9 @@ bool run_one(const Options& o, wake::Mechanism mech, std::string& detail) {
     if (mech == wake::Mechanism::spin) {
         const long engine_fallbacks = r->fallbacks.load();
         std::printf("{\"metric\": \"%s.fallback_pct\", \"value\": %.3f}\n", scen,
-                    done > 0 ? 100.0 * static_cast<double>(fallbacks) / static_cast<double>(done)
-                             : 0.0);
+                    done > from
+                        ? 100.0 * static_cast<double>(fallbacks) / static_cast<double>(done - from)
+                        : 0.0);
         std::printf("{\"metric\": \"%s.engine_fallback_pct\", \"value\": %.3f}\n", scen,
                     answered > 0 ? 100.0 * static_cast<double>(engine_fallbacks) /
                                        static_cast<double>(answered)
@@ -401,8 +414,13 @@ int main(int argc, char** argv) {
     Options o = parse(argc, argv);
     bool correct = true;
     std::string detail;
-    for (wake::Mechanism m : o.mechanisms)
-        correct = run_one(o, m, detail) && correct;
+    // Rotate the order by the bench run index (bench.py sets BENCH_RUN), so no
+    // mechanism always runs first (cold) or last (warm) across the runs.
+    const char* run_env = std::getenv("BENCH_RUN");
+    const size_t n = o.mechanisms.size();
+    const size_t shift = run_env ? static_cast<size_t>(std::strtoul(run_env, nullptr, 10)) % n : 0;
+    for (size_t i = 0; i < n; ++i)
+        correct = run_one(o, o.mechanisms[(i + shift) % n], detail) && correct;
     std::printf("{\"correctness\": %s, \"detail\": \"%s\"}\n", correct ? "true" : "false",
                 detail.c_str());
     return 0;

@@ -64,6 +64,15 @@ if(APPLE)
     FAIL_REGULAR_EXPRESSION "\"correctness\": false"
     TIMEOUT 60)
 
+  # A spin bound over a quarter of the block period is rejected (128 frames at
+  # 48 kHz is 2666 us; the limit is 666 us).
+  add_test(NAME bridge_bench_spin_too_long
+    COMMAND bridge-host --mechanism spin --spin-us 700 --blocks 10)
+  set_tests_properties(bridge_bench_spin_too_long PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "more than a quarter"
+    TIMEOUT 10)
+
   # Unknown mechanisms (e.g. POSIX named semaphores, ruled out in DESIGN 5.2) are rejected.
   add_test(NAME bridge_bench_bad_mechanism COMMAND bridge-host --mechanism posix_sem)
   set_tests_properties(bridge_bench_bad_mechanism PROPERTIES
