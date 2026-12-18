@@ -21,8 +21,9 @@ std::unique_ptr<ScWorld> ScWorld::create(const ScWorldConfig& config, std::strin
     options.mPreferredHardwareBufferFrameSize = (uint32)c.block_frames;
     options.mNumInputBusChannels = (uint32)c.num_inputs;
     options.mNumOutputBusChannels = (uint32)c.num_outputs;
-    options.mLoadGraphDefs = 0;                      // SynthDefs come over OSC (/d_recv)
-    options.mRendezvous = false;                     // no Bonjour publishing
+    options.mLoadGraphDefs = 0;  // SynthDefs come over OSC (/d_recv)
+    options.mRendezvous = false; // no Bonjour publishing
+    options.mMaxLogins = (uint32)c.max_logins;
     options.mUGensPluginPath = c.plugin_dir.c_str(); // copied by World_New
     World* world = World_New(&options);
     if (!world) {

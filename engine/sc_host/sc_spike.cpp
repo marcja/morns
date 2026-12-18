@@ -2,6 +2,7 @@
 #include "sc_host/sc_spike.h"
 
 #include "rt/sc_block.h"
+#include "sc_host/sclang_child.h"
 #include "sc_host/scsynth_world.h"
 
 #include "SC_World.h"
@@ -12,8 +13,11 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <thread>
+#include <unistd.h>
 #include <vector>
 
 namespace morns::sc_host {
@@ -69,6 +73,119 @@ int on_fail(const char*, const char* types, lo_arg** argv, int argc, lo_message,
     return 0;
 }
 
+// Writes interleaved `wav` (kOutputs channels) as 48 kHz 32-bit float.
+bool write_wav(const std::string& path, const std::vector<float>& wav, SpikeResult& res) {
+    SF_INFO info{};
+    info.samplerate = kRate;
+    info.channels = kOutputs;
+    info.format = SF_FORMAT_WAV | SF_FORMAT_FLOAT;
+    SNDFILE* f = sf_open(path.c_str(), SFM_WRITE, &info);
+    if (!f) {
+        res.error = "cannot write " + path + ": " + sf_strerror(nullptr);
+        return false;
+    }
+    const sf_count_t frames = (sf_count_t)(wav.size() / kOutputs);
+    res.frames = sf_writef_float(f, wav.data(), frames);
+    sf_close(f);
+    if (res.frames != frames) {
+        res.error = "short write to " + path;
+        return false;
+    }
+    return true;
+}
+
+std::unique_ptr<ScWorld> make_world(const SpikeOptions& o, std::string& err) {
+    ScWorldConfig cfg;
+    cfg.sample_rate = kRate;
+    cfg.block_frames = rt::kScBlockFrames;
+    cfg.num_inputs = 0;
+    cfg.num_outputs = kOutputs;
+    cfg.plugin_dir = o.plugin_dir;
+    cfg.udp_port = o.udp_port;
+    cfg.udp_port_attempts = o.udp_port_attempts;
+    return ScWorld::create(cfg, err);
+}
+
+// --sclang: the World runs paced to wall time while an sclang child, which
+// treats it as a remote server, plays the script.
+SpikeResult run_sclang_spike(const SpikeOptions& o) {
+    SpikeResult res;
+    auto fail = [&res](std::string e) {
+        res.error = std::move(e);
+        return res;
+    };
+    std::string err;
+    auto sc = make_world(o, err);
+    if (!sc)
+        return fail(err);
+    res.udp_port = sc->udp_port();
+
+    // Preallocated for the whole timeout: the loop below does not allocate.
+    const uint64_t max_blocks = (uint64_t)std::ceil(o.seconds * kRate / rt::kScBlockFrames);
+    if (max_blocks == 0)
+        return fail("--seconds is shorter than one 64-frame block");
+    std::vector<float> wav((size_t)max_blocks * rt::kScBlockFrames * kOutputs);
+    float buf[kOutputs][rt::kScBlockFrames];
+    float* const outs[kOutputs] = {buf[0], buf[1]};
+    rt::ScBlockClock clock;
+
+    namespace fs = std::filesystem;
+    SclangOptions so;
+    so.script = o.sclang_script;
+    so.args = {std::to_string(res.udp_port)};
+    so.work_dir = (fs::temp_directory_path() / ("morns-sclang-" + std::to_string(getpid()) + "-" +
+                                                std::to_string(res.udp_port)))
+                      .string();
+    auto child = SclangChild::start(so, err);
+    if (!child)
+        return fail(err);
+
+    // Harness-only pacing: block b starts no earlier than t0 + b * 64 / 48000 s.
+    // In the engine the host's audio callback paces the blocks instead.
+    using clk = std::chrono::steady_clock;
+    const auto block_dur = std::chrono::duration<double>((double)rt::kScBlockFrames / kRate);
+    const auto t0 = clk::now();
+    const int64_t first_buf_counter = sc->world()->mBufCounter;
+    uint64_t b = 0;
+    bool exited = false;
+    while (b < max_blocks) {
+        std::this_thread::sleep_until(t0 +
+                                      std::chrono::duration_cast<clk::duration>(b * block_dur));
+        if (!rt::sc_run_block(sc->world(), clock, nullptr, outs)) {
+            child->kill();
+            return fail("World_RunBlock failed: no morns driver");
+        }
+        float* dst = wav.data() + (size_t)b * rt::kScBlockFrames * kOutputs;
+        for (int i = 0; i < rt::kScBlockFrames; ++i)
+            for (int c = 0; c < kOutputs; ++c)
+                dst[i * kOutputs + c] = buf[c][i];
+        ++b;
+        if (b % 8 == 0 && child->poll()) { // every ~10 ms
+            exited = true;
+            break;
+        }
+    }
+    res.render_wall_secs = std::chrono::duration<double>(clk::now() - t0).count();
+    if (!exited)
+        child->kill();
+    res.sclang_exit = child->exit_code();
+    res.sclang_log = child->read_log();
+    res.render_blocks = clock.blocks;
+    res.world_buf_counter_delta = (int64_t)sc->world()->mBufCounter - first_buf_counter;
+    sc.reset(); // World_Cleanup before writing: the World's threads are done
+    std::error_code ec;
+    fs::remove_all(so.work_dir, ec); // its log is in res.sclang_log
+    if (!exited)
+        return fail("sclang did not exit within " + std::to_string(o.seconds) + " s (killed)");
+    if (res.sclang_exit != 0)
+        return fail("sclang exited with " + std::to_string(res.sclang_exit));
+    wav.resize((size_t)b * rt::kScBlockFrames * kOutputs);
+    if (!write_wav(o.out, wav, res))
+        return res;
+    res.ok = true;
+    return res;
+}
+
 } // namespace
 
 bool parse_spike_args(int argc, char** argv, SpikeOptions& o, std::string& error) {
@@ -83,6 +200,8 @@ bool parse_spike_args(int argc, char** argv, SpikeOptions& o, std::string& error
         double n = 0;
         if (a == "--synthdef") {
             o.synthdef = v, have_def = true;
+        } else if (a == "--sclang") {
+            o.sclang_script = v, have_def = true;
         } else if (a == "--out") {
             o.out = v, have_out = true;
         } else if (a == "--plugins") {
@@ -105,15 +224,17 @@ bool parse_spike_args(int argc, char** argv, SpikeOptions& o, std::string& error
         }
     }
     if (!have_def || !have_secs || !have_out) {
-        error =
-            "usage: morns-sc-spike --synthdef <file> --seconds <s> --out <wav> [--udp-port <p>] "
-            "[--plugins <dir>]";
+        error = "usage: morns-sc-spike (--synthdef <file> | --sclang <scd>) --seconds <s> --out "
+                "<wav> [--udp-port <p>] "
+                "[--plugins <dir>]";
         return false;
     }
     return true;
 }
 
 SpikeResult run_spike(const SpikeOptions& o) {
+    if (!o.sclang_script.empty())
+        return run_sclang_spike(o);
     SpikeResult res;
     auto fail = [&res](std::string e) {
         res.error = std::move(e);
@@ -128,16 +249,8 @@ SpikeResult run_spike(const SpikeOptions& o) {
     if (!first_def_name(def, name))
         return fail(o.synthdef + " is not a SynthDef file (SCgf)");
 
-    ScWorldConfig cfg;
-    cfg.sample_rate = kRate;
-    cfg.block_frames = rt::kScBlockFrames;
-    cfg.num_inputs = 0;
-    cfg.num_outputs = kOutputs;
-    cfg.plugin_dir = o.plugin_dir;
-    cfg.udp_port = o.udp_port;
-    cfg.udp_port_attempts = o.udp_port_attempts;
     std::string err;
-    auto sc = ScWorld::create(cfg, err);
+    auto sc = make_world(o, err);
     if (!sc)
         return fail(err);
     res.udp_port = sc->udp_port();
@@ -229,18 +342,8 @@ SpikeResult run_spike(const SpikeOptions& o) {
     res.world_buf_counter_delta = (int64_t)sc->world()->mBufCounter - first_buf_counter;
     sc.reset(); // World_Cleanup before writing: the World's threads are done
 
-    SF_INFO info{};
-    info.samplerate = kRate;
-    info.channels = kOutputs;
-    info.format = SF_FORMAT_WAV | SF_FORMAT_FLOAT;
-    SNDFILE* f = sf_open(o.out.c_str(), SFM_WRITE, &info);
-    if (!f)
-        return fail("cannot write " + o.out + ": " + sf_strerror(nullptr));
-    const sf_count_t frames = (sf_count_t)(wav.size() / kOutputs);
-    res.frames = sf_writef_float(f, wav.data(), frames);
-    sf_close(f);
-    if (res.frames != frames)
-        return fail("short write to " + o.out);
+    if (!write_wav(o.out, wav, res))
+        return res;
     res.ok = true;
     return res;
 }

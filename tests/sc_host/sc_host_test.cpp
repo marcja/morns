@@ -4,16 +4,25 @@
 //          goes to the World over UDP, the World renders 1 s in 64-frame
 //          blocks, and the WAV it writes has exactly 750 blocks of audio at
 //          the expected level (within 1 dB) and frequency (within 1 Hz).
+//   [polyperc] (ticket #70, M0 exit a) runs the harness's --sclang mode on
+//          polyperc.scd: an isolated sclang child sends norns' PolyPerc
+//          SynthDef and four notes (220, 330, 440, 660 Hz, 0.5 s apart) to
+//          the World, which runs paced to wall time. The WAV has four onsets
+//          (10 ms RMS envelope) 0.5 s apart, at those pitches, unclipped.
 //   [cli]  parses the harness command line.
 // One World per process: scsynth leaks its UDP port object at World_Cleanup,
-// so only the [sine] case creates a World.
+// so [sine] and [polyperc] each need their own process. [polyperc] is hidden
+// ([.]) from a plain run and gets its own ctest entry (CMakeLists.txt).
 #include "sc_host/sc_spike.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <arpa/inet.h>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <netinet/in.h>
 #include <sndfile.h>
@@ -62,7 +71,142 @@ double zero_crossing_hz(const std::vector<float>& x, double rate) {
     return n < 2 ? 0.0 : (n - 1) * rate / (last - first);
 }
 
+// Pitch of x[start, start + n) by YIN (cumulative mean normalized
+// difference), for 80..2000 Hz; 0 if none.
+double yin_hz(const std::vector<float>& x, size_t start, size_t n, double rate) {
+    const size_t min_lag = (size_t)(rate / 2000.0), max_lag = (size_t)(rate / 80.0);
+    if (start + n + max_lag > x.size())
+        return 0.0;
+    std::vector<double> d(max_lag + 1, 0.0);
+    for (size_t lag = 1; lag <= max_lag; ++lag)
+        for (size_t i = 0; i < n; ++i) {
+            double e = (double)x[start + i] - x[start + i + lag];
+            d[lag] += e * e;
+        }
+    double sum = 0;
+    std::vector<double> dn(max_lag + 1, 1.0);
+    for (size_t lag = 1; lag <= max_lag; ++lag) {
+        sum += d[lag];
+        dn[lag] = sum > 0 ? d[lag] * (double)lag / sum : 1.0;
+    }
+    for (size_t lag = std::max<size_t>(min_lag, 2); lag < max_lag; ++lag) {
+        if (dn[lag] < 0.15) {
+            while (lag + 1 < max_lag && dn[lag + 1] < dn[lag])
+                ++lag;
+            double a = dn[lag - 1], b = dn[lag], c = dn[lag + 1];
+            double den = a - 2 * b + c;
+            double shift = den != 0 ? 0.5 * (a - c) / den : 0.0;
+            return rate / ((double)lag + shift);
+        }
+    }
+    return 0.0;
+}
+
 } // namespace
+
+TEST_CASE("sclang child plays PolyPerc through the embedded World", "[.][polyperc]") {
+    namespace fs = std::filesystem;
+    constexpr double kRate = 48000.0;
+    const std::vector<double> sent_hz = {220, 330, 440, 660}; // as in polyperc.scd
+    fs::path wav =
+        fs::temp_directory_path() / ("morns-sc-polyperc-" + std::to_string(getpid()) + ".wav");
+    SpikeOptions opts;
+    opts.sclang_script = MORNS_SC_HOST_DIR "/polyperc.scd";
+    opts.seconds = 60.0; // timeout: class library compile (seconds) + 2.5 s of notes
+    opts.out = wav.string();
+    opts.udp_port = free_udp_port();
+    opts.udp_port_attempts = 2;
+
+    auto r = run_spike(opts);
+    // sclang's exit code and output go to the test log.
+    std::printf("--- sclang exit %d, %.2f s paced render, %llu blocks ---\n%s--- end sclang ---\n",
+                r.sclang_exit, r.render_wall_secs, (unsigned long long)r.render_blocks,
+                r.sclang_log.c_str());
+    INFO(r.error);
+    REQUIRE(r.ok);
+    CHECK(r.sclang_exit == 0);
+    CHECK(r.world_buf_counter_delta == (int64_t)r.render_blocks);
+
+    SF_INFO info{};
+    SNDFILE* f = sf_open(wav.c_str(), SFM_READ, &info);
+    REQUIRE(f);
+    CHECK(info.samplerate == 48000);
+    REQUIRE(info.channels == 2);
+    std::vector<float> inter((size_t)info.frames * 2);
+    CHECK(sf_readf_float(f, inter.data(), info.frames) == info.frames);
+    sf_close(f);
+    if (std::getenv("MORNS_KEEP_WAV") == nullptr)
+        fs::remove(wav);
+    else
+        std::printf("WAV kept: %s\n", wav.c_str());
+
+    std::vector<float> ch[2];
+    double sumsq[2] = {0, 0};
+    float peak = 0.f;
+    for (int c = 0; c < 2; ++c) {
+        ch[c].resize((size_t)info.frames);
+        for (sf_count_t i = 0; i < info.frames; ++i) {
+            float v = inter[(size_t)i * 2 + c];
+            ch[c][(size_t)i] = v;
+            sumsq[c] += (double)v * v;
+            peak = std::max(peak, std::fabs(v));
+        }
+    }
+    std::printf("WAV: %.3f s, 48000 Hz, 2 ch; peak %.4f (%.1f dBFS); RMS L %.1f R %.1f dBFS\n",
+                (double)info.frames / kRate, peak, db(peak),
+                db(std::sqrt(sumsq[0] / (double)info.frames)),
+                db(std::sqrt(sumsq[1] / (double)info.frames)));
+    CHECK(peak < 1.0f); // not clipped
+    CHECK(peak > 0.05f);
+    // Pan 0: both channels carry the same signal.
+    CHECK_THAT(db(std::sqrt(sumsq[0] / sumsq[1])), Catch::Matchers::WithinAbs(0.0, 0.1));
+
+    // RMS envelope per 10 ms; an onset is a window rising above 25% of the
+    // loudest window after the envelope fell below 5% (PolyPerc's 0.5 s
+    // release, curve -4, is down to ~2% before the next note).
+    const size_t win = 480;
+    std::vector<double> env;
+    for (size_t w = 0; (w + 1) * win <= ch[0].size(); ++w) {
+        double s2 = 0;
+        for (size_t i = w * win; i < (w + 1) * win; ++i)
+            s2 += (double)ch[0][i] * ch[0][i];
+        env.push_back(std::sqrt(s2 / (double)win));
+    }
+    const double env_max = env.empty() ? 0.0 : *std::max_element(env.begin(), env.end());
+    std::vector<size_t> onsets; // sample index
+    bool armed = true;
+    for (size_t w = 0; w < env.size(); ++w) {
+        if (armed && env[w] > 0.25 * env_max) {
+            // Refine to the first sample above 2% of the peak, from the
+            // window before.
+            size_t i = w > 0 ? (w - 1) * win : 0;
+            while (i < (w + 1) * win && std::fabs(ch[0][i]) < 0.02f * peak)
+                ++i;
+            onsets.push_back(i);
+            armed = false;
+        } else if (!armed && env[w] < 0.05 * env_max) {
+            armed = true;
+        }
+    }
+    std::printf("onsets: %zu\n", onsets.size());
+    for (size_t k = 0; k < onsets.size(); ++k) {
+        double t = (double)onsets[k] / kRate;
+        double hz = yin_hz(ch[0], onsets[k] + 960, 2400, kRate); // 20..70 ms after onset
+        double gap = k > 0 ? t - (double)onsets[k - 1] / kRate : 0.0;
+        std::printf("  note %zu: onset %.4f s (gap %.4f s, error %+.1f ms), %.2f Hz (sent %.0f)\n",
+                    k + 1, t, gap, k > 0 ? (gap - 0.5) * 1000.0 : 0.0, hz,
+                    k < sent_hz.size() ? sent_hz[k] : 0.0);
+        if (k < sent_hz.size()) {
+            INFO("note " << k + 1 << ": " << hz << " Hz");
+            CHECK_THAT(hz, Catch::Matchers::WithinRel(sent_hz[k], 0.01));
+        }
+        if (k > 0) {
+            INFO("note " << k + 1 << " gap " << gap << " s");
+            CHECK_THAT(gap, Catch::Matchers::WithinAbs(0.5, 0.03));
+        }
+    }
+    REQUIRE(onsets.size() == sent_hz.size());
+}
 
 TEST_CASE("harness renders a SynthDef received over UDP into a WAV", "[sine]") {
     namespace fs = std::filesystem;
@@ -144,6 +288,13 @@ TEST_CASE("harness command line", "[cli]") {
         const char* argv[] = {"morns-sc-spike", "--synthdef", "a", "--seconds", "1"};
         CHECK_FALSE(parse_spike_args(5, const_cast<char**>(argv), o, err));
         CHECK_FALSE(err.empty());
+    }
+    SECTION("--sclang instead of --synthdef") {
+        const char* argv[] = {"morns-sc-spike", "--sclang", "p.scd", "--seconds", "30",
+                              "--out",          "b"};
+        REQUIRE(parse_spike_args(7, const_cast<char**>(argv), o, err));
+        CHECK(o.sclang_script == "p.scd");
+        CHECK(o.synthdef.empty());
     }
     SECTION("bad seconds") {
         const char* argv[] = {"morns-sc-spike", "--synthdef", "a", "--seconds", "x", "--out", "b"};
