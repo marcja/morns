@@ -3,7 +3,7 @@
 // Belongs here: World_New options, the localhost UDP port, World_Cleanup.
 // Not here: running blocks (-> engine/rt/sc_block.h), the spike's SynthDef
 // and WAV handling (-> sc_spike.h).
-// Used by: morns-sc-spike (ticket #69); later the engine and sclang (#70).
+// Used by: morns-sc-spike (tickets #69, #70); later the engine.
 #pragma once
 
 #include <memory>
@@ -26,6 +26,10 @@ struct ScWorldConfig {
     // Ports tried, from udp_port up, on the same World if a bind fails (a
     // second World in the process could not serve UDP; see ScWorld).
     int udp_port_attempts = 1;
+    // OSC clients that may /notify (scsynth -l). 1, as sclang's ServerOptions
+    // default passes when it boots scsynth (norns does too); sclang rejects a
+    // server reporting more than 32, and scsynth's own default is 64.
+    int max_logins = 1;
 };
 
 // Owns one World. Only one World with a UDP port per process: scsynth leaks
