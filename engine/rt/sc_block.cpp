@@ -6,9 +6,15 @@
 
 namespace morns::rt {
 
-bool sc_run_block(World* world, ScBlockClock& clock, const float* const* in, float* const* out)
-    [[clang::nonblocking]] {
-    if (!World_RunBlock(world, in, out, clock.sample))
+bool sc_run_block(World* world, ScBlockClock& clock, const float* const* in,
+                  float* const* out) noexcept [[clang::nonblocking]] {
+    // World_RunBlock is not annotated and not yet nonblocking (#83).
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunknown-warning-option"
+#pragma clang diagnostic ignored "-Wfunction-effects"
+    const bool ran = World_RunBlock(world, in, out, clock.sample);
+#pragma clang diagnostic pop
+    if (!ran)
         return false;
     clock.sample += kScBlockFrames;
     ++clock.blocks;

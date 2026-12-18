@@ -23,10 +23,16 @@ struct ScWorldConfig {
     std::string plugin_dir;
     // UDP port on 127.0.0.1 for OSC clients (the spike, then sclang); 0: none.
     int udp_port = 0;
+    // Ports tried, from udp_port up, on the same World if a bind fails (a
+    // second World in the process could not serve UDP; see ScWorld).
+    int udp_port_attempts = 1;
 };
 
 // Owns one World. Only one World with a UDP port per process: scsynth leaks
-// its port object (bound socket, pointer to the World) at World_Cleanup.
+// its port object (bound socket, pointer to the World) at World_Cleanup, and
+// World_Cleanup's stopAsioThread() stops the global asio ioService for good
+// (SC_ComPort.cpp:463-468: stop() without restart()), so a later World's
+// ports would never receive.
 // The thread that destroys it must have stopped calling sc_run_block.
 class ScWorld {
   public:
@@ -38,11 +44,13 @@ class ScWorld {
 
     World* world() const { return world_; }
     const ScWorldConfig& config() const { return config_; }
+    int udp_port() const { return udp_port_; } // the port bound; 0: none
 
   private:
     ScWorld(World* world, const ScWorldConfig& config) : world_(world), config_(config) {}
     World* world_;
     ScWorldConfig config_;
+    int udp_port_ = 0;
 };
 
 // The default UGen plugin dir compiled in from the dependency cache.

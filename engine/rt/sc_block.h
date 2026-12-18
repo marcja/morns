@@ -26,12 +26,16 @@ struct ScBlockClock {
 // `clock` by one block. `in`/`out` are non-interleaved channel pointers
 // (mNumInputs/mNumOutputs channels of 64 floats; `in` may be null with no
 // inputs). Returns false, leaving `clock` unchanged, if `world` has no morns
-// driver. Not yet truly nonblocking: libscsynth's World_RunBlock (patch
-// supercollider/0003) is unannotated, wakes the NRT thread each block through
-// mAudioSync.Signal() (a std::mutex inside condition_variable_any), and
-// scsynth's default print function writes to stdout. Both need fixing before
-// the engine's real audio thread calls this (rt-auditor review, ticket #69).
-bool sc_run_block(World* world, ScBlockClock& clock, const float* const* in, float* const* out)
-    [[clang::nonblocking]];
+// driver. noexcept: an exception escaping World_RunBlock terminates rather
+// than unwinding into the audio thread.
+// Not yet truly nonblocking (tracked in #83): libscsynth's World_RunBlock
+// (patch supercollider/0003) is unannotated; it wakes the NRT thread each
+// block through mAudioSync.Signal() (a std::mutex inside
+// condition_variable_any, outside the patch's try); its catch path calls
+// scprintf on the RT thread, and scsynth's default print function writes to
+// stdout; and a UGen exception caught there leaves `out` unwritten. All must
+// be fixed before the engine's real audio thread calls this.
+bool sc_run_block(World* world, ScBlockClock& clock, const float* const* in,
+                  float* const* out) noexcept [[clang::nonblocking]];
 
 } // namespace morns::rt

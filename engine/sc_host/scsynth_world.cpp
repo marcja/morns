@@ -35,9 +35,16 @@ std::unique_ptr<ScWorld> ScWorld::create(const ScWorldConfig& config, std::strin
                 std::to_string(c.block_frames) + " frames";
         return nullptr;
     }
-    if (c.udp_port != 0 && !World_OpenUDP(world, "127.0.0.1", c.udp_port)) {
-        error = "World_OpenUDP failed on 127.0.0.1:" + std::to_string(c.udp_port);
-        return nullptr;
+    if (c.udp_port != 0) {
+        const int attempts = c.udp_port_attempts > 1 ? c.udp_port_attempts : 1;
+        for (int i = 0; i < attempts && w->udp_port_ == 0; ++i)
+            if (c.udp_port + i <= 65535 && World_OpenUDP(world, "127.0.0.1", c.udp_port + i))
+                w->udp_port_ = c.udp_port + i;
+        if (w->udp_port_ == 0) {
+            error = "World_OpenUDP failed on 127.0.0.1:" + std::to_string(c.udp_port) +
+                    (attempts > 1 ? " (+" + std::to_string(attempts - 1) + " more)" : "");
+            return nullptr;
+        }
     }
     return w;
 }

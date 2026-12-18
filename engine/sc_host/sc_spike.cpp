@@ -135,10 +135,12 @@ SpikeResult run_spike(const SpikeOptions& o) {
     cfg.num_outputs = kOutputs;
     cfg.plugin_dir = o.plugin_dir;
     cfg.udp_port = o.udp_port;
+    cfg.udp_port_attempts = o.udp_port_attempts;
     std::string err;
     auto sc = ScWorld::create(cfg, err);
     if (!sc)
         return fail(err);
+    res.udp_port = sc->udp_port();
 
     float buf[kOutputs][rt::kScBlockFrames];
     float* const outs[kOutputs] = {buf[0], buf[1]};
@@ -152,13 +154,16 @@ SpikeResult run_spike(const SpikeOptions& o) {
     lo_server_add_method(client, "/done", nullptr, on_done, &replies);
     lo_server_add_method(client, "/synced", nullptr, on_synced, &replies);
     lo_server_add_method(client, "/fail", nullptr, on_fail, &replies);
-    lo_address world_addr = lo_address_new("127.0.0.1", std::to_string(o.udp_port).c_str());
+    lo_address world_addr = lo_address_new("127.0.0.1", std::to_string(res.udp_port).c_str());
     auto close_client = [&] {
         lo_address_free(world_addr);
         lo_server_free(client);
     };
 
     // Runs blocks (asynchronous commands finish on the RT side) until `ready`.
+    // Harness-only: it interleaves blocks with OSC reply polling and a
+    // timeout on one thread. In the engine, the audio thread only runs blocks;
+    // OSC replies are read on a non-RT thread.
     auto pump_until = [&](const bool& ready, const char* what) -> bool {
         auto t0 = std::chrono::steady_clock::now();
         while (!ready && replies.fail.empty()) {
@@ -199,10 +204,16 @@ SpikeResult run_spike(const SpikeOptions& o) {
         return fail("/s_new " + name + ": " + replies.fail);
     res.setup_blocks = clock.blocks;
 
-    // Render: no real-time pacing, blocks run back to back.
+    // Render: no real-time pacing, blocks run back to back (~2000x real time).
+    // Timed (wall-clock-stamped) bundles are therefore unreliable here: the
+    // driver's clock runs ahead of wall clock and its DLL resyncs about every
+    // 250 ms of wall time. Immediate messages are fine.
     const uint64_t blocks = (uint64_t)std::llround(o.seconds * kRate / rt::kScBlockFrames);
+    if (blocks == 0)
+        return fail("--seconds is shorter than one 64-frame block");
     std::vector<float> wav((size_t)blocks * rt::kScBlockFrames * kOutputs);
     const uint64_t first = clock.blocks;
+    const int64_t first_buf_counter = sc->world()->mBufCounter;
     auto t0 = std::chrono::steady_clock::now();
     for (uint64_t b = 0; b < blocks; ++b) {
         if (!rt::sc_run_block(sc->world(), clock, nullptr, outs))
@@ -215,6 +226,7 @@ SpikeResult run_spike(const SpikeOptions& o) {
     res.render_wall_secs =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     res.render_blocks = clock.blocks - first;
+    res.world_buf_counter_delta = (int64_t)sc->world()->mBufCounter - first_buf_counter;
     sc.reset(); // World_Cleanup before writing: the World's threads are done
 
     SF_INFO info{};

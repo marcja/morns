@@ -11,20 +11,23 @@
 namespace morns::sc_host {
 
 struct SpikeOptions {
-    std::string synthdef;   // --synthdef: a .scsyndef file; its first def is played
-    double seconds = 1.0;   // --seconds: audio to render
-    std::string out;        // --out: the WAV (48 kHz, 2 channels, 32-bit float)
-    int udp_port = 57110;   // --udp-port: the World's OSC port on 127.0.0.1
-    std::string plugin_dir; // --plugins: UGen plugin dir (default: dependency cache)
+    std::string synthdef;      // --synthdef: a .scsyndef file; its first def is played
+    double seconds = 1.0;      // --seconds: audio to render
+    std::string out;           // --out: the WAV (48 kHz, 2 channels, 32-bit float)
+    int udp_port = 57110;      // --udp-port: the World's OSC port on 127.0.0.1
+    int udp_port_attempts = 1; // ports tried from udp_port up if a bind fails
+    std::string plugin_dir;    // --plugins: UGen plugin dir (default: dependency cache)
 };
 
 struct SpikeResult {
     bool ok = false;
     std::string error;
-    uint64_t setup_blocks = 0;   // blocks run while /d_recv, /s_new and /sync completed
-    uint64_t render_blocks = 0;  // blocks written to the WAV: seconds * 48000 / 64
-    int64_t frames = 0;          // frames written to the WAV
-    double render_wall_secs = 0; // wall time of the render loop (no real-time pacing)
+    uint64_t setup_blocks = 0;           // blocks run while /d_recv, /s_new and /sync completed
+    uint64_t render_blocks = 0;          // blocks written to the WAV: seconds * 48000 / 64
+    int64_t world_buf_counter_delta = 0; // World::mBufCounter change over the render
+    int udp_port = 0;                    // the port the World bound
+    int64_t frames = 0;                  // frames written to the WAV
+    double render_wall_secs = 0;         // wall time of the render loop (no real-time pacing)
 };
 
 // Parses `--synthdef <file> --seconds <s> --out <wav> [--udp-port <p>]

@@ -73,11 +73,15 @@ TEST_CASE("harness renders a SynthDef received over UDP into a WAV", "[sine]") {
     opts.seconds = 1.0;
     opts.out = wav.string();
     opts.udp_port = free_udp_port();
+    // The port was free a moment ago; if another process took it, try the
+    // next one on the same World (a second World could not serve UDP).
+    opts.udp_port_attempts = 2;
 
     auto r = run_spike(opts);
     INFO(r.error);
     REQUIRE(r.ok);
-    CHECK(r.render_blocks == 750); // 1 s * 48000 / 64
+    CHECK(r.render_blocks == 750);           // 1 s * 48000 / 64
+    CHECK(r.world_buf_counter_delta == 750); // the World itself ran 750 blocks
     CHECK(r.frames == 48000);
 
     SF_INFO info{};
