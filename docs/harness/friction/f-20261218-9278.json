@@ -1,0 +1,10 @@
+{
+  "id": "f-20261218-9278",
+  "ticket": 73,
+  "time": "2026-12-18T04:32:53Z",
+  "kind": "wrong-assumption",
+  "what": "Opus subagents ran into the weekly usage limit mid-pipeline. That killed an implementer and two reviewers, and work stalled until the reset.",
+  "cost": "about 1 day of wall time",
+  "cause": "long Opus runs (reviews with load tests, full bench runs) cost a lot of usage",
+  "fix": "use Sonnet for re-verification passes, and keep bench runs inside reviews short (--runs 1)."
+}

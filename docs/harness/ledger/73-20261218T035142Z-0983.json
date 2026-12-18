@@ -1,0 +1,10 @@
+{
+  "ticket": 73,
+  "time": "2026-12-18T03:51:42Z",
+  "start": "2026-12-18T02:45:07Z",
+  "end": "2026-12-18T03:51:42Z",
+  "outcome": "merged",
+  "pr": 89,
+  "rework": 1,
+  "notes": "Merge commit e558d75. 1 fix round: sample count for h512, the explanation of the work-interval latency (CLPC moves the thread to a faster core, which doubles wake latency), and order bias."
+}
