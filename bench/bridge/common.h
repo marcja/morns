@@ -1,0 +1,57 @@
+// Shared layout and helpers for bridge-host and bridge-engine (ticket #71).
+// A bench-only stand-in for the real protocol (engine/bridge/protocol.h, M1):
+// one request word the host bumps, one reply word the engine answers on.
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <mach/mach.h>
+#include <mach/thread_policy.h>
+
+namespace morns::bench {
+
+constexpr uint32_t kMagic = 0x6d726e62; // "mrnb"
+constexpr int kEngineBlock = 64;        // engine frames per block (ADR 0005)
+
+enum EngineState : uint32_t { kBooting = 0, kReady = 1, kFailed = 2 };
+
+struct Region {
+    uint32_t magic;
+    uint32_t host_frames;  // frames per host block
+    uint64_t period_ticks; // host block period in mach ticks
+    uint32_t stall_at;     // test hook: engine stalls before answering this sequence (0: never)
+    uint32_t stall_ms;     // test hook: for this long
+    uint32_t crash_at;     // test hook: engine _exit(3)s on this sequence (0: never)
+    // Each wake word on its own cache line (Apple Silicon lines are 128 bytes).
+    alignas(128) std::atomic<uint32_t> request; // sequence of the latest host block
+    alignas(128) std::atomic<uint32_t> reply;   // sequence the engine last answered
+    alignas(128) std::atomic<uint32_t> state;   // EngineState
+    std::atomic<uint32_t> stop;                 // host -> engine: exit
+    std::atomic<uint32_t> answered;             // engine: replies sent
+    std::atomic<uint32_t> wake_errors;          // engine: wake_one failures
+    std::atomic<uint32_t> skipped; // engine: requests superseded before it saw them (lateness)
+    alignas(128) float out[2][2 * kEngineBlock]; // stub output, 2 channels
+};
+
+constexpr size_t kRegionBytes = (sizeof(Region) + 16383) & ~size_t{16383};
+
+// Make the calling thread a time-constraint (real-time) thread, as CoreAudio
+// does for IO threads. ADR 0021: p99 47 µs with it, 482 µs without.
+// Both values must fit in uint32 (checked by bridge-host when it parses options).
+inline bool make_time_constraint(uint64_t period_ticks, uint64_t computation_ticks) {
+    if (period_ticks > UINT32_MAX || computation_ticks > UINT32_MAX)
+        return false;
+    thread_time_constraint_policy_data_t p{};
+    p.period = static_cast<uint32_t>(period_ticks);
+    p.computation = static_cast<uint32_t>(computation_ticks);
+    p.constraint = static_cast<uint32_t>(period_ticks);
+    p.preemptible = 1;
+    mach_port_t self = mach_thread_self();
+    kern_return_t kr = thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY,
+                                         reinterpret_cast<thread_policy_t>(&p),
+                                         THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    mach_port_deallocate(mach_task_self(), self);
+    return kr == KERN_SUCCESS;
+}
+
+} // namespace morns::bench

@@ -33,7 +33,8 @@ Output (the only thing printed besides errors), ending with RESULT:
   BENCH <name> = <value>   target <op> <limit>   PASS|FAIL|NOISY   (baseline <b>|no baseline, spread <s>)
   BENCH correctness = <detail>   PASS|FAIL
   BENCH RESULT: PASS|FAIL (<n> of <m> targets failed; <k> noisy; correctness PASS|FAIL)
-Exit 0 only on PASS; 1 on FAIL; 2 on usage or suite errors. NOISY metrics are
+Exit 0 only on PASS; 1 on FAIL; 2 on usage or suite errors (including a
+suite run that takes over 600 s). NOISY metrics are
 counted but are not failures. Full results go to
 bench/results/<git-sha>-<machine-id>.json (override dir: BENCH_RESULTS_DIR;
 baselines dir: BENCH_BASELINES_DIR). Python 3 standard library only.
@@ -49,6 +50,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_NOISE = 0.10
+SUITE_TIMEOUT = 600  # seconds per suite run; a hung suite exits 2
 
 
 def die(msg):
@@ -101,7 +103,11 @@ def run_suite(suite, args, runs):
     seen_correct = False
     for i in range(runs):
         env = dict(os.environ, BENCH_RUN=str(i))
-        p = subprocess.run([exe] + args, capture_output=True, text=True, env=env, cwd=ROOT)
+        try:
+            p = subprocess.run([exe] + args, capture_output=True, text=True, env=env, cwd=ROOT,
+                               timeout=SUITE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            die("suite %s run %d timed out after %ds" % (suite, i, SUITE_TIMEOUT))
         if p.returncode != 0:
             die("suite %s run %d exited %d: %s" % (suite, i, p.returncode, p.stderr.strip()[:300]))
         for line in p.stdout.splitlines():

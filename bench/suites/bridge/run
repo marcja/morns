@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# bridge suite (DESIGN 9.5, ticket #71): cross-process wake round trip between
+# bridge-host and bridge-engine (bench/bridge/). Builds both quietly (log:
+# out/logs/bench-bridge-build.log), then runs bridge-host with the targets
+# file's suite_args, e.g. --blocks 5000 --frames 128 --mechanism os_sync.
+# Only bridge-host's JSON lines reach stdout (bench/bench.py protocol).
+set -u
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+cd "$root" || exit 2
+mkdir -p out/logs
+log=out/logs/bench-bridge-build.log
+if [ ! -f build/build.ninja ]; then
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug > "$log" 2>&1 ||
+    { echo "bridge: configure failed, see $log" >&2; exit 2; }
+fi
+cmake --build build --target bridge-host bridge-engine > "$log" 2>&1 ||
+  { echo "bridge: build failed, see $log" >&2; exit 2; }
+exec build/bench/bridge/bridge-host "$@"
