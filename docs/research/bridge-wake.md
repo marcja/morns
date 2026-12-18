@@ -58,8 +58,9 @@ setting, idle and under load, in every run.** That covers all 45 scenarios (49,5
 
 Under CPU load, p99 is **10–49 µs** for every mechanism and setting. With every performance core
 busy, no core goes into deep idle, so a wake is a preemption, not a wake-from-idle. Under load, join
-(25–49 µs) is slower than nowi (10–15 µs) and also slower than wi (14–22 µs). Under load the interval's
-start/finish deadline information helps, and the idle wake-from-deep-idle penalty no longer applies.
+(25–49 µs) is slower than nowi (10–15 µs) and also slower than wi (14–22 µs). The cause under load has not
+been isolated. One possibility is that wi's start/finish deadlines help CLPC once the idle penalty is
+gone, but nothing here tests that.
 
 The ticket's done-when run (PR #91) ran at a much higher ambient load: 1-minute load 8.76 at the
 start and 5.28 at the end, from other sessions. Its h128 join p99 medians were still under the target
@@ -132,10 +133,12 @@ These did not recover it:
 - starting the interval off the measured path;
 - raising the time-constraint `computation` to 2 ms (PR #91 review).
 
-PR #89's note that "joining alone measures the same as no interval" came from runs that were
-actually nowi. The real `join` mode (added in #74) lies between the two. In the PR #91 review's
-isolated h128 runs, join p99 was 74–88 µs for os_sync and 56–65 µs for mach_sem. In this baseline it
-is 80 and 48 µs, close to nowi idle and below wi on every run.
+The first version of this write-up (for #90) quoted nowi numbers as join-only, because the bench had
+no join mode yet. The real `join` mode was added in #74. In the PR #91 review's isolated h128 runs,
+join p99 was 74–88 µs for os_sync and 56–65 µs for mach_sem. In this baseline the medians are 80 µs
+(os_sync) and 48 µs (mach_sem), close to nowi idle. For os_sync, join is below wi on every run. For
+mach_sem and spin the per-run ranges overlap (spin join 49–82 against wi 61–147), so join is lower on
+the median, not on every run.
 
 ## Recommendation
 
