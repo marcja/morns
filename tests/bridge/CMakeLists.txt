@@ -19,7 +19,7 @@ if(APPLE)
   set_tests_properties(bridge_bench_stall PROPERTIES
     LABELS bridge
     PASS_REGULAR_EXPRESSION "\"correctness\": true"
-    FAIL_REGULAR_EXPRESSION "\"correctness\": false;xruns_per_10k\", \"value\": 0\\.000"
+    FAIL_REGULAR_EXPRESSION "\"correctness\": false;xruns_per_10k[^\"]*\", \"value\": 0\\.000"
     TIMEOUT 60)
 
   # An engine that dies mid-run must end the run within seconds (not 1 s per
@@ -44,7 +44,7 @@ if(APPLE)
     set_tests_properties(bridge_bench_stall_${mech} PROPERTIES
       LABELS bridge
       PASS_REGULAR_EXPRESSION "\"correctness\": true"
-      FAIL_REGULAR_EXPRESSION "\"correctness\": false;xruns_per_10k\", \"value\": 0\\.000"
+      FAIL_REGULAR_EXPRESSION "\"correctness\": false;xruns_per_10k[^\"]*\", \"value\": 0\\.000"
       TIMEOUT 60)
     add_test(NAME bridge_bench_crash_${mech}
       COMMAND bridge-host --mechanism ${mech} --blocks 300 --warmup 10 --crash-at 50)
@@ -125,6 +125,35 @@ if(APPLE)
     LABELS bridge
     PASS_REGULAR_EXPRESSION "\"correctness\": true.*wake\\.os_sync\\.h512\\.wi: 24 host calls, 24 wakes"
     TIMEOUT 60)
+
+  # Ticket #74: --load-host-block reruns each (mechanism, work interval) at
+  # those host blocks under CPU load (one busy thread per performance core plus
+  # a memory-bandwidth thread). Idle and load scenarios each report xruns as
+  # xruns_per_10k.<mechanism>.h<F>.<wi|nowi>.<idle|load>; load latency goes to
+  # wake.<...>.load.*. Correctness needs every load thread to have run.
+  add_test(NAME bridge_bench_load
+    COMMAND bridge-host --host-block 128 --load-host-block 128 --blocks 40 --warmup 4 --rate 4800)
+  set_tests_properties(bridge_bench_load PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "xruns_per_10k\\.os_sync\\.h128\\.wi\\.idle\".*wake\\.os_sync\\.h128\\.wi\\.load\\.p99_us.*xruns_per_10k\\.os_sync\\.h128\\.wi\\.load\".*\"correctness\": true, \"detail\": \"2 of 2 scenarios correct.*; load: [0-9]+ busy threads \\+ 1 memory thread"
+    FAIL_REGULAR_EXPRESSION "\"correctness\": false;wake\\.os_sync\\.h128\\.wi\\.xruns_per_10k"
+    TIMEOUT 60)
+
+  # A load host block that is not in --host-block is rejected.
+  add_test(NAME bridge_bench_bad_load_host_block
+    COMMAND bridge-host --host-block 128 --load-host-block 64)
+  set_tests_properties(bridge_bench_bad_load_host_block PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "--load-host-block 64 is not one of the --host-block sizes"
+    TIMEOUT 10)
+
+  # --min-timed is capped (warmup + min-timed must not overflow; PR #89 review).
+  add_test(NAME bridge_bench_min_timed_too_big
+    COMMAND bridge-host --min-timed 9223372036854775807)
+  set_tests_properties(bridge_bench_min_timed_too_big PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "--blocks, --min-timed or --budget-pct out of range"
+    TIMEOUT 10)
 
   # Host blocks the 64-frame engine block cannot tile, and unknown work
   # interval settings, are rejected.

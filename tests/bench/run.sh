@@ -108,5 +108,30 @@ bench selftest --target "$tmp/op.json" >/dev/null 2>&1; rc=$?
 out=$(bench selftest 2>&1) || err "no-target run failed: $out"
 printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.beta\.value = 20 +no target +\(no baseline' || err "no-target line wrong: $out"
 
+# --record-baseline (ticket #74): writes the medians, with the machine's chip,
+# core count, OS version and load average, to <baselines>/<machine-id>.json;
+# keeps other metrics already there; the next run shows them as the baseline.
+rm -rf "$tmp/baselines"; mkdir -p "$tmp/baselines"
+echo '{"metrics": {"other.suite.metric": 7}}' > "$tmp/baselines/$mid.json"
+out=$(bench selftest --record-baseline 2>&1) || err "--record-baseline failed: $out"
+python3 -B - "$tmp/baselines/$mid.json" <<'PY' || err "baseline file wrong: $(cat "$tmp/baselines/$mid.json")"
+import json, sys
+b = json.load(open(sys.argv[1]))
+m = b["metrics"]
+assert m["selftest.alpha.value"] == 10 and m["selftest.beta.value"] == 20, m
+assert m["other.suite.metric"] == 7, m
+for k in ("machine_id", "chip", "cores", "os", "loadavg", "date", "git"):
+    assert k in b, k
+assert isinstance(b["cores"], int) and b["cores"] > 0, b["cores"]
+assert len(b["loadavg"]) == 3, b["loadavg"]
+PY
+out=$(bench selftest --target bench/targets/selftest-pass.json) || err "run after recording failed"
+printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value += .*\(baseline 10,' || err "recorded baseline not used: $out"
+# A run that fails correctness records nothing.
+mk cfalse2 --correctness false
+cp "$tmp/baselines/$mid.json" "$tmp/before.json"
+python3 -B bench/bench.py selftest --target "$tmp/cfalse2.json" --record-baseline >/dev/null 2>&1
+cmp -s "$tmp/before.json" "$tmp/baselines/$mid.json" || err "baseline recorded from an incorrect run"
+
 [ $fail = 0 ] && echo "bench: ok"
 exit $fail

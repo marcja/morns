@@ -2,9 +2,16 @@
 """morns performance benchmark runner (DESIGN 9.5, ADR 0020); run via `just bench`.
 
 Usage: just bench [suite] [--target <targets.json>] [--runs N] [--machine-id]
+                  [--record-baseline]
   suite   a directory name under bench/suites/ ("all" = every suite except
           selftest); default "all".
   --runs  repeats per suite (default 7; each metric is the median).
+  --record-baseline  after the run, write every metric's median to this
+          machine's baseline file (below), keeping metrics already there that
+          this run did not produce, with the chip, core count, OS version, git
+          commit, date and the load average taken before the run (record only
+          on a quiet machine, DESIGN 9.5). Nothing is written if correctness
+          FAILs. Target verdicts still use the baseline from before the run.
 
 Suite protocol: bench/suites/<suite>/run is an executable that prints one JSON
 object per line on stdout and exits 0:
@@ -47,6 +54,7 @@ import re
 import statistics
 import subprocess
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_NOISE = 0.10
@@ -65,7 +73,8 @@ def run_cmd(args):
         return ""
 
 
-def machine_id():
+def machine_info():
+    """(chip, cores, os) of this machine; the parts of its id."""
     if platform.system() == "Darwin":
         chip = run_cmd(["sysctl", "-n", "machdep.cpu.brand_string"])
         cores = run_cmd(["sysctl", "-n", "hw.ncpu"])
@@ -82,7 +91,12 @@ def machine_id():
             pass
         cores = str(os.cpu_count() or 0)
         osv = platform.system().lower() + "-" + platform.release()
-    parts = [chip or platform.machine() or "unknown", (cores or "0") + "c", osv]
+    return chip or platform.machine() or "unknown", int(cores) if cores.isdigit() else 0, osv
+
+
+def machine_id():
+    chip, cores, osv = machine_info()
+    parts = [chip, "%dc" % cores, osv]
     slug = ".".join(re.sub(r"[^a-z0-9.]+", "-", p.lower()).strip("-.") for p in parts)
     return re.sub(r"-{2,}", "-", slug)
 
@@ -154,13 +168,35 @@ def effective_limit(spec, baseline):
     return None
 
 
+def record_baseline(path, mid, sha, loadavg, medians):
+    """Merge medians into the baseline file at path, with the machine's details."""
+    old = load_json(path, "baseline") if os.path.exists(path) else {}
+    metrics = dict(old.get("metrics", {}))
+    metrics.update(medians)
+    chip, cores, osv = machine_info()
+    doc = {"machine_id": mid, "chip": chip, "cores": cores, "os": osv,
+           "loadavg": [round(x, 2) for x in loadavg],
+           "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "git": sha,
+           "metrics": {k: round(metrics[k], 3) for k in sorted(metrics)}}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump(doc, f, indent=2)
+            f.write("\n")
+    except OSError as e:
+        die("cannot write baseline %s: %s" % (path, e))
+    print("bench: baseline recorded in %s" % os.path.relpath(path, ROOT), file=sys.stderr)
+
+
 def main(argv):
-    runs, target_path, suite, want_id = 7, None, None, False
+    runs, target_path, suite, want_id, record = 7, None, None, False, False
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == "--machine-id":
             want_id = True
+        elif a == "--record-baseline":
+            record = True
         elif a in ("--target", "--runs"):
             i += 1
             if i >= len(argv):
@@ -193,6 +229,7 @@ def main(argv):
     else:
         names = [suite]
 
+    loadavg = list(os.getloadavg()) if hasattr(os, "getloadavg") else [0.0, 0.0, 0.0]
     samples, correct, details = {}, True, []
     for s in names:
         sm, ok, detail = run_suite(s, sargs, runs)
@@ -256,6 +293,13 @@ def main(argv):
                        "metrics": results, "correctness": correct, "lines": lines}, f, indent=2)
     except OSError as e:
         print("bench: warning: cannot write results: %s" % e, file=sys.stderr)
+
+    if record:
+        if not correct:
+            print("bench: warning: correctness FAIL, baseline not recorded", file=sys.stderr)
+        else:
+            record_baseline(base_path, mid, sha, loadavg,
+                            {n: statistics.median(v) for n, v in samples.items()})
 
     print("\n".join(lines))
     return 0 if verdict == "PASS" else 1

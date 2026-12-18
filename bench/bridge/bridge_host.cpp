@@ -1,7 +1,8 @@
-// bridge-host: the host side of the bridge wake bench (tickets #71-#73).
+// bridge-host: the host side of the bridge wake bench (tickets #71-#74).
 // Usage: bridge-host [--blocks N | --seconds S] [--min-timed T] [--host-block F[,F...]] [--rate HZ]
 //                    [--budget-pct P] [--warmup W] [--mechanism M[,M...]]
 //                    [--work-interval on|off[,on|off]] [--spin-us US]
+//                    [--load-host-block F[,F...]]
 //                    [--stall-at SEQ --stall-ms MS]   (test hook: stall the engine once)
 //                    [--crash-at SEQ]                 (test hook: engine exits at SEQ)
 // Creates a POSIX shm region (/morns-<pid>-wake, DESIGN §5.2), spawns
@@ -31,15 +32,22 @@
 // pairs run back to back under the same conditions; the whole order rotates
 // by BENCH_RUN * n / 7 (bench.py's 7 runs spread over the list), so no
 // scenario always runs first.
+// CPU load (--load-host-block, ticket #74, DESIGN §9.2): at each listed host
+// block (which must also be in --host-block), every (mechanism, work interval)
+// scenario runs a second time, right after its idle run, with the load
+// generator on (load.h: one busy thread per performance core at default
+// priority plus a memory-bandwidth thread) from just before the host loop to
+// just after it.
 // Length per scenario: --blocks host calls (default 5000), or --seconds of
 // host time; warmup (--warmup, default 100) counts wakes. --min-timed T then
 // lengthens any scenario to at least T timed wakes after the warmup, so p99
 // is not just the max at big host blocks.
-// Prints `bench/bench.py` suite JSON lines, per scenario (S = wake.<mechanism>.
-// h<F>.<wi|nowi>):
-//   {"metric": "S.{p50,p99,max}_us", ...}
-//   {"metric": "S.xruns_per_10k", ...}                       (per 10k wakes)
-//   {"metric": "S.{fallback,engine_fallback}_pct", ...}      (spin only)
+// Prints `bench/bench.py` suite JSON lines, per scenario (S = <mechanism>.
+// h<F>.<wi|nowi>; L = idle, or load under CPU load):
+//   {"metric": "wake.S.{p50,p99,max}_us", ...}               (idle)
+//   {"metric": "wake.S.load.{p50,p99,max}_us", ...}          (load)
+//   {"metric": "xruns_per_10k.S.L", ...}                     (per 10k wakes)
+//   {"metric": "wake.S[.load].{fallback,engine_fallback}_pct", ...} (spin only)
 // then one {"correctness": ..., "detail": ...} line, true only if every
 // scenario was correct. The detail lists each scenario when there is one, and
 // otherwise a summary plus every scenario that failed. fallback_pct: wakes
@@ -50,9 +58,11 @@
 // arrived) only counts xruns. Correctness fails on protocol errors: a request
 // neither answered nor skipped (lost), a duplicate or out-of-order reply, a
 // failed wake, a work interval that failed to start or finish (or was not run
-// for every answered request), or an engine that does not exit cleanly. Warmup
+// for every answered request), an engine that does not exit cleanly, or (load
+// scenarios) a load thread that did not run. Warmup
 // wakes count for correctness but not for the timing statistics.
 #include "common.h"
+#include "load.h"
 
 #include <bridge/wake.h>
 
@@ -92,6 +102,7 @@ struct Options {
     std::vector<wake::Mechanism> mechanisms{wake::Mechanism::os_sync};
     std::vector<bool> work_interval{true};
     long spin_us = static_cast<long>(wake::kDefaultSpinNs / 1000);
+    std::vector<long> load_frames; // host blocks that also run under CPU load
     long stall_at = 0, stall_ms = 0, crash_at = 0;
 };
 
@@ -99,6 +110,7 @@ struct Options {
 struct Scenario {
     long frames = 0;
     bool wi = true;
+    bool load = false; // run with the CPU-load generator on
     wake::Mechanism mech = wake::Mechanism::os_sync;
     long calls = 0;  // host calls
     long every = 1;  // the host wakes the engine on every `every`-th call
@@ -158,6 +170,10 @@ Options parse(int argc, char** argv) {
             o.frames.clear();
             for (const std::string& f : split(v))
                 o.frames.push_back(parse_long(f.c_str(), a.c_str()));
+        } else if (a == "--load-host-block") {
+            o.load_frames.clear();
+            for (const std::string& f : split(v))
+                o.load_frames.push_back(parse_long(f.c_str(), a.c_str()));
         } else if (a == "--rate")
             o.rate = parse_long(v, "--rate");
         else if (a == "--budget-pct")
@@ -204,14 +220,26 @@ Options parse(int argc, char** argv) {
             std::exit(2);
         }
     }
-    if (o.blocks > UINT32_MAX - 2 || o.budget_pct > 100) {
-        std::fprintf(stderr, "bridge-host: --blocks or --budget-pct out of range\n");
+    // Caps keep warmup + min_timed (and their product with the wake spacing)
+    // far from overflow; the scenario's host calls are range-checked after.
+    if (o.blocks > UINT32_MAX - 2 || o.min_timed > UINT32_MAX || o.warmup > UINT32_MAX ||
+        o.budget_pct > 100) {
+        std::fprintf(stderr, "bridge-host: --blocks, --min-timed or --budget-pct out of range\n");
         std::exit(2);
     }
+    for (long lf : o.load_frames)
+        if (std::find(o.frames.begin(), o.frames.end(), lf) == o.frames.end()) {
+            std::fprintf(
+                stderr, "bridge-host: --load-host-block %ld is not one of the --host-block sizes\n",
+                lf);
+            std::exit(2);
+        }
     return o;
 }
 
-// Every scenario, host block outermost, mechanism innermost; exits on a bad one.
+// Every scenario: host block outermost, then mechanism, then work interval
+// (its order alternating per pair), each idle run followed by its load run
+// when the host block is in --load-host-block. Exits on a bad one.
 std::vector<Scenario> scenarios(const Options& o) {
     std::vector<Scenario> out;
     size_t pairs = 0;
@@ -261,13 +289,20 @@ std::vector<Scenario> scenarios(const Options& o) {
                          o.spin_us, static_cast<unsigned long long>(period_ns / 1000));
             std::exit(2);
         }
+        const bool with_load =
+            std::find(o.load_frames.begin(), o.load_frames.end(), frames) != o.load_frames.end();
         for (wake::Mechanism m : o.mechanisms) {
             const size_t nw = o.work_interval.size();
             const bool reverse = pairs++ % 2 == 1; // alternate which setting runs first
             for (size_t k = 0; k < nw; ++k) {
                 s.wi = o.work_interval[reverse ? nw - 1 - k : k];
                 s.mech = m;
+                s.load = false;
                 out.push_back(s);
+                if (with_load) {
+                    s.load = true;
+                    out.push_back(s);
+                }
             }
         }
     }
@@ -375,6 +410,12 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
 
     std::vector<uint64_t> rtt(static_cast<size_t>(sc.wakes));
     long late = 0, duplicate = 0, wake_errors = 0, fallbacks = 0;
+    // The load threads start from this (still default-priority) thread, so
+    // they do not inherit its time-constraint policy.
+    morns::bench::CpuLoad load;
+    bool load_ok = true;
+    if (sc.load && !load.start())
+        load_ok = false;
     if (!morns::bench::make_time_constraint(period, budget))
         die("thread_policy_set failed (time-constraint)");
 
@@ -443,6 +484,8 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
         if (next < t1) // fell behind (e.g. a stalled host): resync, don't burst
             next = t1 + period;
     }
+    if (sc.load)
+        load_ok = load.stop() && load_ok;
 
     const bool crashed = reaped; // the engine exited before we asked it to
     bool hung = false;
@@ -499,7 +542,8 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
     const long intervals = r->intervals.load();
     const long interval_errors = r->interval_errors.load();
     const bool wi_ok = !sc.wi || (interval_errors == 0 && intervals == answered);
-    const bool correct = lost == 0 && duplicate == 0 && engine_ok && all_wake_errors == 0 && wi_ok;
+    const bool correct =
+        lost == 0 && duplicate == 0 && engine_ok && all_wake_errors == 0 && wi_ok && load_ok;
 
     // Timing over the blocks actually issued, past warmup (all of them if a
     // crash came first; a 0 placeholder if none were).
@@ -508,15 +552,17 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
     if (sorted.empty())
         sorted.push_back(0);
     std::sort(sorted.begin(), sorted.end());
-    char scen[64];
-    std::snprintf(scen, sizeof scen, "wake.%s.h%ld.%s", wake::mechanism_name(mech), sc.frames,
+    char base[48], scen[64];
+    std::snprintf(base, sizeof base, "%s.h%ld.%s", wake::mechanism_name(mech), sc.frames,
                   sc.wi ? "wi" : "nowi");
+    std::snprintf(scen, sizeof scen, "wake.%s%s", base, sc.load ? ".load" : "");
     std::printf("{\"metric\": \"%s.p50_us\", \"value\": %.3f}\n", scen,
                 percentile_us(sorted, 0.50));
     std::printf("{\"metric\": \"%s.p99_us\", \"value\": %.3f}\n", scen,
                 percentile_us(sorted, 0.99));
     std::printf("{\"metric\": \"%s.max_us\", \"value\": %.3f}\n", scen, percentile_us(sorted, 1.0));
-    std::printf("{\"metric\": \"%s.xruns_per_10k\", \"value\": %.3f}\n", scen,
+    std::printf("{\"metric\": \"xruns_per_10k.%s.%s\", \"value\": %.3f}\n", base,
+                sc.load ? "load" : "idle",
                 10000.0 * static_cast<double>(late) / static_cast<double>(sc.wakes));
     if (mech == wake::Mechanism::spin) {
         const long engine_fallbacks = r->fallbacks.load();
@@ -537,12 +583,16 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
     else
         std::snprintf(wi_desc, sizeof wi_desc, "%ld/%ld (%ld errors)", intervals, answered,
                       interval_errors);
-    char line[320];
+    char load_desc[64] = "";
+    if (sc.load)
+        std::snprintf(load_desc, sizeof load_desc, ", load %d busy + 1 memory thread%s",
+                      load.busy_threads(), load_ok ? "" : " (failed)");
+    char line[384];
     std::snprintf(line, sizeof line,
                   "%s: %ld host calls, %ld wakes, %ld lost, %ld duplicate, %ld late (xrun), "
-                  "%ld skipped, %ld wake errors, work interval %s, engine %s",
+                  "%ld skipped, %ld wake errors, work interval %s, engine %s%s",
                   scen, sc.calls, sc.wakes, lost, duplicate, late, skipped, all_wake_errors,
-                  wi_desc, engine_desc);
+                  wi_desc, engine_desc, load_desc);
     line_out = line;
     ++totals.scenarios;
     totals.correct += correct ? 1 : 0;
@@ -585,6 +635,11 @@ int main(int argc, char** argv) {
                       "%ld of %ld scenarios correct; %ld wakes, %ld late (xrun), %ld skipped",
                       totals.correct, totals.scenarios, totals.wakes, totals.late, totals.skipped);
         detail = sum;
+        if (std::any_of(all.begin(), all.end(), [](const Scenario& s) { return s.load; })) {
+            std::snprintf(sum, sizeof sum, "; load: %d busy threads + 1 memory thread",
+                          morns::bench::CpuLoad::performance_cores());
+            detail += sum;
+        }
         if (!failures.empty())
             detail += "; failed: " + failures;
     }
