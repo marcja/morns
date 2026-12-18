@@ -32,6 +32,7 @@ Agents: read the records a ticket lists before starting. If a ticket needs a cho
 | [0025](0025-lua-clock-sample-counter.md) | Lua clock time base is the engine's 48 kHz sample counter, with an idle ticker (supersedes 0008 in part) | Accepted |
 | [0026](0026-stop-done-gate.md) | Harness: marker-based Stop/SubagentStop done gate | Accepted |
 | [0027](0027-bench-noisy-straddle.md) | Bench: a metric is NOISY only when its limit lies inside [min, max] of the runs | Proposed |
+| [0028](0028-work-interval-join-no-per-wake-start.md) | Join the work interval, no per-wake start/finish; os_sync default stays (amends 0021) | Proposed |
 
 ## Template
 
