@@ -117,6 +117,15 @@ if(APPLE)
     PASS_REGULAR_EXPRESSION "\"correctness\": true.*wake\\.os_sync\\.h64\\.wi: 150 host calls, 150 wakes"
     TIMEOUT 60)
 
+  # --min-timed lengthens a short scenario to warmup + T wakes: 0.01 s of
+  # 512-frame blocks is 0 calls, raised to 4 + 20.
+  add_test(NAME bridge_bench_min_timed
+    COMMAND bridge-host --host-block 512 --seconds 0.01 --warmup 4 --min-timed 20)
+  set_tests_properties(bridge_bench_min_timed PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "\"correctness\": true.*wake\\.os_sync\\.h512\\.wi: 24 host calls, 24 wakes"
+    TIMEOUT 60)
+
   # Host blocks the 64-frame engine block cannot tile, and unknown work
   # interval settings, are rejected.
   add_test(NAME bridge_bench_bad_host_block COMMAND bridge-host --host-block 96)

@@ -1,5 +1,5 @@
 // bridge-host: the host side of the bridge wake bench (tickets #71-#73).
-// Usage: bridge-host [--blocks N | --seconds S] [--host-block F[,F...]] [--rate HZ]
+// Usage: bridge-host [--blocks N | --seconds S] [--min-timed T] [--host-block F[,F...]] [--rate HZ]
 //                    [--budget-pct P] [--warmup W] [--mechanism M[,M...]]
 //                    [--work-interval on|off[,on|off]] [--spin-us US]
 //                    [--stall-at SEQ --stall-ms MS]   (test hook: stall the engine once)
@@ -25,11 +25,16 @@
 // wake between os_workgroup_interval_start(request time, request time + budget)
 // and _finish. "off": a time-constraint thread only. Mechanisms (engine/bridge/
 // wake.h): os_sync (default), mach_sem, spin; the spin bound is --spin-us
-// (default 50). Comma-separated lists run every (host block, work interval,
-// mechanism) combination in turn, each with a fresh region and engine; the
-// order rotates by BENCH_RUN so no scenario always runs first.
+// (default 50). Comma-separated lists run every (host block, mechanism, work
+// interval) combination in turn, each with a fresh region and engine. Work
+// interval is innermost and alternates which setting goes first, so on/off
+// pairs run back to back under the same conditions; the whole order rotates
+// by BENCH_RUN * n / 7 (bench.py's 7 runs spread over the list), so no
+// scenario always runs first.
 // Length per scenario: --blocks host calls (default 5000), or --seconds of
-// host time; warmup (--warmup, default 100) counts wakes.
+// host time; warmup (--warmup, default 100) counts wakes. --min-timed T then
+// lengthens any scenario to at least T timed wakes after the warmup, so p99
+// is not just the max at big host blocks.
 // Prints `bench/bench.py` suite JSON lines, per scenario (S = wake.<mechanism>.
 // h<F>.<wi|nowi>):
 //   {"metric": "S.{p50,p99,max}_us", ...}
@@ -79,6 +84,7 @@ namespace {
 struct Options {
     long blocks = 5000; // host calls per scenario
     double seconds = 0; // if > 0: host time per scenario, instead of --blocks
+    long min_timed = 0; // if > 0: at least this many wakes after warmup
     std::vector<long> frames{128};
     long rate = 48000;
     long budget_pct = 35;
@@ -156,6 +162,8 @@ Options parse(int argc, char** argv) {
             o.rate = parse_long(v, "--rate");
         else if (a == "--budget-pct")
             o.budget_pct = parse_long(v, "--budget-pct");
+        else if (a == "--min-timed")
+            o.min_timed = parse_long(v, "--min-timed");
         else if (a == "--warmup")
             o.warmup = parse_long(v, "--warmup");
         else if (a == "--stall-at")
@@ -206,6 +214,7 @@ Options parse(int argc, char** argv) {
 // Every scenario, host block outermost, mechanism innermost; exits on a bad one.
 std::vector<Scenario> scenarios(const Options& o) {
     std::vector<Scenario> out;
+    size_t pairs = 0;
     for (long frames : o.frames) {
         Scenario s;
         s.frames = frames;
@@ -225,11 +234,15 @@ std::vector<Scenario> scenarios(const Options& o) {
         s.engine_blocks = static_cast<uint32_t>(frames < eb ? 1 : frames / eb);
         s.calls = o.seconds > 0 ? std::llround(o.seconds * static_cast<double>(o.rate)) / frames
                                 : o.blocks;
+        s.wakes = (s.calls + s.every - 1) / s.every;
+        if (o.min_timed > 0 && s.wakes < o.warmup + o.min_timed) {
+            s.wakes = o.warmup + o.min_timed;
+            s.calls = s.wakes * s.every;
+        }
         if (s.calls <= 0 || s.calls > UINT32_MAX - 2) {
-            std::fprintf(stderr, "bridge-host: host block %ld: no host calls to make\n", frames);
+            std::fprintf(stderr, "bridge-host: host block %ld: host calls out of range\n", frames);
             std::exit(2);
         }
-        s.wakes = (s.calls + s.every - 1) / s.every;
         s.warmup = o.warmup < s.wakes ? o.warmup : 0;
         const uint64_t period_ns = static_cast<uint64_t>(frames) * 1'000'000'000ull / o.rate;
         s.period = wake::ns_to_ticks(period_ns);
@@ -248,12 +261,15 @@ std::vector<Scenario> scenarios(const Options& o) {
                          o.spin_us, static_cast<unsigned long long>(period_ns / 1000));
             std::exit(2);
         }
-        for (bool wi : o.work_interval)
-            for (wake::Mechanism m : o.mechanisms) {
-                s.wi = wi;
+        for (wake::Mechanism m : o.mechanisms) {
+            const size_t nw = o.work_interval.size();
+            const bool reverse = pairs++ % 2 == 1; // alternate which setting runs first
+            for (size_t k = 0; k < nw; ++k) {
+                s.wi = o.work_interval[reverse ? nw - 1 - k : k];
                 s.mech = m;
                 out.push_back(s);
             }
+        }
     }
     return out;
 }
@@ -552,7 +568,8 @@ int main(int argc, char** argv) {
     // scenario always runs first (cold) or last (warm) across the runs.
     const char* run_env = std::getenv("BENCH_RUN");
     const size_t n = all.size();
-    const size_t shift = run_env ? static_cast<size_t>(std::strtoul(run_env, nullptr, 10)) % n : 0;
+    const size_t run = run_env ? static_cast<size_t>(std::strtoul(run_env, nullptr, 10)) : 0;
+    const size_t shift = (run * n / 7) % n; // bench.py's 7 runs start spread over the list
     for (size_t i = 0; i < n; ++i) {
         std::string line;
         const bool ok = run_one(o, all[(i + shift) % n], line, totals);

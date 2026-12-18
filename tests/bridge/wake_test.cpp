@@ -225,6 +225,7 @@ TEST_CASE("signalling with no waiter is not an error, and a stale mach_sem count
         uint64_t t0 = mach_absolute_time();
         REQUIRE(morns::bridge::wait_until(ping, 0, t0 + morns::bridge::ns_to_ticks(5'000'000)) ==
                 WaitResult::timed_out);
+        REQUIRE(ns_since(t0) >= 5'000'000); // the stale count did not end the wait early
         free_channels(ping, pong);
     }
     munmap(s, 16384);

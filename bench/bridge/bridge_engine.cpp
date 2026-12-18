@@ -10,6 +10,14 @@
 // workgroup to join), joins it, and brackets each answered request with
 // os_workgroup_interval_start(request_time, request_time + budget) and
 // os_workgroup_interval_finish after the reply's wake.
+// What it costs (PR #89 review, isolated instrumented h128 runs): joining
+// alone (no start/finish) gives the same latency as no interval. With the
+// start/finish cadence CLPC moves the thread to a faster core or clock (the
+// stub work drops from 5.4 to 0.8 us), but its wake-from-idle latency
+// doubles (mach_sem request-to-woken p50 12.9 -> 24.3 us, p99 27 -> 57 us),
+// and interval_start adds 5.7 us on the measured path. Tight deadlines (20,
+// 50 us) and starting the interval off the measured path do not recover it
+// (mach_sem p50 stays about 46 us).
 #include "common.h"
 
 #include <bridge/wake.h>
