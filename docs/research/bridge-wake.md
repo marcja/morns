@@ -61,7 +61,11 @@ busy, no core goes into deep idle, so a wake is a preemption, not a wake-from-id
 (25–49 µs) is slower than nowi (10–15 µs) and also slower than wi (14–22 µs). Under load the interval's
 start/finish deadline information helps, and the idle wake-from-deep-idle penalty no longer applies.
 
-The ticket's done-when run, right after this one, is in PR #91 and agrees in kind.
+The ticket's done-when run (PR #91) ran at a much higher ambient load: 1-minute load 8.76 at the
+start and 5.28 at the end, from other sessions. Its h128 join p99 medians were still under the target
+on every run: os_sync 82.7 [72–94], mach_sem 48.4 [45–51] and spin 72.4 [57–84]. Xruns were 0 in all
+45 scenarios. Its wi medians were os_sync 122.1, mach_sem 72.2 and spin 85.5; its nowi medians were
+92.0, 50.3 and 64.8.
 
 ## Full results (baseline run)
 
