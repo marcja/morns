@@ -26,6 +26,12 @@ trap 'rm -rf "$tmp"' EXIT
 fail=0
 err() { echo "tests/engine_inputs/run.sh:1: error: $*"; fail=1; }
 
+# #151: the engine's timing threads never call sched_yield. On macOS it is
+# swtch_pri(0), which depresses even a time-constraint thread for a scheduler
+# quantum (~10 ms) whenever another thread is runnable.
+yields=$(/usr/bin/grep -rn 'sched_yield *(' "$repo/engine" | /usr/bin/grep -v ':[0-9]*: *//')
+[ -z "$yields" ] || err "sched_yield() in engine/ (use a spin hint or a wait): $yields"
+
 mkdir -p "$tmp/root/dust/code" "$tmp/root/dust/data" "$tmp/root/dust/audio"
 # Fixture script, written here so stylua and the docs checks never see it.
 cat >"$tmp/handlers.lua" <<'EOF'
@@ -126,8 +132,35 @@ trace_ok() {
   res=$(check_trace "$2" "$3")
   case "$res" in
     OK*) echo "engine_inputs: $1: worst latency ${res#OK } frames" ;;
-    *) err "$1: $res" ;;
+    *) err "$1: $res"
+      # Diagnostics (#151): the late-post wake history and the driver's xruns.
+      [ -n "${4:-}" ] && /usr/bin/grep -h '^input:morns: late\|audio stop\|^clock_scheduler:\|^metro:' "$4" | sed 's/^/engine_inputs:   /' ;;
   esac
+}
+
+# paced_ok <name> <script> <out dir> <inputs file>: a paced run, held to the
+# strict 0..63 bound. The bound assumes the driver kept time: a run whose
+# driver reported an xrun (a block over a period late, so the counter caught
+# up in a burst) has had the whole process stalled, which no input thread can
+# beat. On the CI VM that happens (#151: xruns=1 with a 5 ms gap in the
+# time-constraint clock scheduler too). Only then, and only for late records,
+# the case runs once more, logged; the rerun gets no second excuse.
+paced_ok() {
+  runs "$1" "$2" --out "$3" --inputs "$4"
+  [ "$rc" = 0 ] || { err "$1 exit $rc, want 0; stderr: $(tail -5 "$tmp/$1.err")"; return; }
+  res=$(check_trace "$3" "$4")
+  case "$res" in
+    *"outside 0..63"*)
+      if /usr/bin/grep -q 'audio stop: .* xruns=[1-9]' "$tmp/$1.err"; then
+        echo "engine_inputs: RETRY $1 once, the driver had an xrun: $res"
+        /usr/bin/grep -h '^input:morns: late\|audio stop' "$tmp/$1.err" | sed 's/^/engine_inputs:   /'
+        runs "$1" "$2" --out "$3-r" --inputs "$4"
+        [ "$rc" = 0 ] || { err "$1 rerun exit $rc, want 0"; return; }
+        trace_ok "$1 (rerun)" "$3-r" "$4" "$tmp/$1.err"
+        return
+      fi ;;
+  esac
+  trace_ok "$1" "$3" "$4" "$tmp/$1.err"
 }
 
 # smoke.json, paced (real time). A busy Mac can delay a handler past one
@@ -177,20 +210,14 @@ trace_ok "dense.json --fast" "$tmp/f" "$tmp/dense.json"
 
 # The run limit counts from init done: an event at frame == duration_frames
 # is delivered; same-frame events run in file order.
-run edge --out "$tmp/e" --inputs "$fx/edge.json"
-[ "$rc" = 0 ] || err "edge.json exit $rc, want 0; stderr: $(tail -5 "$tmp/edge.err")"
-trace_ok "edge.json paced" "$tmp/e" "$fx/edge.json"
+paced_ok edge "$tmp/handlers.lua" "$tmp/e" "$fx/edge.json"
 run edgef --out "$tmp/ef" --fast --inputs "$fx/edge.json"
 trace_ok "edge.json --fast" "$tmp/ef" "$fx/edge.json"
 # A slow init() (0.5 s) does not eat the run: its frame-0 key still arrives.
-runs slow "$tmp/slow.lua" --out "$tmp/sl" --inputs "$fx/short.json"
-[ "$rc" = 0 ] || err "slow init exit $rc, want 0; stderr: $(tail -5 "$tmp/slow.err")"
-trace_ok "short.json, slow init()" "$tmp/sl" "$fx/short.json"
+paced_ok slow "$tmp/slow.lua" "$tmp/sl" "$fx/short.json"
 
 # duration_frames sets the run length (from init done); --duration wins.
-run short --out "$tmp/short" --inputs "$fx/short.json"
-[ "$rc" = 0 ] || err "short.json exit $rc, want 0; stderr: $(tail -5 "$tmp/short.err")"
-trace_ok "short.json paced" "$tmp/short" "$fx/short.json"
+paced_ok short "$tmp/handlers.lua" "$tmp/short" "$fx/short.json"
 run shortd --out "$tmp/shortd" --inputs "$fx/short.json" --duration 0.1
 [ "$rc" = 0 ] || err "short.json --duration 0.1 exit $rc, want 0"
 end=$(tail -1 "$tmp/shortd/trace.jsonl")
