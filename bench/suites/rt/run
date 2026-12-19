@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""rt suite (DESIGN 9.5, ticket #126): audio-thread CPU time per 64-frame block.
+
+Usage: run [--seconds S] [--scenarios idle,softcut6,mixfx,all]
+       run --wav-peak <wav>      (helper: prints "<frames> <peak dBFS>")
+
+For each scenario it runs `morns-engine --bench-rt <scenario> --duration S
+--out <tmp>` (engine/platform/bench_rt.h: headless, no pacing, a 0.2 s
+warmup, then S seconds of timed blocks; default 10) and prints, in the
+bench/bench.py protocol, the metrics <scenario>.{median,p99,max}_pct: thread
+CPU time per block as a percent of the 1.333 ms budget at 48 kHz, less the
+timer's own cost (clock.overhead_ns, also printed). Back to back at 100% duty
+on a warm thread: a best-case floor, not what a host's paced audio thread
+sees (bench_rt.h).
+
+Correctness: each scenario's first 2 s of output (the engine's audio.wav)
+must null against $BENCH_SUITE_GOLDEN_DIR/<scenario>.wav (tests/golden/rt/)
+to <= -90 dBFS (peak of the sample difference; equal lengths). With
+BENCH_RECORD_GOLDEN=1 (`just bench rt --record-golden`, run 0) it writes the
+goldens instead. PolyPerc, MollyThePoly and Timber (M2, scsynth) are printed
+as skipped scenarios.
+
+The engine: $MORNS_BENCH_ENGINE if set (the tests use the debug build), else
+a Release build of morns-engine in out/build-bench (configured on first use,
+built quietly every run; log out/logs/bench-rt-build.log), so the numbers are
+those of optimized code. Python 3 standard library only.
+"""
+import array
+import json
+import math
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+SCENARIOS = ["idle", "softcut6", "mixfx", "all"]
+M2 = ["polyperc16", "molly8", "timber8"]
+NULL_DBFS = -90.0
+ENGINE_TIMEOUT = 300  # seconds per scenario
+
+
+def die(msg):
+    print("rt: " + msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def read_wav(path):
+    """(channels, interleaved float samples) of a 32-bit float WAV."""
+    with open(path, "rb") as f:
+        data = f.read()
+    if len(data) < 12 or data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise ValueError("%s: not a WAV file" % path)
+    pos, fmt, body = 12, None, None
+    while pos + 8 <= len(data):
+        cid, size = data[pos:pos + 4], struct.unpack("<I", data[pos + 4:pos + 8])[0]
+        chunk = data[pos + 8:pos + 8 + size]
+        if cid == b"fmt ":
+            fmt = chunk
+        elif cid == b"data":
+            body = chunk
+        pos += 8 + size + (size & 1)
+    if fmt is None or body is None:
+        raise ValueError("%s: no fmt or data chunk" % path)
+    tag, channels, _rate = struct.unpack("<HHI", fmt[:8])
+    bits = struct.unpack("<H", fmt[14:16])[0]
+    if tag == 0xFFFE and len(fmt) >= 26:
+        tag = struct.unpack("<H", fmt[24:26])[0]
+    if tag != 3 or bits != 32:
+        raise ValueError("%s: not 32-bit float" % path)
+    samples = array.array("f")
+    samples.frombytes(body[:len(body) - len(body) % 4])
+    if sys.byteorder != "little":
+        samples.byteswap()
+    return channels, samples
+
+
+def dbfs(x):
+    return 20 * math.log10(x) if x > 0 else float("-inf")
+
+
+def null_dbfs(out_path, golden_path):
+    """Peak of the difference in dBFS, or None when the shapes differ."""
+    ca, a = read_wav(out_path)
+    cb, b = read_wav(golden_path)
+    if ca != cb or len(a) != len(b):
+        return None
+    return dbfs(max((abs(x - y) for x, y in zip(a, b)), default=0.0))
+
+
+def engine_path():
+    env = os.environ.get("MORNS_BENCH_ENGINE")
+    if env:
+        return env
+    bdir = os.path.join(ROOT, "out", "build-bench")
+    os.makedirs(os.path.join(ROOT, "out", "logs"), exist_ok=True)
+    log = os.path.join(ROOT, "out", "logs", "bench-rt-build.log")
+    with open(log, "w") as f:
+        if not os.path.exists(os.path.join(bdir, "build.ninja")):
+            if subprocess.call(["cmake", "-S", ROOT, "-B", bdir, "-G", "Ninja",
+                                "-DCMAKE_BUILD_TYPE=Release"], stdout=f, stderr=f):
+                die("configure failed, see out/logs/bench-rt-build.log")
+        if subprocess.call(["cmake", "--build", bdir, "--target", "morns-engine"], stdout=f, stderr=f):
+            die("build failed, see out/logs/bench-rt-build.log")
+    return os.path.join(bdir, "engine", "morns-engine")
+
+
+def main(argv):
+    seconds, scenarios = "10", list(SCENARIOS)
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--wav-peak" and i + 1 < len(argv):
+            ch, s = read_wav(argv[i + 1])
+            print("%d %.2f" % (len(s) // ch, dbfs(max((abs(x) for x in s), default=0.0))))
+            return 0
+        if a in ("--seconds", "--scenarios") and i + 1 < len(argv):
+            if a == "--seconds":
+                seconds = argv[i + 1]
+            else:
+                scenarios = [s for s in argv[i + 1].split(",") if s]
+                bad = [s for s in scenarios if s not in SCENARIOS]
+                if bad or not scenarios:
+                    die("unknown scenario(s): %s" % ",".join(bad))
+            i += 2
+            continue
+        die("unknown argument %s" % a)
+
+    engine = engine_path()
+    golden_dir = os.environ.get("BENCH_SUITE_GOLDEN_DIR") or os.path.join(ROOT, "tests", "golden", "rt")
+    record = os.environ.get("BENCH_RECORD_GOLDEN") == "1"
+    failures, worst = [], float("-inf")
+    tmp = tempfile.mkdtemp(prefix="bench-rt.")
+    try:
+        for s in scenarios:
+            out = os.path.join(tmp, s)
+            try:
+                p = subprocess.run([engine, "--bench-rt", s, "--duration", seconds, "--out", out],
+                                   capture_output=True, text=True, timeout=ENGINE_TIMEOUT)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                die("%s: %s" % (s, e))
+            if p.returncode != 0:
+                die("%s: morns-engine exited %d: %s" % (s, p.returncode, p.stderr.strip()[:300]))
+            lines = [l for l in p.stdout.splitlines() if l.startswith("{")]
+            try:
+                d = json.loads(lines[-1])
+            except (IndexError, ValueError):
+                die("%s: no result line from morns-engine: %s" % (s, p.stdout[:300]))
+            for stat in ("median_pct", "p99_pct", "max_pct"):
+                print(json.dumps({"metric": "%s.%s" % (s, stat), "value": d[stat]}))
+            if s == scenarios[0]:
+                # The timer's own cost, already subtracted from every block.
+                print(json.dumps({"metric": "clock.overhead_ns", "value": d["overhead_ns"]}))
+            wav = os.path.join(out, "audio.wav")
+            gold = os.path.join(golden_dir, s + ".wav")
+            if record:
+                os.makedirs(golden_dir, exist_ok=True)
+                shutil.copyfile(wav, gold)
+                continue
+            if not os.path.exists(gold):
+                failures.append("%s: no golden (run just bench rt --record-golden)" % s)
+                continue
+            n = null_dbfs(wav, gold)
+            if n is None:
+                failures.append("%s: length or channels differ from golden" % s)
+            elif n > NULL_DBFS:
+                failures.append("%s: null %.1f dBFS > %g" % (s, n, NULL_DBFS))
+            else:
+                worst = max(worst, n)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    for s in M2:
+        print(json.dumps({"skip": s, "detail": "M2: needs scsynth engines"}))
+    if record:
+        detail = "rt: recorded %d goldens in %s" % (len(scenarios), os.path.relpath(golden_dir, ROOT))
+    elif failures:
+        detail = "rt: " + "; ".join(failures)
+    else:
+        detail = "rt: %d scenarios null against golden (worst %s dBFS <= %g)" % (
+            len(scenarios), "%.1f" % worst if math.isfinite(worst) else "-inf", NULL_DBFS)
+    print(json.dumps({"correctness": not failures, "detail": detail}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

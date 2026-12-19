@@ -1,26 +1,50 @@
 #!/usr/bin/env bash
 # selftest suite: deterministic fake metrics for tests/bench/run.sh (ticket #68).
 # Usage: run [--spread <fraction>] [--correctness true|false|none] [--omit <metric>]
-# [--emit <raw line>] (the last three drive the runner's error-path tests). BENCH_RUN (0-based, set by bench.py) picks a
-# fixed offset from a pattern whose median is 0, so the median of each metric is
-# exact and its relative spread is 2 * <fraction> (default 0.01).
+# [--emit <raw line>] [--skip <scenario>] [--golden] (the options after
+# --spread drive the runner's error, skip and golden tests). BENCH_RUN
+# (0-based, set by bench.py) picks a fixed offset from a pattern whose median
+# is 0, so the median of each metric is exact and its relative spread is
+# 2 * <fraction> (default 0.01).
+# --golden (ticket #126): with BENCH_RECORD_GOLDEN=1 writes
+# $BENCH_SUITE_GOLDEN_DIR/selftest.txt, otherwise compares against it; the
+# correctness line says which ("recorded", "compared") and fails on a missing
+# or different golden.
 set -u
-spread=0.01 correct=true omit="" extra=""
+spread=0.01 correct=true omit="" extra="" skip="" golden=0
 while [ $# -gt 0 ]; do
   case $1 in
     --spread) spread=${2:?--spread needs a value}; shift 2 ;;
     --correctness) correct=${2:?--correctness needs true|false|none}; shift 2 ;;
     --omit) omit=${2:?--omit needs a metric}; shift 2 ;;
     --emit) extra=${2:?--emit needs a raw line}; shift 2 ;;
+    --skip) skip=${2:?--skip needs a scenario}; shift 2 ;;
+    --golden) golden=1; shift ;;
     *) echo "selftest: unknown argument $1" >&2; exit 2 ;;
   esac
 done
 run=${BENCH_RUN:-0}
 [ -z "$extra" ] || printf '%s\n' "$extra"
-awk -v run="$run" -v s="$spread" -v c="$correct" -v omit="$omit" 'BEGIN {
+[ -z "$skip" ] || printf '{"skip": "%s", "detail": "selftest: not yet"}\n' "$skip"
+detail="selftest: 2 scenarios match"
+if [ $golden = 1 ]; then
+  dir=${BENCH_SUITE_GOLDEN_DIR:?bench.py sets BENCH_SUITE_GOLDEN_DIR}
+  want=$(printf 'alpha 10\nbeta 20')
+  if [ "${BENCH_RECORD_GOLDEN:-0}" = 1 ]; then
+    mkdir -p "$dir" && printf '%s\n' "$want" > "$dir/selftest.txt" || exit 2
+    detail="selftest: golden recorded"
+  elif [ ! -f "$dir/selftest.txt" ]; then
+    correct=false detail="selftest: no golden; run just bench selftest --record-golden"
+  elif [ "$(cat "$dir/selftest.txt")" != "$want" ]; then
+    correct=false detail="selftest: golden differs"
+  else
+    detail="selftest: golden compared"
+  fi
+fi
+awk -v run="$run" -v s="$spread" -v c="$correct" -v omit="$omit" -v detail="$detail" 'BEGIN {
   split("0 -1 1 -0.5 0.5 -0.25 0.25", o, " ")
   d = o[(run % 7) + 1] * s
   if (omit != "alpha.value") printf "{\"metric\": \"alpha.value\", \"value\": %.6f}\n", 10 * (1 + d)
   if (omit != "beta.value") printf "{\"metric\": \"beta.value\", \"value\": %.6f}\n", 20 * (1 + d)
-  if (c != "none") printf "{\"correctness\": %s, \"detail\": \"selftest: 2 scenarios match\"}\n", c
+  if (c != "none") printf "{\"correctness\": %s, \"detail\": \"%s\"}\n", c, detail
 }'

@@ -1,0 +1,14 @@
+{
+  "suite": "rt",
+  "suite_args": ["--seconds", "10"],
+  "metrics": {
+    "rt.idle.median_pct": {"op": "<=", "limit": 100, "regress_pct": 25},
+    "rt.idle.p99_pct": {"op": "<=", "limit": 5, "regress_pct": 25},
+    "rt.softcut6.median_pct": {"op": "<=", "limit": 15, "regress_pct": 25},
+    "rt.softcut6.p99_pct": {"op": "<=", "limit": 100, "regress_pct": 25},
+    "rt.mixfx.median_pct": {"op": "<=", "limit": 15, "regress_pct": 25},
+    "rt.mixfx.p99_pct": {"op": "<=", "limit": 100, "regress_pct": 25},
+    "rt.all.median_pct": {"op": "<=", "limit": 100, "regress_pct": 25},
+    "rt.all.p99_pct": {"op": "<=", "limit": 50, "regress_pct": 25}
+  }
+}

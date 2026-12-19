@@ -3,6 +3,7 @@
 //                [--exit-after <s>] [--compat-log <path>]
 //                [--duration <s>] [--fast] [--inputs <file>] [--grid]
 //                [--png-every <ms>] [--in-wav <path>]
+//   morns-engine --bench-rt <scenario> [--duration <s>] [--out <dir>]
 // --duration (ticket #111) bounds the run in sample-counter seconds; with
 // --exit-after too, the run ends at whichever comes first. --fast runs the
 // audio blocks back to back instead of paced to the wall clock. --inputs
@@ -16,6 +17,10 @@
 // 48 kHz file (otherwise exit 2), loaded whole at parse time; mono goes to
 // both inputs. Frame 0 plays at the first block after init() returns (the
 // frame 0 of --inputs), with silence after the file ends and no looping.
+// --bench-rt (ticket #126) is the bench rt suite's mode
+// (platform/bench_rt.h): no script, root or Lua; it implies --headless and
+// --fast, and takes only --duration (the timed seconds, default 10) and
+// --out. A scenario other than idle, softcut6, mixfx or all exits 2.
 #pragma once
 
 #include <stdbool.h>
@@ -39,6 +44,7 @@ struct morns_cli {
     int png_every_ms;        // --png-every, or 0 (no png/ series)
     const char* in_wav;      // --in-wav path, or NULL
     long long in_wav_frames; // frames loaded from --in-wav
+    const char* bench_rt;    // --bench-rt scenario, or NULL
 };
 
 // Parse argv into *cli. On a usage error prints to stderr and returns 2;
