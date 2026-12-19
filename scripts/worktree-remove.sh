@@ -21,7 +21,8 @@ main=$(dirname "$common")
 git -C "$main" worktree list --porcelain | /usr/bin/grep -q "^worktree $dir\$" ||
   { echo "worktree-remove: $dir is not a worktree of $main" >&2; exit 1; }
 fetch_hint="run git fetch first if the work may already be merged, or use --force"
-if [ -n "$(git -C "$dir" status --porcelain --ignore-submodules=none 2>/dev/null | /usr/bin/grep -v '^!!')" ]; then
+dirty=$(git -C "$dir" status --porcelain --ignore-submodules=none 2>/dev/null | /usr/bin/grep -v '^!!' || true)
+if [ -n "$dirty" ]; then
   echo "worktree-remove: $dir has uncommitted changes" >&2; exit 1
 fi
 # Ignored files are deleted too: only build/ and out/logs/ are regenerable.
@@ -36,6 +37,7 @@ if [ $force = 0 ] && [ -n "$(git -C "$dir" rev-list "main..HEAD" 2>/dev/null)" ]
   echo "worktree-remove: HEAD has commits not on main ($fetch_hint; a squash-merged branch needs --force)" >&2; exit 1
 fi
 if [ $force = 0 ]; then
+  # shellcheck disable=SC2016 # $sm_path expands in the submodule shell
   unpushed=$(git -C "$dir" submodule foreach --quiet \
     'git rev-list --branches --not --remotes 2>/dev/null | head -1 | sed "s|^|$sm_path: |"' 2>/dev/null)
   if [ -n "$unpushed" ]; then
