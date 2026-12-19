@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-6992",
+  "ticket": 121,
+  "time": "2026-12-19T21:45:16Z",
+  "kind": "wrong-assumption",
+  "what": "tests/softcut_io wrote the literal norns home path in an inline Lua fixture; just check failed lint_paths (and tests/lints)",
+  "cost": "~6 min (one extra just check)",
+  "cause": "lint_paths scans heredoc Lua fixtures in run.sh too; not obvious from the test-writing docs",
+  "fix": "use _path.* in test fixtures; mention it in tests/ docs"
+}

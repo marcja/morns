@@ -107,12 +107,13 @@ mk clear_copy 1 -1 "softcut.buffer(3, 2) softcut.level(3, 1) softcut.pan(3, 1) s
 # be copied, so buffer 1 keeps its own recording after 0.725 s.
 mk copy_end 1 0 "softcut.buffer(3, 2) softcut.level_input_cut(1, 3, 1) softcut.rec_level(3, 1) softcut.pre_level(3, 0) softcut.loop_start(3, 348.6) softcut.loop_end(3, 349.5) softcut.loop(3, 0) softcut.position(3, 348.6) softcut.play(3, 0) softcut.rec(3, 1) clock.run(function() clock.sleep(1.6) softcut.buffer_copy_mono(2, 1, 348.8, 0, 100) end)"
 
-# run <name> <seconds> [more args]: sets rc.
+# run <name> <seconds> [more args]: sets rc. The input is $tmp/wav/$inwav.
+inwav=tone.wav
 run() {
   n=$1 d=$2
   shift 2
   "$bin" --headless --root "$tmp/root" --script "$tmp/$n.lua" --out "$tmp/o-$n" \
-    --in-wav "$tmp/wav/tone.wav" --inputs "$tmp/inputs.json" --duration "$d" "$@" \
+    --in-wav "$tmp/wav/$inwav" --inputs "$tmp/inputs.json" --duration "$d" "$@" \
     >"$tmp/$n.out" 2>"$tmp/$n.err" </dev/null
   rc=$?
 }
@@ -159,8 +160,9 @@ def win(ch, t0, t1):
 s = {}
 if mode == "null":
     # Output L over [1.25, 1.75) s against the input delayed by D frames:
-    # D maximizes the correlation over the first 2400 frames for D within
-    # 1 s +/- 300 frames; the gain is the least-squares fit at that D.
+    # D maximizes |correlation| over the window (every 3rd frame) for D
+    # within 1 s +/- 300 frames; the gain is the least-squares fit at that D
+    # (its magnitude in dB, and its sign).
     a = origin + int(1.25 * R)
     o = out[0][a:a + int(0.5 * R)]
     best, lag = None, 0
@@ -168,13 +170,14 @@ if mode == "null":
         i0 = a - origin - d
         if i0 < 0:
             continue
-        c = sum(x * y for x, y in zip(o[:2400], inp[i0:i0 + 2400]))
+        c = abs(sum(x * y for x, y in zip(o[::3], inp[i0:i0 + len(o):3])))
         if best is None or c > best:
             best, lag = c, d
     i = inp[a - origin - lag:a - origin - lag + len(o)]
     g = sum(x * y for x, y in zip(o, i)) / sum(y * y for y in i)
     s["offset"] = lag
-    s["gain"] = db(g)
+    s["gain"] = db(abs(g))
+    s["sign"] = 1 if g >= 0 else -1
     s["level"] = db(rms(o))
     s["resid"] = db(rms([x - g * y for x, y in zip(o, i)]))
 elif mode == "freq":
@@ -217,7 +220,7 @@ analyse() {
     if /usr/bin/grep -E 'stub: o_(cut_|set_cut|set_level_cut|set_level_input_cut|set_pan_cut)' "$tmp/$1.err" >"$tmp/$1.stubs"; then
       err "$1: softcut calls still stubbed: $(tr '\n' ' ' <"$tmp/$1.stubs")"
     fi
-    st=$(measure "$2" "$tmp/o-$1/audio.wav" "$tmp/wav/tone.wav" "$3") || { err "$1: measure failed"; st=""; }
+    st=$(measure "$2" "$tmp/o-$1/audio.wav" "$tmp/wav/$inwav" "$3") || { err "$1: measure failed"; st=""; }
     echo "softcut: $1: $st"
   fi
 }
@@ -225,21 +228,28 @@ analyse() {
 # 1. Rate 1: the playback nulls against the input delayed by the measured
 # offset (about 1 s, the loop length) to <= -60 dBFS, with signal present.
 # The gain is -1.427 dB +/- 0.1: the centre pan's cos(pi/4) (-3.010 dB) times
-# the 1.2 gain of softcut's record path (SoftClip, +1.584 dB).
-# The offset is 47746 frames +/- 2. A steady sine fixes a lag only modulo
-# its 48-frame period, and the search returns the smallest matching lag from
-# 1 s - 300 frames, so 47746 is not a latency: it pins the alignment of
-# record and playback (rec offset, the one-block softcut -> mixer edge and
-# when the voices start), and a change to any of them moves it.
+# the 1.2 gain of softcut's record path (SoftClip, +1.584 dB). Its sign is
+# negative, as upstream: the default Raised rec fade curve is -sin
+# (softcut-lib FadeCurves.cpp:61-73) and a playing head reads its entry 999,
+# about -1 (Interpolate.h tabLinear), so recording inverts polarity.
+# The input is a chirp (gen_tone.py), so the lag that best matches is unique
+# (#121; a steady sine fixed it only modulo its period). The offset is
+# 48058 frames exactly: it pins the alignment of record and playback (rec
+# offset, the one-block softcut -> mixer edge and when the voices start),
+# and a change to any of them moves it.
+inwav=chirp.wav
 run rate1 2.5 --fast
 analyse rate1 null 120000
+inwav=tone.wav
 if [ -n "$st" ]; then
   r=$(get "$st" resid)
   l=$(get "$st" level)
   ok "$l > -25" || err "rate 1: playback level $l dBFS, want the recording (> -25)"
   ok "$r <= -60" || err "rate 1: null residual $r dBFS, want <= -60"
   o=$(get "$st" offset)
-  ok "abs($o - 47746) <= 2" || err "rate 1: offset $o frames, want 47746 +/- 2"
+  ok "$o == 48058" || err "rate 1: offset $o frames, want 48058"
+  sg=$(get "$st" sign)
+  ok "$sg == -1" || err "rate 1: gain sign $sg, want -1 (softcut's record path inverts)"
   g=$(get "$st" gain)
   ok "abs($g + 1.427) <= 0.1" || err "rate 1: gain $g dB, want -1.427 +/- 0.1"
 fi

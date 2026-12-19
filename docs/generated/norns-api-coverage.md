@@ -16,7 +16,7 @@ overrides the inferred status. Rules: `tools/gen/README.md`.
 
 | Kind | Count | Status |
 |---|---|---|
-| `_norns.*` functions | 173 | ported 119 · shimmed 0 · stubbed 54 · missing 0 |
+| `_norns.*` functions | 173 | ported 132 · shimmed 0 · stubbed 41 · missing 0 |
 | `_norns.*` callbacks | 43 | ported 43 · shimmed 0 · stubbed 0 · missing 0 |
 | Lua core modules | 94 | ported 0 · shimmed 8 · stubbed 0 · missing 86 |
 
@@ -58,10 +58,10 @@ C function line is its definition in `weaver.c`.
 | `_norns.tape_play_pause` | stubbed | tape controls | :420 | `_tape_play_pause` :3021 | `core/audio.lua` | 0 |
 | `_norns.tape_play_stop` | stubbed | tape controls | :421 | `_tape_play_stop` :3033 | `core/audio.lua` | 0 |
 | `_norns.tape_play_loop` | stubbed | tape controls | :422 | `_tape_play_loop` :3038 | `core/audio.lua` | 0 |
-| `_norns.poll_start_vu` | stubbed | polls | :425 | `_poll_start_vu` :3050 | `core/startup.lua` | 0 |
-| `_norns.poll_stop_vu` | stubbed | polls | :426 | `_poll_stop_vu` :3055 | — | 0 |
-| `_norns.poll_start_cut_phase` | stubbed | polls | :427 | `_poll_start_cut_phase` :3060 | `core/softcut.lua` | 0 |
-| `_norns.poll_stop_cut_phase` | stubbed | polls | :428 | `_poll_stop_cut_phase` :3065 | `core/softcut.lua` | 0 |
+| `_norns.poll_start_vu` | ported | polls | :425 | `_poll_start_vu` :3050 | `core/startup.lua` | 0 |
+| `_norns.poll_stop_vu` | ported | polls | :426 | `_poll_stop_vu` :3055 | — | 0 |
+| `_norns.poll_start_cut_phase` | ported | polls | :427 | `_poll_start_cut_phase` :3060 | `core/softcut.lua` | 0 |
+| `_norns.poll_stop_cut_phase` | ported | polls | :428 | `_poll_stop_cut_phase` :3065 | `core/softcut.lua` | 0 |
 | `_norns.poll_start_tape` | stubbed | polls | :429 | `_poll_start_tape` :3070 | `core/startup.lua` | 0 |
 | `_norns.poll_stop_tape` | stubbed | polls | :430 | `_poll_stop_tape` :3076 | — | 0 |
 | `_norns.level_adc_cut` | ported | cut | :433 | `_set_level_adc_cut` :3090 | `core/audio.lua` | 0 |
@@ -79,12 +79,12 @@ C function line is its definition in `weaver.c`.
 | `_norns.cut_buffer_clear_region_channel` | ported | cut | :445 | `_cut_buffer_clear_region_channel` :3172 | `core/softcut.lua` | 0 |
 | `_norns.cut_buffer_copy_mono` | ported | cut | :446 | `_cut_buffer_copy_mono` :3183 | `core/softcut.lua` | 0 |
 | `_norns.cut_buffer_copy_stereo` | ported | cut | :447 | `_cut_buffer_copy_stereo` :3197 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_read_mono` | stubbed | cut | :448 | `_cut_buffer_read_mono` :3209 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_read_stereo` | stubbed | cut | :449 | `_cut_buffer_read_stereo` :3223 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_write_mono` | stubbed | cut | :450 | `_cut_buffer_write_mono` :3235 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_write_stereo` | stubbed | cut | :451 | `_cut_buffer_write_stereo` :3245 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_render` | stubbed | cut | :452 | `_cut_buffer_render` :3254 | `core/softcut.lua` | 0 |
-| `_norns.cut_query_position` | stubbed | cut | :453 | `_cut_query_position` :3264 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_read_mono` | ported | cut | :448 | `_cut_buffer_read_mono` :3209 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_read_stereo` | ported | cut | :449 | `_cut_buffer_read_stereo` :3223 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_write_mono` | ported | cut | :450 | `_cut_buffer_write_mono` :3235 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_write_stereo` | ported | cut | :451 | `_cut_buffer_write_stereo` :3245 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_render` | ported | cut | :452 | `_cut_buffer_render` :3254 | `core/softcut.lua` | 0 |
+| `_norns.cut_query_position` | ported | cut | :453 | `_cut_query_position` :3264 | `core/softcut.lua` | 0 |
 | `_norns.cut_reset` | ported | cut | :454 | `_cut_reset` :3271 | `core/softcut.lua` | 0 |
 | `_norns.cut_param` | ported | cut | :455 | `_set_cut_param` :3276 | `core/softcut.lua` | 0 |
 | `_norns.cut_param_ii` | ported | cut | :456 | `_set_cut_param_ii` :3285 | `core/softcut.lua` | 0 |
@@ -167,13 +167,13 @@ C function line is its definition in `weaver.c`.
 | `_norns.usleep` | ported | usleep! | :561 | `_micro_sleep` :2074 | — | 0 |
 | `_norns.start_poll` | ported | start / stop a poll | :564 | `_start_poll` :2892 | `core/poll.lua` | 0 |
 | `_norns.stop_poll` | ported | start / stop a poll | :565 | `_stop_poll` :2896 | `core/poll.lua` | 0 |
-| `_norns.set_poll_time` | stubbed | start / stop a poll | :566 | `_set_poll_time` :2900 | `core/poll.lua` | 0 |
-| `_norns.request_poll_value` | stubbed | start / stop a poll | :567 | `_request_poll_value` :2909 | `core/poll.lua` | 0 |
+| `_norns.set_poll_time` | ported | start / stop a poll | :566 | `_set_poll_time` :2900 | `core/poll.lua` | 0 |
+| `_norns.request_poll_value` | ported | start / stop a poll | :567 | `_request_poll_value` :2909 | `core/poll.lua` | 0 |
 | `_norns.audio_pitch_on` | stubbed | audio context controls | :570 | `_set_audio_pitch_on` :2960 | `core/audio.lua` | 0 |
 | `_norns.audio_pitch_off` | stubbed | audio context controls | :571 | `_set_audio_pitch_off` :2965 | `core/audio.lua` | 0 |
 | `_norns.start_audio` | ported | audio context controls | :574 | `_start_audio` :3386 | `core/startup.lua` | 0 |
 | `_norns.restart_audio` | stubbed | audio context controls | :576 | `_restart_audio` :3391 | `core/audio.lua` | 0 |
-| `_norns.sound_file_inspect` | stubbed | returns channels, frames, samplerate | :579 | `_sound_file_inspect` :3397 | `core/audio.lua` | 1 |
+| `_norns.sound_file_inspect` | ported | returns channels, frames, samplerate | :579 | `_sound_file_inspect` :3397 | `core/audio.lua` | 1 |
 | `_norns.clock_schedule_sleep` | ported | clock | :582 | `_clock_schedule_sleep` :2096 | `core/clock.lua` | 1 |
 | `_norns.clock_schedule_sync` | ported | clock | :583 | `_clock_schedule_sync` :2110 | `core/clock.lua` | 2 |
 | `_norns.clock_cancel` | ported | clock | :584 | `_clock_cancel` :2124 | `core/clock.lua` | 1 |

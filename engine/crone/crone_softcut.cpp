@@ -188,3 +188,68 @@ extern "C" void crone_softcut_init(void) {
     if (mlock(data, bytes) != 0)
         morns_log("softcut: mlock of the buffers failed (%s); they may page out", strerror(errno));
 }
+
+// Buffer channel indices crone's handlers pass on (SoftcutClient's read and
+// write index bufIdx[] unchecked).
+static bool chan_ok(int ch) {
+    return ch == 0 || ch == 1;
+}
+
+extern "C" void crone_softcut_read_mono(const char* path, float start_src, float start_dst,
+                                        float dur, int ch_src, int ch_dst, float preserve,
+                                        float mix) {
+    if (path == nullptr || !chan_ok(ch_dst))
+        return;
+    ensure_worker();
+    g_softcut.readBufferMono(path, start_src, start_dst, dur, ch_src, ch_dst, preserve, mix);
+}
+
+extern "C" void crone_softcut_read_stereo(const char* path, float start_src, float start_dst,
+                                          float dur, float preserve, float mix) {
+    if (path == nullptr)
+        return;
+    ensure_worker();
+    g_softcut.readBufferStereo(path, start_src, start_dst, dur, preserve, mix);
+}
+
+extern "C" void crone_softcut_write_mono(const char* path, float start, float dur, int ch) {
+    if (path == nullptr || !chan_ok(ch))
+        return;
+    ensure_worker();
+    g_softcut.writeBufferMono(path, start, dur, ch);
+}
+
+extern "C" void crone_softcut_write_stereo(const char* path, float start, float dur) {
+    if (path == nullptr)
+        return;
+    ensure_worker();
+    g_softcut.writeBufferStereo(path, start, dur);
+}
+
+extern "C" void crone_softcut_render(int ch, float start, float dur, int samples,
+                                     crone_softcut_render_cb cb) {
+    if (cb == nullptr || !chan_ok(ch) || samples < 1)
+        return;
+    // At most one sample per buffer frame (the worker clamps to the range
+    // too; this bounds the request itself).
+    if (samples > crone::SoftcutClient::BufFrames)
+        samples = crone::SoftcutClient::BufFrames;
+    ensure_worker();
+    g_softcut.renderSamples(ch, start, dur, samples,
+                            [ch, cb](float secPerSample, float st, size_t count, float* data) {
+                                cb(ch, secPerSample, st, count, data);
+                            });
+}
+
+extern "C" float crone_softcut_position(int voice) {
+    return voice_ok(voice) ? g_softcut.getPosition(voice) : 0.f;
+}
+
+static_assert(CRONE_SOFTCUT_NUM_VOICES == crone::SoftcutClient::NumVoices, "voice count");
+
+extern "C" bool crone_softcut_phase_changed(int voice, float* phase) {
+    if (!voice_ok(voice) || !g_softcut.checkVoiceQuantPhase(voice))
+        return false;
+    *phase = g_softcut.getQuantPhase(voice);
+    return true;
+}

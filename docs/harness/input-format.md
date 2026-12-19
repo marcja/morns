@@ -103,6 +103,12 @@ enc event is delivered at the first 64-frame block boundary at or after its fram
   sample counter.
 - Without `--out`, no trace is written and `screen` events are skipped.
 
+`<out>/audio.wav` starts with the audio loop, so it includes the boot. Once `init()` has
+returned, the engine writes `<out>/run.json` (ticket #123): `{"init_frame":N,"sample_rate":48000}`.
+`init_frame` is the audio-loop frame that is frame 0 above (and of `--in-wav`). A run that
+lasts its full duration ends with `audio.wav` holding exactly `init_frame + duration_frames`
+frames. `png/<frame>.png` names count on the same audio-loop counter.
+
 ### Screen outputs (ticket #113)
 
 | Flag | Output | Contents |

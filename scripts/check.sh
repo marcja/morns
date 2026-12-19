@@ -120,6 +120,11 @@ for s in $steps; do
     echo "FAIL $s (log: ${MORNS_LOG_DIR:-out/logs}/check-$s.log)"
     failed="$failed $s"
   fi
+  # Evidence that a test ran rather than skipped ("<test>: RAN ..." lines,
+  # e.g. awake_headless under CI), shown on the terminal, not just logged.
+  if [ "$s" = shell_tests ]; then
+    /usr/bin/grep -h '^[a-z0-9_]*: RAN ' "${MORNS_LOG_DIR:-out/logs}/check-$s.log" 2>/dev/null || true
+  fi
 done
 secs=$(( $(date +%s) - start ))
 

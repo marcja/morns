@@ -19,6 +19,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,6 +39,36 @@ void crone_softcut_clear_fade_region(int ch, float start, float dur, float fade_
                                      float preserve);
 void crone_softcut_copy(int src_ch, int dst_ch, float src_start, float dst_start, float dur,
                         float fade_time, float preserve, bool reverse);
+
+// File and render jobs (ticket #121), run on the buffer worker thread as
+// crone's /softcut/buffer/* handlers do. Paths are norns paths: libsndfile
+// opens them through the libc interposer (ADR 0023). Times in seconds; a
+// negative dur means as much as fits. ch 0 or 1; others are ignored, as
+// SoftcutClient ignores them (upstream indexes unchecked).
+void crone_softcut_read_mono(const char* path, float start_src, float start_dst, float dur,
+                             int ch_src, int ch_dst, float preserve, float mix);
+void crone_softcut_read_stereo(const char* path, float start_src, float start_dst, float dur,
+                               float preserve, float mix);
+void crone_softcut_write_mono(const char* path, float start, float dur, int ch);
+void crone_softcut_write_stereo(const char* path, float start, float dur);
+
+// /softcut/buffer/render: on the worker thread, `samples` peaks of buffer
+// `ch` over [start, start + dur), then cb(ch, sec_per_sample, start, count,
+// data), still on the worker thread; data lives only for the call. A bad
+// ch or samples < 1 does nothing; samples is capped at the buffer's frames.
+typedef void (*crone_softcut_render_cb)(int ch, float sec_per_sample, float start, size_t count,
+                                        const float* data);
+void crone_softcut_render(int ch, float start, float dur, int samples, crone_softcut_render_cb cb);
+
+// /softcut/query/position: voice i's position in seconds, saved at the end
+// of the last block (0 for a bad index).
+float crone_softcut_position(int voice);
+
+// crone's phase poll, for platform/polls.c: true, with the voice's
+// quantized phase in *phase, if it changed since the last call for that
+// voice. Call from one thread (the poll thread).
+#define CRONE_SOFTCUT_NUM_VOICES 6
+bool crone_softcut_phase_changed(int voice, float* phase);
 
 // /softcut/reset: resets every voice, then clears both buffers. Unlike
 // crone, it returns once the clear is done, so the next script's recording

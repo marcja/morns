@@ -21,7 +21,6 @@
 #include "jack_client.h"
 #include "oracle.h"
 #include "osc.h"
-#include "snd_file.h"
 #include "stat.h"
 #include "time_since.h"
 
@@ -63,14 +62,6 @@ input_ops_t enc_gpio_ops = {
     .io_ops.destroy = io_noop_destroy,
     .poll = NULL,
 };
-
-// --- snd_file.h
-struct snd_file_desc snd_file_inspect(const char* path) {
-    (void)path;
-    STUB("snd_file_inspect");
-    struct snd_file_desc d = {0, 0, 0};
-    return d;
-}
 
 // --- clocks/clock_crow.h
 void clock_crow_in_div(int div) {
@@ -230,54 +221,19 @@ const char** jack_client_get_port_connections(const char* port_name) {
 }
 
 // --- oracle.h (engine paths, o_init and o_deinit: platform/oracle_stub.c;
-// mixer paths: platform/oracle_mixer.c, #119; softcut voices, buffer clear
-// and copy: platform/oracle_softcut.c, #120)
-void o_cut_buffer_read_mono(char* file, float start_src, float start_dst, float dur, int ch_src,
-                            int ch_dst, float preserve, float mix) {
-    STUB("o_cut_buffer_read_mono");
-}
-void o_cut_buffer_read_stereo(char* file, float start_src, float start_dst, float dur,
-                              float preserve, float mix) {
-    STUB("o_cut_buffer_read_stereo");
-}
-void o_cut_buffer_render(int ch, float start, float dur, int samples) {
-    STUB("o_cut_buffer_render");
-}
-void o_cut_buffer_write_mono(char* file, float start, float dur, int ch) {
-    STUB("o_cut_buffer_write_mono");
-}
-void o_cut_buffer_write_stereo(char* file, float start, float dur) {
-    STUB("o_cut_buffer_write_stereo");
-}
-void o_cut_query_position(int i) {
-    STUB("o_cut_query_position");
-}
-void o_poll_start_cut_phase(void) {
-    STUB("o_poll_start_cut_phase");
-}
+// mixer paths: platform/oracle_mixer.c, #119; softcut voices and buffers:
+// platform/oracle_softcut.c, #120, #121; polls: platform/polls.c, #121)
 void o_poll_start_tape(void) {
     STUB("o_poll_start_tape");
 }
-void o_poll_start_vu(void) {
-    STUB("o_poll_start_vu");
-}
-void o_poll_stop_cut_phase(void) {
-    STUB("o_poll_stop_cut_phase");
-}
 void o_poll_stop_tape(void) {
     STUB("o_poll_stop_tape");
-}
-void o_poll_stop_vu(void) {
-    STUB("o_poll_stop_vu");
 }
 // No crone yet: it answers /ready at once, as crone's handle_crone_ready
 // does (oracle.c), so the boot animation (hello.c) fades out and posts
 // EVENT_STARTUP_READY_OK (#113).
 void o_query_startup(void) {
     norns_hello_ok();
-}
-void o_request_poll_value(int idx) {
-    STUB("o_request_poll_value");
 }
 void o_restart_audio(void) {
     STUB("o_restart_audio");
@@ -287,12 +243,6 @@ void o_set_audio_pitch_off(void) {
 }
 void o_set_audio_pitch_on(void) {
     STUB("o_set_audio_pitch_on");
-}
-void o_set_poll_state(int idx, bool state) {
-    STUB("o_set_poll_state");
-}
-void o_set_poll_time(int idx, float dt) {
-    STUB("o_set_poll_time");
 }
 void o_tape_play_loop(int enabled) {
     STUB("o_tape_play_loop");
