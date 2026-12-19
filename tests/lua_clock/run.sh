@@ -54,12 +54,17 @@ run() {
 }
 
 # run_stalled <name> <fixture> <duration>: as run (paced), stopping the engine
-# for 200 ms four times from 0.8 s on (#160).
+# for 200 ms four times once init() has run (its INIT-GRID line; the boot
+# takes seconds on CI) (#160).
 run_stalled() {
   "$bin" --headless --root "$tmp/root" --script "$fx/$2.lua" --inputs "$noinputs" --duration "$3" \
     >"$tmp/$1.out" 2>"$tmp/$1.err" </dev/null &
   pid=$!
-  sleep 0.8
+  for _ in $(seq 1 200); do
+    /usr/bin/grep -q '^INIT-GRID' "$tmp/$1.out" 2>/dev/null && break
+    sleep 0.05
+  done
+  sleep 0.2
   for _ in 1 2 3 4; do
     kill -STOP "$pid" 2>/dev/null; sleep 0.2; kill -CONT "$pid" 2>/dev/null; sleep 0.13
   done
