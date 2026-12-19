@@ -25,6 +25,17 @@ expect_usage awake extra --screenshot x.png
 expect_usage '../etc' --screenshot x.png
 expect_usage 'a b' --screenshot x.png
 
+# --script-file (#150): usage errors and missing files exit 2 before Docker.
+fx="$root/tests/screen/fixtures"
+expect_usage --script-file
+expect_usage --script-file "$fx/draw.lua"
+expect_usage --script-file "$fx/draw.lua" --script-dir "$fx"
+expect_usage awake --script-file "$fx/draw.lua" --screenshot x.png
+expect_usage --script-file "$fx/expected.png" --screenshot x.png
+expect_usage --script-file "$fx/nope.lua" --screenshot x.png
+expect_usage --script-file "$fx/draw.lua" --script-dir "$root/nope" --screenshot x.png
+expect_usage --script-dir "$fx" --screenshot x.png
+
 # Scripted inputs (#27): validated before Docker; bad ones exit 2 and leave nothing.
 expect_usage awake --inputs x.json
 expect_usage awake --out d
@@ -73,6 +84,9 @@ if bash "$run" no-such-script --screenshot "$out/none.png"; then
   err "unknown script succeeded"
 fi
 [ ! -e "$out/none.png" ] || err "unknown script left $out/none.png"
+# --script-file (#150): a script that is not in the image runs and draws.
+bash "$run" --script-file "$root/tests/screen/fixtures/draw.lua" --screenshot "$out/draw.png" && test -s "$out/draw.png" \
+  || err "--script-file draw.lua did not produce $out/draw.png"
 # Scripted run (#27, the ticket's done-when).
 if bash "$run" awake --inputs "$root/tests/inputs/smoke.json" --out "$out/awake" \
   && test -s "$out/awake/trace.jsonl" && test -s "$out/awake/audio.wav" \
