@@ -1,11 +1,12 @@
 -- morns overlay for core/engine (norns v2.9.4 lua/core/engine.lua), ticket #118.
 -- Runs the upstream file unchanged, then wraps Engine.__index. In M1 there is
 -- no SuperCollider host (ADR 0033): the oracle stub (engine/platform/oracle_stub.c)
--- loads every engine with no commands, so engine.<cmd> is undefined. While a
--- real engine is loaded (any name but "None"), an undefined engine.<cmd>
--- returns a no-op whose first call logs "<engine>.<cmd>" to the compat log as
--- engine-unavailable; later calls of the same command log nothing. With no
--- engine ("None" or nil) engine.<cmd> stays nil, as on norns.
+-- loads every engine with no commands, so engine.<cmd> is undefined. While an
+-- unavailable engine is loaded (a name other than "None" with no commands),
+-- an undefined engine.<cmd> returns a no-op whose first call logs
+-- "<engine>.<cmd>" to the compat log as engine-unavailable; later calls of the
+-- same command log nothing. With no engine ("None" or nil), or with a real
+-- engine that reported commands, engine.<cmd> stays nil, as on norns.
 
 -- The upstream file: the first core/engine on package.path that is not this one.
 local self = debug.getinfo(1, "S").source:gsub("^@", "")
@@ -34,7 +35,7 @@ function Engine.__index(self, idx)
     return v
   end
   local name = rawget(Engine, "name")
-  if name == nil or name == "None" then
+  if name == nil or name == "None" or next(Engine.commands) ~= nil then
     return nil
   end
   local key = name .. "." .. idx

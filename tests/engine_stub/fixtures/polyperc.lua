@@ -3,7 +3,10 @@
 -- engine.amp are undefined commands that log once each and do nothing.
 engine.name = "PolyPerc"
 
--- The engine report (as startup asks for it) arrives before the load.
+-- On norns, startup_status.ok asks for the engine report before any script
+-- loads; here the fixture asks itself, so the test does not depend on the
+-- boot handshake (#113). The report must arrive, with 0 engines, before the
+-- load.
 local report = _norns.report.engines
 _norns.report.engines = function(names, count)
   print("FIXTURE-REPORT " .. count)

@@ -13,8 +13,7 @@
 #include "clocks/clock_link.h"
 #include "clocks/clock_midi.h"
 #include "device.h"
-#include "event_types.h"
-#include "events.h"
+#include "event_types.h" // screen_results.h needs struct event_common
 #include "hardware/input/inputs.h"
 #include "hardware/screen.h"
 #include "hardware/screen/ssd1322.h"

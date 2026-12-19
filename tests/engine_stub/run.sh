@@ -67,4 +67,18 @@ has "morns-engine: init done" no_engine
 n=$(count "$tmp/on/compat.jsonl" engine-unavailable)
 [ "$n" = 0 ] || err "no_engine: $n engine-unavailable lines, want 0"
 
+# engine.load(name, cb) called directly: the callback runs, an undefined
+# command logs once; once an engine reports commands, a missing one raises.
+run d "$fx/direct_load.lua"
+[ "$rc" = 0 ] || err "direct_load: exit $rc, want 0; stderr: $(tail -5 "$tmp/d.err")"
+has "FIXTURE-CB Ack" direct_load
+has "FIXTURE-REAL false nil function" direct_load
+log="$tmp/od/compat.jsonl"
+for d in Ack Ack.trig; do
+  n=$(count "$log" "{\"category\":\"engine-unavailable\",\"detail\":\"$d\",")
+  [ "$n" = 1 ] || err "direct_load: $n compat lines for $d, want 1; log: $(cat "$log" 2>&1)"
+done
+n=$(count "$log" '"engine-unavailable"')
+[ "$n" = 2 ] || err "direct_load: $n engine-unavailable lines, want 2; log: $(cat "$log" 2>&1)"
+
 if [ $fail = 0 ]; then echo "engine_stub: PASS"; else exit 1; fi
