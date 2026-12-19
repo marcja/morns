@@ -11,9 +11,11 @@
 
 namespace morns::rt {
 
-// Runs the mixer over one MORNS_AUDIO_BLOCK block: `in` is the stereo ADC
-// input, `out` receives the stereo DAC output (overwritten). The softcut and
-// engine (ext) sources are silent until #120 and M2.
-void mixer_process(const float* const* in, float* const* out) noexcept [[clang::nonblocking]];
+// Runs the mixer over `frames` frames (1..MORNS_AUDIO_BLOCK; clamped): `in`
+// is the stereo ADC input, `out` receives the stereo DAC output (its first
+// `frames` frames are overwritten). The softcut and engine (ext) sources are
+// silent until #120 and M2.
+void mixer_process(const float* const* in, float* const* out, int frames) noexcept
+    [[clang::nonblocking]];
 
 } // namespace morns::rt

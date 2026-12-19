@@ -20,13 +20,12 @@ float g_ext_sink[2][kBlock];
 
 namespace morns::rt {
 
-void mixer_process(const float* const* in, float* const* out) noexcept [[clang::nonblocking]] {
-    // The ported mixer is upstream code, not annotated (as World_RunBlock in
-    // sc_block.cpp). It allocates nothing per block: fixed buses, the Faust
-    // effects' state arrays and a lock-free command queue (moodycamel).
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunknown-warning-option"
-#pragma clang diagnostic ignored "-Wfunction-effects"
+void mixer_process(const float* const* in, float* const* out, int frames) noexcept
+    [[clang::nonblocking]] {
+    if (frames < 1)
+        return;
+    if (frames > kBlock)
+        frames = kBlock;
     crone::MixerClient& m = crone::mixer();
     using M = crone::MixerClient;
     m.source[M::SourceAdc][0] = in[0];
@@ -41,7 +40,14 @@ void mixer_process(const float* const* in, float* const* out) noexcept [[clang::
     m.sink[M::SinkCut][1] = g_cut_sink[1];
     m.sink[M::SinkExt][0] = g_ext_sink[0];
     m.sink[M::SinkExt][1] = g_ext_sink[1];
-    m.process(kBlock);
+    // MixerClient::process is upstream code, not annotated (as World_RunBlock
+    // in sc_block.cpp). It allocates nothing per block: fixed buses, the Faust
+    // effects' state arrays and a lock-free command queue (moodycamel),
+    // drained at most COMMAND_Q_CAPACITY per block (Commands.cpp).
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunknown-warning-option"
+#pragma clang diagnostic ignored "-Wfunction-effects"
+    m.process(static_cast<size_t>(frames));
 #pragma clang diagnostic pop
 }
 

@@ -2,9 +2,13 @@
 """Fixtures for tests/crone_mixer (ticket #119), written at test time.
 
 Usage: gen_tone.py <dir>. Writes 32-bit float WAVs (format 3) into <dir>:
-  tone.wav      1 kHz sine, 2 s, stereo, 48 kHz, -12 dBFS peak
-  burst.wav     1 kHz sine, 1 s, stereo, 48 kHz, 0 dBFS peak (compressor test)
+  tone.wav      2 s, stereo, 48 kHz, -12 dBFS peak: L 1 kHz, R 1.5 kHz (the
+                channels differ, so a swap or a wrong pan/monitor mix shows)
+  burst.wav     1 s, stereo, 48 kHz, 0 dBFS peak, L 1 kHz, R 1.5 kHz
+                (compressor test)
   mono.wav      1 kHz sine, 1 s, mono, 48 kHz, -12 dBFS peak
+  three.wav     1 s, 3 channels, 48 kHz, -12 dBFS: 1 kHz, 1.5 kHz, 2 kHz
+                (--in-wav uses the first two)
   tone44k.wav   1 kHz sine, 1 s, stereo, 44.1 kHz (--in-wav must refuse it)
 Standard library only.
 """
@@ -23,13 +27,12 @@ def write_wav(path, rate, channels, frames):
         f.write(b"RIFF" + struct.pack("<I", len(body)) + body)
 
 
-def sine(rate, seconds, peak, channels):
+def sine(rate, seconds, peak, freqs):
+    """One channel per frequency in freqs."""
     n = int(round(rate * seconds))
-    out = []
-    for i in range(n):
-        v = peak * math.sin(2 * math.pi * 1000 * i / rate)
-        out.append((v,) * channels)
-    return out
+    return [
+        tuple(peak * math.sin(2 * math.pi * f * i / rate) for f in freqs) for i in range(n)
+    ]
 
 
 def main():
@@ -38,10 +41,12 @@ def main():
         return 2
     d = sys.argv[1]
     m12 = 10 ** (-12 / 20)
-    write_wav(d + "/tone.wav", 48000, 2, sine(48000, 2.0, m12, 2))
-    write_wav(d + "/burst.wav", 48000, 2, sine(48000, 1.0, 1.0, 2))
-    write_wav(d + "/mono.wav", 48000, 1, sine(48000, 1.0, m12, 1))
-    write_wav(d + "/tone44k.wav", 44100, 2, sine(44100, 1.0, m12, 2))
+    lr = (1000, 1500)
+    write_wav(d + "/tone.wav", 48000, 2, sine(48000, 2.0, m12, lr))
+    write_wav(d + "/burst.wav", 48000, 2, sine(48000, 1.0, 1.0, lr))
+    write_wav(d + "/mono.wav", 48000, 1, sine(48000, 1.0, m12, (1000,)))
+    write_wav(d + "/three.wav", 48000, 3, sine(48000, 1.0, m12, (1000, 1500, 2000)))
+    write_wav(d + "/tone44k.wav", 44100, 2, sine(44100, 1.0, m12, lr))
     return 0
 
 

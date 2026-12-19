@@ -32,8 +32,11 @@ echo '{"format":"morns-inputs/1","events":[]}' >"$tmp/inputs.json"
 
 # Mixer states (fixtures here so stylua and the docs checks never see them).
 # gain: the state the ticket names; reverb and compressor off.
+# monitor_stereo: the 2x2 monitor matrix is the identity (L->L, R->R), so
+# each output channel nulls against its own input channel x 0.5.
 cat >"$tmp/gain.lua" <<'EOF'
 function init()
+  audio.monitor_stereo()
   audio.level_adc(1)
   audio.level_dac(1)
   audio.level_monitor(0.5)
@@ -45,6 +48,7 @@ EOF
 # and its return at unity (rev_return_level's 0 dB default in norns params).
 cat >"$tmp/rev.lua" <<'EOF'
 function init()
+  audio.monitor_stereo()
   audio.level_adc(1)
   audio.level_dac(1)
   audio.level_monitor(0.5)
@@ -57,6 +61,7 @@ EOF
 # comp_off / comp_on: the 0 dBFS burst at unity monitor level.
 cat >"$tmp/comp_off.lua" <<'EOF'
 function init()
+  audio.monitor_stereo()
   audio.level_monitor(1)
   audio.rev_off()
   audio.comp_off()
@@ -64,6 +69,7 @@ end
 EOF
 cat >"$tmp/comp_on.lua" <<'EOF'
 function init()
+  audio.monitor_stereo()
   audio.level_monitor(1)
   audio.rev_off()
   audio.comp_on()
@@ -114,6 +120,7 @@ out, _ = read(sys.argv[1])
 inp, rate = read(sys.argv[2])
 if len(inp) == 1:
     inp = [inp[0], inp[0]]
+inp = inp[:2]  # --in-wav uses the first two channels
 n_out = len(out[0])
 origin = n_out - int(sys.argv[3])
 n_in = len(inp[0])
@@ -166,8 +173,9 @@ analyse() {
 }
 
 # 1. Gain: level_monitor(0.5) gives -6.02 dB +/- 0.1 on each channel, and
-# the run nulls against input x 0.5 to <= -90 dBFS. Silence before frame 0
-# of --in-wav and after its end (no looping).
+# each channel nulls against its own input channel x 0.5 to <= -90 dBFS (L
+# and R differ, so a swap fails). Silence (<= -300 dBFS) before frame 0 of
+# --in-wav and after its end (no looping).
 run gain gain "$tmp/wav/tone.wav"
 analyse gain "$tmp/wav/tone.wav"
 if [ -n "$st" ]; then
@@ -178,9 +186,9 @@ if [ -n "$st" ]; then
     ok "$r <= -90" || err "null $c: residual $r dBFS, want <= -90"
   done
   p=$(get "$st" pre)
-  ok "$p <= -120" || err "before frame 0 of --in-wav: peak $p dBFS, want silence"
+  ok "$p <= -300" || err "before frame 0 of --in-wav: peak $p dBFS, want silence (<= -300)"
   t=$(get "$st" tail)
-  ok "$t <= -120" || err "after --in-wav ends: peak $t dBFS, want silence (no looping)"
+  ok "$t <= -300" || err "after --in-wav ends: peak $t dBFS, want silence (<= -300, no looping)"
   rms_off=$(get "$st" rms12)
 fi
 
@@ -193,17 +201,23 @@ if [ -n "$st" ] && [ -n "${rms_off:-}" ]; then
   ok "abs($r - $rms_off) > 1" || err "reverb: RMS 1-2 s $r dB vs $rms_off dB off, want > 1 dB apart"
 fi
 
-# 3. Compressor on (defaults, mix 1): the 0 dBFS burst peaks at least 3 dB
-# lower than with it off. Peaks are taken after the first 100 ms, once the
-# 5 ms attack has settled (the onset transient passes the makeup gain).
+# 3. Compressor on (defaults, mix 1) against off, on the 0 dBFS burst:
+# - steady state: after the first 100 ms (the 5 ms attack has settled) the
+#   peak is at least 3 dB lower with it on (ticket #119's criterion);
+# - onset: over the whole burst the peak with it on stays <= +4 dBFS. Before
+#   the attack engages the onset passes with the 4 dB makeup gain
+#   (gain_post), as on norns: about +3.4 dBFS measured. The bound catches a
+#   broken detector, which would leave the whole burst at about +4 dBFS.
 run comp_off comp_off "$tmp/wav/burst.wav"
 analyse comp_off "$tmp/wav/burst.wav"
 poff=$(get "$st" peak_steady)
 run comp_on comp_on "$tmp/wav/burst.wav"
 analyse comp_on "$tmp/wav/burst.wav"
 pon=$(get "$st" peak_steady)
+pon_all=$(get "$st" peak)
 if [ -n "$poff" ] && [ -n "$pon" ]; then
-  ok "$pon <= $poff - 3" || err "compressor: peak $pon dBFS on vs $poff off, want >= 3 dB lower"
+  ok "$pon <= $poff - 3" || err "compressor: peak after 100 ms $pon dBFS on vs $poff off, want >= 3 dB lower"
+  ok "$pon_all <= 4" || err "compressor: onset peak $pon_all dBFS, want <= +4 dBFS"
 fi
 
 # 4. A mono --in-wav goes to both inputs.
@@ -215,7 +229,17 @@ if [ -n "$st" ]; then
   ok "$d <= -120 and $l > -30" || err "mono --in-wav: L-R diff $d dB, level $l dB; want equal channels with signal"
 fi
 
-# 5. --in-wav must be 48 kHz (exit 2); a missing file is a usage error too.
+# 5. A 3-channel --in-wav: the first two channels are L and R.
+run three gain "$tmp/wav/three.wav"
+analyse three "$tmp/wav/three.wav"
+if [ -n "$st" ]; then
+  for c in l r; do
+    r=$(get "$st" resid_$c)
+    ok "$r <= -90" || err "3-channel --in-wav $c: residual $r dBFS against channel $c x 0.5, want <= -90"
+  done
+fi
+
+# 6. --in-wav must be 48 kHz (exit 2); a missing file is a usage error too.
 run r44 gain "$tmp/wav/tone44k.wav"
 [ "$rc" = 2 ] || err "--in-wav at 44.1 kHz: exit $rc, want 2"
 run missing gain "$tmp/wav/nope.wav"

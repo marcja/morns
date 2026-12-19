@@ -8,7 +8,8 @@
 // Not here: running the mixer each block (-> engine/rt/mixer_process.cpp),
 // the oracle calls (-> engine/platform/oracle_mixer.c).
 // Called from: the matron main (Lua) thread only: the command queue is
-// single-producer. The audio thread is its one consumer.
+// single-producer. The audio thread is its one consumer. Debug builds trap
+// if crone_mixer_send is called from a second thread.
 #pragma once
 
 #include <stdbool.h>
@@ -30,6 +31,7 @@ bool crone_mixer_send(const char* path, int idx, float value);
 namespace crone {
 class MixerClient;
 // The engine's one mixer, constructed at static initialization (48 kHz).
-MixerClient& mixer();
+// Returns a reference to a global: nonblocking, so the audio thread may call it.
+MixerClient& mixer() noexcept [[clang::nonblocking]];
 } // namespace crone
 #endif

@@ -50,6 +50,20 @@ const float* g_in_src[kCh] = {nullptr, nullptr};
 int64_t g_in_frames = 0;
 std::atomic<int64_t> g_in_start{INT64_MAX};
 
+// Flush-to-zero (FPCR.FZ, bit 24) on the audio thread (#119): crone's Faust
+// effects are generated without denormal protection ("-ftz 0") and the
+// reverb's feedback tails decay into denormals. Set on the first block a
+// thread runs (and again after a driver handover to a new thread), never
+// cleared. FPCR is per thread: the Lua and other threads keep IEEE denormals.
+void ensure_flush_to_zero() noexcept [[clang::nonblocking]] {
+#if defined(__aarch64__)
+    constexpr uint64_t kFZ = 1ull << 24;
+    const uint64_t fpcr = __builtin_arm_rsr64("fpcr");
+    if (!(fpcr & kFZ))
+        __builtin_arm_wsr64("fpcr", fpcr | kFZ);
+#endif
+}
+
 void fill_input(int64_t frame) noexcept [[clang::nonblocking]] {
     const int64_t start = g_in_start.load(std::memory_order_acquire);
     for (int i = 0; i < kBlock; ++i) {
@@ -113,9 +127,11 @@ int64_t morns_audio_loop_process(int frames) noexcept [[clang::nonblocking]] {
     if (frames > kBlock)
         frames = kBlock;
     const int64_t frame = g_frames.load(std::memory_order_relaxed);
+    ensure_flush_to_zero();
     fill_input(frame);
     // The crone mixer writes the whole output block (#119).
-    morns::rt::mixer_process(g_in, g_out);
+    // All 64 frames run, as they do through the hooks.
+    morns::rt::mixer_process(g_in, g_out, kBlock);
     const morns::rt::AudioBlock block{frame, g_out, g_in};
     for (int h = 0; h < g_hook_count; ++h)
         g_hooks[h].fn(g_hooks[h].ctx, block);

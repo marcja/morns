@@ -3,7 +3,11 @@
 // the same paths, posting the same command ids and parameter indices.
 #include "crone/crone_mixer.h"
 
+#include <pthread.h>
+#include <stdint.h>
 #include <string.h>
+
+#include <atomic>
 
 #include "Commands.h"
 #include "MixerClient.h"
@@ -61,14 +65,28 @@ const Route kRoutes[] = {
 } // namespace
 
 namespace crone {
-MixerClient& mixer() {
+MixerClient& mixer() noexcept [[clang::nonblocking]] {
     return g_mixer;
 }
 } // namespace crone
 
+// The single producer (Commands' queue is SPSC): the first thread to send.
+// Debug builds trap when another thread sends.
+static void assert_one_producer() {
+#ifndef NDEBUG
+    static std::atomic<uint64_t> owner{0};
+    uint64_t self = 0;
+    pthread_threadid_np(nullptr, &self);
+    uint64_t expected = 0;
+    if (!owner.compare_exchange_strong(expected, self) && expected != self)
+        __builtin_trap();
+#endif
+}
+
 extern "C" bool crone_mixer_send(const char* path, int idx, float value) {
     if (path == nullptr)
         return false;
+    assert_one_producer();
     for (const Route& r : kRoutes) {
         if (strcmp(r.path, path) != 0)
             continue;
