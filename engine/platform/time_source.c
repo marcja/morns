@@ -6,6 +6,8 @@
 
 #include <mach/mach.h>
 #include <mach/mach_time.h>
+#include <mach/semaphore.h>
+#include <mach/task.h>
 #include <mach/thread_policy.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -36,7 +38,11 @@ static mach_timebase_info_data_t g_tb;
 static uint64_t g_t0, g_t_end; // mach ticks: driver start, driver end
 static atomic_uint g_xruns;    // since the last jack_client_get_xrun_count()
 static atomic_uint g_xruns_total;
-static unsigned g_input_stalls;  // --fast waits on an input handler cut off at 2 s
+static unsigned g_input_stalls; // --fast waits on an input handler cut off at 2 s
+static unsigned g_gate_stalls;  // --fast waits on a gate (#112) cut off at 2 s
+enum { MAX_FAST_GATES = 4 };
+static _Atomic(morns_fast_gate) g_gates[MAX_FAST_GATES];
+static atomic_int g_num_gates;
 static _Atomic float g_cpu_load; // percent of the block period, smoothed
 // Results of the driver's thread_policy_set calls, logged by stop (the
 // driver itself never logs).
@@ -77,6 +83,55 @@ static kern_return_t set_realtime(void) {
     };
     return thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
                              (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+}
+
+// True while any --fast gate holds the block starting at `frame`.
+static bool fast_gates_hold(int64_t frame) {
+    const int n = atomic_load_explicit(&g_num_gates, memory_order_acquire);
+    for (int i = 0; i < n; i++) {
+        morns_fast_gate g = atomic_load_explicit(&g_gates[i], memory_order_acquire);
+        if (g && g(frame))
+            return true;
+    }
+    return false;
+}
+
+int morns_time_source_add_fast_gate(morns_fast_gate gate) {
+    const int i = atomic_load(&g_num_gates);
+    if (i >= MAX_FAST_GATES)
+        return -1;
+    atomic_store_explicit(&g_gates[i], gate, memory_order_release);
+    atomic_store_explicit(&g_num_gates, i + 1, memory_order_release);
+    return 0;
+}
+
+// Block waits (#112): a mach semaphore, which the driver may signal.
+static semaphore_t g_block_sem;
+static atomic_bool g_block_waiting;
+static pthread_once_t g_block_once = PTHREAD_ONCE_INIT;
+
+static void block_sem_create(void) {
+    semaphore_create(mach_task_self(), &g_block_sem, SYNC_POLICY_FIFO, 0);
+}
+
+void morns_time_source_block_waiting(bool on) {
+    pthread_once(&g_block_once, block_sem_create);
+    atomic_store_explicit(&g_block_waiting, on, memory_order_release);
+}
+
+bool morns_time_source_wait_block(double timeout_s) {
+    pthread_once(&g_block_once, block_sem_create);
+    mach_timespec_t ts = {(unsigned)timeout_s, (int)((timeout_s - (unsigned)timeout_s) * 1e9)};
+    return semaphore_timedwait(g_block_sem, ts) == KERN_SUCCESS;
+}
+
+void morns_time_source_wake_block_waiter(void) {
+    if (atomic_load_explicit(&g_block_waiting, memory_order_acquire))
+        semaphore_signal(g_block_sem);
+}
+
+bool morns_time_source_fast(void) {
+    return g_fast;
 }
 
 static void* driver(void* arg) {
@@ -141,9 +196,23 @@ static void* driver(void* arg) {
                 }
                 sleep_us(20);
             }
+            // Clock events (#112): a gate holds the counter at a due event
+            // until its handler has run. Same 2 s cut-off per block.
+            const uint64_t gate_give_up =
+                mach_absolute_time() + frames_to_ticks(2 * MORNS_AUDIO_RATE);
+            while (fast_gates_hold(frames) &&
+                   !atomic_load_explicit(&g_stop, memory_order_relaxed)) {
+                if (mach_absolute_time() >= gate_give_up) {
+                    g_gate_stalls++;
+                    break;
+                }
+                sleep_us(20);
+            }
         }
         const uint64_t a = mach_absolute_time();
         morns_audio_loop_process(n);
+        // #112: the clock scheduler waits on published blocks near a due event.
+        morns_time_source_wake_block_waiter();
         const uint64_t b = mach_absolute_time();
         // jack_cpu_load: DSP time as a percent of the block period, smoothed.
         const float load = (float)(100.0 * (double)(b - a) / (double)period);
@@ -178,6 +247,7 @@ int morns_time_source_start(double duration_s, bool fast) {
     g_went_fast = false;
     g_rt_kr = g_std_kr = KERN_SUCCESS;
     g_input_stalls = 0;
+    g_gate_stalls = 0;
     atomic_store(&g_fast_on, false);
     atomic_store(&g_stop, false);
     // The wall time of counter 0, for tests that compare util.time() with
@@ -186,6 +256,7 @@ int morns_time_source_start(double duration_s, bool fast) {
     gettimeofday(&tv, NULL);
     g_t0 = mach_absolute_time();
     g_t_end = 0;
+    pthread_once(&g_block_once, block_sem_create); // before the driver signals it
     morns_audio_loop_set_driver_running(true);
     int err = pthread_create(&g_thread, NULL, driver, NULL);
     if (err) {
@@ -222,6 +293,9 @@ void morns_time_source_stop(void) {
                   (int)g_rt_kr);
     if (g_std_kr != KERN_SUCCESS)
         morns_log("audio: could not drop real-time policy before quitting (%d)", (int)g_std_kr);
+    if (g_gate_stalls)
+        morns_log("audio: --fast gave up waiting for a clock event %u time(s) (2 s each)",
+                  g_gate_stalls);
     if (g_input_stalls)
         morns_log("audio: --fast gave up waiting for an input handler %u time(s) (2 s each)",
                   g_input_stalls);

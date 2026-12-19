@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-8484",
+  "ticket": 112,
+  "time": "2026-12-19T08:39:23Z",
+  "kind": "wrong-assumption",
+  "what": "lua_clock fixture used metro[31]/[32] for the 32-metro test; menu.lua owns them (count=1 on 31, params menu replaces metro[32].event after init), so one metro never ticked",
+  "cost": "10 min",
+  "cause": "Only 30 metros are script-allocatable; the reserved ids and their owners are not documented outside menu.lua/screen.lua",
+  "fix": "Note the free reserved ids (33, 34) in docs/GLOSSARY or the compat notes for tests needing >30 metros"
+}
