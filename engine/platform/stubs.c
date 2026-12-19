@@ -10,10 +10,8 @@
 #include "battery.h"
 #include "clock.h"
 #include "clocks/clock_crow.h"
-#include "clocks/clock_internal.h"
 #include "clocks/clock_link.h"
 #include "clocks/clock_midi.h"
-#include "clocks/clock_scheduler.h"
 #include "device.h"
 #include "event_types.h"
 #include "events.h"
@@ -23,7 +21,6 @@
 #include "i2c.h"
 #include "input.h"
 #include "jack_client.h"
-#include "metro.h"
 #include "oracle.h"
 #include "osc.h"
 #include "platform.h"
@@ -106,22 +103,6 @@ struct snd_file_desc snd_file_inspect(const char* path) {
     return d;
 }
 
-// --- clock.h
-double clock_get_beats(void) {
-    STUB("clock_get_beats");
-    return 0;
-}
-double clock_get_tempo(void) {
-    STUB("clock_get_tempo");
-    return 0;
-}
-void clock_init(void) {
-    STUB("clock_init");
-}
-void clock_set_source(clock_source_t source) {
-    STUB("clock_set_source");
-}
-
 // --- clocks/clock_crow.h
 void clock_crow_in_div(int div) {
     STUB("clock_crow_in_div");
@@ -129,39 +110,26 @@ void clock_crow_in_div(int div) {
 void clock_crow_init(void) {
     STUB("clock_crow_init");
 }
-
-// --- clocks/clock_internal.h
-void clock_internal_init(void) {
-    STUB("clock_internal_init");
+// clock.c reads the crow, MIDI and Link sources only when one is selected (M4).
+double clock_crow_get_beat(void) {
+    STUB("clock_crow_get_beat");
+    return 0;
 }
-void clock_internal_restart(void) {
-    STUB("clock_internal_restart");
-}
-void clock_internal_set_tempo(double bpm) {
-    STUB("clock_internal_set_tempo");
-}
-void clock_internal_stop(void) {
-    STUB("clock_internal_stop");
+double clock_crow_get_tempo(void) {
+    STUB("clock_crow_get_tempo");
+    return 0;
 }
 
 // --- clocks/clock_midi.h
 void clock_midi_init(void) {
     STUB("clock_midi_init");
 }
-
-// --- clocks/clock_scheduler.h
-void clock_scheduler_clear(int thread_id) {
-    STUB("clock_scheduler_clear");
-}
-void clock_scheduler_init(void) {
-    STUB("clock_scheduler_init");
-}
-bool clock_scheduler_schedule_sleep(int thread_id, double seconds) {
-    STUB("clock_scheduler_schedule_sleep");
+double clock_midi_get_beat(void) {
+    STUB("clock_midi_get_beat");
     return 0;
 }
-bool clock_scheduler_schedule_sync(int thread_id, double sync_beat, double sync_beat_offset) {
-    STUB("clock_scheduler_schedule_sync");
+double clock_midi_get_tempo(void) {
+    STUB("clock_midi_get_tempo");
     return 0;
 }
 
@@ -290,20 +258,6 @@ const char** jack_client_get_output_ports(void) {
 const char** jack_client_get_port_connections(const char* port_name) {
     STUB("jack_client_get_port_connections");
     return NULL;
-}
-
-// --- metro.h
-void metro_set_time(int idx, float sec) {
-    STUB("metro_set_time");
-}
-void metro_start(int idx, double seconds, int count, int stage) {
-    STUB("metro_start");
-}
-void metro_stop(int idx) {
-    STUB("metro_stop");
-}
-void metros_init(void) {
-    STUB("metros_init");
 }
 
 // --- oracle.h
@@ -597,6 +551,20 @@ void wall_time_start(void) {
 // --- clocks/clock_link.h
 void clock_link_init(void) {
     STUB("clock_link_init");
+}
+double clock_link_get_beat(void) {
+    STUB("clock_link_get_beat");
+    return 0;
+}
+double clock_link_get_tempo(void) {
+    STUB("clock_link_get_tempo");
+    return 0;
+}
+void clock_link_join_session(void) {
+    STUB("clock_link_join_session");
+}
+void clock_link_leave_session(void) {
+    STUB("clock_link_leave_session");
 }
 uint64_t clock_link_number_of_peers(void) {
     STUB("clock_link_number_of_peers");

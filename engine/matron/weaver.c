@@ -2708,6 +2708,7 @@ void w_handle_clock_resume(const int coro_id, double value) {
     lua_pushinteger(lvm, coro_id);
     lua_pushnumber(lvm, value);
     l_report(lvm, l_docall(lvm, 2, 0));
+    clock_scheduler_resume_handled(); // morns (#112): the --fast gate
 }
 
 void w_handle_clock_start() {

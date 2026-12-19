@@ -57,6 +57,10 @@ morns_deps(cairo)
 if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
   add_executable(morns-engine
     matron/main.c
+    matron/clock.c
+    matron/clocks/clock_internal.c
+    matron/clocks/clock_scheduler.c
+    matron/metro.c
     matron/weaver.c
     matron/events.c
     matron/lua_eval.c
@@ -74,6 +78,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
     devices/monome_backend.c
     devices/virtual_grid.c
     platform/device_monitor_stub.c
+    platform/cancellable_sleep.c
     platform/cli.c
     platform/log.c
     platform/compat_log.c

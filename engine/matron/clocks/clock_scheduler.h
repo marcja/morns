@@ -14,6 +14,8 @@ void clock_scheduler_clear(int thread_id);
 void clock_scheduler_clear_all();
 void clock_scheduler_reschedule_sync_events();
 void clock_scheduler_reset_sync_events();
+// morns (#112): Lua has handled one EVENT_CLOCK_RESUME (the --fast gate).
+void clock_scheduler_resume_handled(void);
 
 #ifdef NORNS_TEST
 double clock_scheduler_test_next_clock_beat(double clock_beat, double sync_beat,
