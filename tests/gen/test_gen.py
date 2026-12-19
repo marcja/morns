@@ -57,6 +57,10 @@ class Symbols(unittest.TestCase):
         self.syms = csource.symbols(read(os.path.join(FIX, "symbols", "sample.cpp.txt")))
         self.names = [(k, n) for _, k, n in self.syms]
 
+    def test_struct_return_type(self):
+        text = "struct snd_file_desc snd_file_inspect(const char* p) {\n}\nstruct foo {\n};\n"
+        self.assertEqual(csource.symbols(text), [(1, "func", "snd_file_inspect"), (3, "type", "foo")])
+
     def test_functions(self):
         funcs = [n for k, n in self.names if k == "func"]
         self.assertEqual(
@@ -155,6 +159,37 @@ class Status(unittest.TestCase):
         self.assertEqual(st.get("core/softcut"), "shimmed")
         self.assertEqual(st.get("core/clock"), "stubbed")
         self.assertIsNone(st.get("_norns.screen_update"))
+
+    def test_stub_backed_registration_is_stubbed(self):
+        self.write("engine/platform/stubs.c", 'void o_set_level_adc(float v) {\n    STUB("x");\n}\n')
+        self.write("engine/matron/weaver.c",
+                   'static int _set_level_adc(lua_State* l) {\n    o_set_level_adc(1.0f);\n    return 0;\n}\n'
+                   'static int _set_level_dac(lua_State* l) {\n    o_set_level_dac(1.0f);\n    return 0;\n}\n'
+                   'void w_init(void) {\n    lua_register_norns("level_adc", &_set_level_adc);\n'
+                   '    lua_register_norns("level_dac", &_set_level_dac);\n}\n')
+        st = cov.scan_status(self.tmp)
+        self.assertEqual(st["_norns.level_adc"], "stubbed")
+        self.assertEqual(st["_norns.level_dac"], "ported")
+        self.write("engine/matron/weaver.c",
+                   '// @morns ported _norns.level_adc\n' + open(os.path.join(self.tmp, "engine/matron/weaver.c")).read())
+        self.assertEqual(cov.scan_status(self.tmp)["_norns.level_adc"], "ported")
+
+    def test_stub_rules_edge_cases(self):
+        self.write("engine/platform/stubs.c",
+                   'platform_t platform(void) {\n    return 1;\n}\n'
+                   'struct snd_file_desc snd_file_inspect(const char* p) {\n    STUB("snd_file_inspect");\n    return d;\n}\n')
+        self.write("engine/platform/oracle_stub.c", 'void o_x(void) {\n    morns_stub_once("o_x");\n}\n')
+        self.write("engine/matron/weaver.c",
+                   'static int _p(lua_State* l) {\n    platform();\n    return 0;\n}\n'
+                   'static int _s(lua_State* l) {\n    snd_file_inspect("x");\n    return 0;\n}\n'
+                   'static int _o(lua_State* l) {\n    o_x();\n    return 0;\n}\n'
+                   'void w_init(void) {\n    lua_register_norns("platform", &_p);\n'
+                   '    lua_register_norns("sound_file_inspect", &_s);\n    lua_register_norns("o", &_o);\n}\n')
+        self.assertEqual(cov.stub_functions(self.tmp), {"snd_file_inspect", "o_x"})
+        st = cov.scan_status(self.tmp)
+        self.assertEqual(st["_norns.platform"], "ported")
+        self.assertEqual(st["_norns.sound_file_inspect"], "stubbed")
+        self.assertEqual(st["_norns.o"], "stubbed")
 
     def test_overlay_callback_definition_is_not_a_shim(self):
         # A copied upstream core/norns.lua defines callbacks; only C-registered names shim.
