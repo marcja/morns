@@ -653,9 +653,12 @@ void w_init(void) {
 
 // run startup code
 // audio backend should be running
-void w_startup(void) {
+// morns: returns the status of _startup (LUA_OK or the error), so main.c can
+// fail the run instead of waiting on a startup that went wrong (#165).
+int w_startup(void) {
     lua_getglobal(lvm, "_startup");
-    l_report(lvm, l_docall(lvm, 0, 0));
+    int status = l_docall(lvm, 0, 0);
+    l_report(lvm, status);
     // morns (#117): norns' startup is done; overlay/lua/morns.lua applies the
     // morns-wide overrides (norns.is_morns, battery, reset/restart, state).
     w_run_code("local ok, err = xpcall(require, debug.traceback, 'morns')\n"
@@ -663,6 +666,7 @@ void w_startup(void) {
                "  io.stderr:write('morns: overlay failed to load: ', tostring(err), '\\n')\n"
                "  _morns.compat_log('overlay-load-failed', tostring(err))\n"
                "end");
+    return status;
 }
 
 void w_post_startup(void) {
@@ -3423,15 +3427,7 @@ int _set_comp_param(lua_State* l) {
     return 0;
 }
 
-// morns: set by _start_audio (#165).
-static int morns_audio_started;
-
-int w_morns_audio_started(void) {
-    return morns_audio_started;
-}
-
 int _start_audio(lua_State* l) {
-    morns_audio_started = 1;
     norns_hello_start();
     return 0;
 }

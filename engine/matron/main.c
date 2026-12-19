@@ -15,8 +15,8 @@
 // grid.jsonl; there is no virtual MIDI device until M4 (ticket #122).
 // After post-startup, --script loads only once startup is ready
 // (EVENT_STARTUP_READY_OK; ticket #113), as norns loads its last script then.
-// A startup that can never become ready (a Lua error before start_audio, or
-// no ready event within 30 s) exits 1 instead of waiting forever (#165).
+// A Lua error in _startup, or a boot animation that ends without a ready
+// event, exits 1 instead of waiting forever or resuming a saved script (#165).
 // The screen:morns io type is the display: it goes on the io queue before
 // config_init, writes <out>/png/<frame>.png every --png-every ms and
 // <out>/screen-final.png at exit (ticket #113, platform/screen_morns.h); the
@@ -174,15 +174,15 @@ static int quit_status(void) {
 // animation (hello.c) no longer draws. An EVENT_QUIT meanwhile (a signal or a
 // --duration shorter than the boot) does not cut the wait short: the caller
 // then skips the script, and nothing else draws while the screen io is torn
-// down.
-// hello.c's own timeout is wall-clock (2400 ticks of 5 ms, then a fade-out);
-// this backstop ends the wait if no ready event ever comes (#165).
-#define MORNS_STARTUP_WAIT_MAX_S 30.0
-
-// Returns 0 once ready (ok or timeout), -1 if the backstop ran out.
+// down. hello.c bounds the wait itself (its timeout counts 2400 ticks of a
+// 5 ms sleep plus drawing, then fades out) and posts the ready event as it
+// ends. Returns 0 once ready (ok or timeout), or -1 if the boot animation is
+// not running and posted nothing, so no ready event can come (#165).
 static int wait_startup_ready(void) {
-    const double deadline = monotonic_seconds() + MORNS_STARTUP_WAIT_MAX_S;
     for (;;) {
+        // Read before handling events: hello.c posts its event, then clears
+        // the flag, so an event posted by then is handled below.
+        int active = norns_hello_active();
         event_handle_pending();
         int ready = w_morns_startup_ready();
         if (ready) {
@@ -190,7 +190,7 @@ static int wait_startup_ready(void) {
                 fprintf(stderr, "morns-engine: startup timed out\n");
             return 0;
         }
-        if (monotonic_seconds() > deadline)
+        if (!active)
             return -1;
         struct timespec ts = {0, 1000000}; // 1 ms
         nanosleep(&ts, NULL);
@@ -343,7 +343,21 @@ int main(int argc, char** argv) {
 
     fprintf(stderr, "running startup...\n");
     // i/o subsystems are ready; run user startup routine
-    w_startup();
+    if (w_startup()) {
+        // A Lua error in _startup (shown above): startup can never be ready
+        // as morns needs (before start_audio the boot animation never runs;
+        // after it the overlay's startup_status handlers are not installed,
+        // so the upstream ok would resume a saved script). Let a running boot
+        // animation end first, handling no events, so nothing draws while
+        // the screen io is torn down (#165).
+        while (norns_hello_active()) {
+            struct timespec ts = {0, 1000000}; // 1 ms
+            nanosleep(&ts, NULL);
+        }
+        fprintf(stderr, "morns-engine: startup failed (a Lua error in _startup); %s not loaded\n",
+                cli.script);
+        return quit_status() ? quit_status() : 1;
+    }
 
     // scan for connected input devices
     fprintf(stderr, "scanning devices...\n");
@@ -366,18 +380,13 @@ int main(int argc, char** argv) {
     // answers /ready at once, the boot animation (hello.c) fades out and
     // posts EVENT_STARTUP_READY_OK; the overlay's startup_status.ok does not
     // resume a saved script (#113). hello.c's 12 s timeout bounds the wait.
-    // A Lua error in startup before _norns.start_audio() means the boot
-    // animation never runs and startup never becomes ready (#165): fail now.
-    if (!w_morns_audio_started()) {
-        fprintf(stderr,
-                "morns-engine: startup failed before _norns.start_audio() (see the Lua "
-                "error above); %s not loaded\n",
-                cli.script);
-        return 1;
-    }
     if (wait_startup_ready()) {
-        fprintf(stderr, "morns-engine: startup failed: not ready after %.0f s; %s not loaded\n",
-                MORNS_STARTUP_WAIT_MAX_S, cli.script);
+        if (quit_status())
+            return quit_status();
+        fprintf(stderr,
+                "morns-engine: startup failed: the boot animation ended with no ready "
+                "event; %s not loaded\n",
+                cli.script);
         return 1;
     }
     if (quit) {

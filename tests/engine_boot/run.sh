@@ -158,26 +158,42 @@ else
   [ "$rc" = 0 ] || err "(#165) bare --root exit $rc, want 0; stderr: $(tail -5 "$tmp/bare.err")"
 fi
 
-# #165: a Lua error in startup before _norns.start_audio() means the boot
-# animation never starts, so startup never becomes ready. The run must end
-# (nonzero, with a clear error) within 30 s rather than wait forever. The
-# root's own norns/lua (kept by home_init) is the vendored tree with a
-# core/startup.lua that fails, as in friction f-20261219-9695.
-mkdir -p "$tmp/rf/norns/lua/core"
-for e in "$repo"/third_party/norns/lua/*; do
-  [ "$(basename "$e")" = core ] || ln -s "$e" "$tmp/rf/norns/lua/"
-done
-for e in "$repo"/third_party/norns/lua/core/*; do
-  [ "$(basename "$e")" = startup.lua ] || ln -s "$e" "$tmp/rf/norns/lua/core/"
-done
-printf 'local missing\nmissing()\n' >"$tmp/rf/norns/lua/core/startup.lua"
+# #165: a Lua error in _startup fails the run (exit 1, a clear error, the
+# script not loaded) within 30 s. Before _norns.start_audio() the boot
+# animation never starts, so startup could never become ready; after it the
+# overlay's startup_status handlers are not installed, so the upstream ok
+# would resume a saved script. The root's own norns/lua (kept by home_init)
+# is the vendored tree with a replaced core/startup.lua, as in friction
+# f-20261219-9695. mkstartup <root> <startup.lua body>.
+mkstartup() {
+  mkdir -p "$1/norns/lua/core"
+  for e in "$repo"/third_party/norns/lua/*; do
+    [ "$(basename "$e")" = core ] || ln -s "$e" "$1/norns/lua/"
+  done
+  for e in "$repo"/third_party/norns/lua/core/*; do
+    [ "$(basename "$e")" = startup.lua ] || ln -s "$e" "$1/norns/lua/core/"
+  done
+  printf '%s\n' "$2" >"$1/norns/lua/core/startup.lua"
+}
+# startup_fails <name> <label>: the assertions for a failed startup run.
+startup_fails() {
+  if [ "$killed" = 1 ]; then
+    err "(#165 $2) a failed startup with --duration 4 --fast did not exit within 30 s"
+    return
+  fi
+  [ "$rc" = 1 ] || err "(#165 $2) failed startup exit $rc, want 1; stderr: $(tail -3 "$tmp/$1.err")"
+  case $errout in *"startup failed"*) ;; *) err "(#165 $2) stderr lacks 'startup failed': $(tail -5 "$tmp/$1.err")" ;; esac
+  case $out in *FIXTURE-INIT*) err "(#165 $2) the script ran after a failed startup" ;; esac
+}
+mkstartup "$tmp/rf" 'local missing
+missing()'
 timed sf 30 --root "$tmp/rf" --script "$fx/init_ok.lua" --duration 4 --fast --out "$tmp/osf"
-if [ "$killed" = 1 ]; then
-  err "(#165) a failed startup with --duration 4 --fast did not exit within 30 s"
-else
-  [ "$rc" != 0 ] || err "(#165) failed startup exit 0, want nonzero"
-  case $errout in *"startup failed"*) ;; *) err "(#165) stderr lacks 'startup failed': $(tail -5 "$tmp/sf.err")" ;; esac
-  case $out in *FIXTURE-INIT*) err "(#165) the script ran after a failed startup" ;; esac
-fi
+startup_fails sf "error before start_audio"
+mkstartup "$tmp/rg" "dofile('$repo/third_party/norns/lua/core/startup.lua')
+error('FIXTURE-AFTER-START-AUDIO')"
+timed sg 30 --root "$tmp/rg" --script "$fx/init_ok.lua" --duration 4 --fast --out "$tmp/osg"
+startup_fails sg "error after start_audio"
+case $errout in *FIXTURE-AFTER-START-AUDIO*) ;; *) err "(#165 after start_audio) the Lua error is not on stderr" ;; esac
+case $out in *start_audio*) ;; *) err "(#165 after start_audio) start_audio() did not run first" ;; esac
 
 if [ $fail = 0 ]; then echo "engine_boot: PASS"; else exit 1; fi
