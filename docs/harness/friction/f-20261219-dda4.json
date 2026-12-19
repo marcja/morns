@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-dda4",
+  "ticket": 109,
+  "time": "2026-12-19T04:40:09Z",
+  "kind": "docs",
+  "what": "Ticket #109 had its done-when as inline prose, so just done found no '### Done when' code block",
+  "cost": "2m",
+  "cause": "ticket written without the form's code block",
+  "fix": "I fenced the same command in the issue body; coordinator should use the ticket form"
+}

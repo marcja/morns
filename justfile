@@ -117,6 +117,10 @@ deps *args:
 worktree-init *args:
     bash scripts/worktree-init.sh {{args}}
 
+# Remove a linked worktree (never `git submodule deinit`: it clears the shared config).
+worktree-remove *args:
+    bash scripts/worktree-remove.sh {{args}}
+
 # Run `just check` in a linux/amd64 container (portable subset).
 check-portable:
     bash scripts/check-portable.sh

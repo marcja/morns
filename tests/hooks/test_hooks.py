@@ -339,6 +339,30 @@ def writer_cases(tmp):
     rc, out = writer("blocked", "5", "")
     yield ("marker-writer", "block", "just blocked 5 with an empty reason", rc == 1, out)
 
+    # A session whose cwd is another worktree (e.g. the main checkout) claims a ticket whose
+    # marker lives in that ticket's own worktree (f-20261218-11b1).
+    t6 = os.path.join(tmp, "t6")
+    git(["worktree", "add", "-q", "-b", "ticket/6-elsewhere", t6], w)
+    side = os.path.join(tmp, "side")
+    git(["worktree", "add", "-q", "-b", "side", side], w)
+    t6, side = os.path.realpath(t6), os.path.realpath(side)
+    e = dict(os.environ, PATH=stub + os.pathsep + os.environ.get("PATH", ""), STUB_LOG=log,
+             STUB_CHECK="PASS", STUB_BODY=BODY)
+    p6 = subprocess.run(["python3", "-I", "-B", os.path.join(HOOKS, "done_gate.py"), "done", "6"],
+                        cwd=t6, env=e, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        universal_newlines=True, timeout=60)
+    rc, blocked, reason = run_stop(side, "Done.\nTICKET DONE #6")
+    yield ("stop-done", "allow", "TICKET DONE #6 from another worktree finds the ticket's marker",
+           p6.returncode == 0 and rc == 0 and not blocked, p6.stdout + reason)
+    with open(os.path.join(t6, "a.txt"), "a") as f:
+        f.write("dirty\n")
+    rc, blocked, reason = run_stop(side, "Done.\nTICKET DONE #6")
+    yield ("stop-done", "block", "TICKET DONE #6 from another worktree still checks the ticket's tree",
+           rc == 0 and blocked and "dirty" in reason, reason)
+    rc, blocked, reason = run_stop(side, "Done.\nTICKET DONE #7")
+    yield ("stop-done", "block", "TICKET DONE #7 with no worktree or marker for it",
+           rc == 0 and blocked and "out/tickets/7.json" in reason, reason)
+
 
 def registration_errors():
     """Each hook script is registered for its event in .claude/settings.json."""
