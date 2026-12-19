@@ -16,6 +16,8 @@ var amp = 0.3, release = 0.5, pw = 0.5, cutoff = 1000, gain = 2, pan = 0;
 // Synth(...) without a target plays on Server.default, as on norns (Crone.sc
 // makes its server the default).
 Server.default = s;
+// Notes go out as timestamped bundles (s.bind) this far ahead of their onset.
+s.latency = 1.0;
 
 SystemClock.sched(20, {
 	"SC_POLYPERC: FAIL no answer from the World on 127.0.0.1:%".format(port).postln;
@@ -38,12 +40,18 @@ s.doWhenBooted({
 		notes.do { |hz|
 			// As the `hz` command (Engine_PolyPerc.sc:26-29), with out bus 0
 			// for context.out_b and the default group for pg.
-			Synth("PolyPerc", [\out, 0, \freq, hz, \pw, pw, \amp, amp, \cutoff, cutoff,
-				\gain, gain, \release, release, \pan, pan]);
+			// s.bind stamps the bundle `s.latency` ahead (norns' own server
+			// uses 0.2 s), so the World places the note by its OSC time and
+			// sclang's wait() jitter under machine load does not move the onset.
+			s.bind {
+				Synth("PolyPerc", [\out, 0, \freq, hz, \pw, pw, \amp, amp, \cutoff, cutoff,
+					\gain, gain, \release, release, \pan, pan]);
+			};
 			"SC_POLYPERC: note % Hz at %".format(hz, Main.elapsedTime.round(0.001)).postln;
 			0.5.wait;
 		};
-		1.0.wait; // the last note's 0.5 s release, with margin
+		// The last note starts s.latency after its send, then its 0.5 s release, with margin.
+		(1.0 + s.latency).wait;
 		"SC_POLYPERC: done".postln;
 		0.exit;
 	}.play(SystemClock);

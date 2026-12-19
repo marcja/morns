@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 
@@ -294,23 +296,39 @@ TEST_CASE("os_sync and spin round-trip to another process", "[bridge]") {
 
 // The spin is bounded only because WFE wakes on the arm64 event stream; pin
 // that: with no writer and a spin bound longer than the deadline, the wait must
-// return close to the deadline, without a fallback.
+// return close to the deadline, without a fallback. Judged on the median of 20
+// waits so one preempted wait under machine load cannot fail it (#142).
+// Measured, 2 ms deadline: idle 2.00-2.01 ms over 1000 waits; under `yes` x
+// 2*ncpu median 2.00, p95 2.00, max 5.2 ms over 1000 waits. A wait that ignores
+// the deadline lasts the 100 ms spin bound, so the median bound sits between.
 TEST_CASE("a spin with no writer returns at its deadline", "[bridge]") {
     SharedPair* s = map_pair();
     s->ping.word.store(0);
     Channel c{Mechanism::spin, &s->ping, 0, morns::bridge::ns_to_ticks(100'000'000)};
+    std::vector<uint64_t> elapsed;
+    int fallbacks = 0;
     for (int i = 0; i < 20; ++i) {
         bool fell_back = true;
         uint64_t t0 = mach_absolute_time();
         REQUIRE(morns::bridge::wait_until(c, 0, t0 + morns::bridge::ns_to_ticks(2'000'000),
                                           &fell_back) == WaitResult::timed_out);
-        // Far below the 100 ms spin bound, with room for preemption under load.
-        REQUIRE(ns_since(t0) < 50'000'000);
-        REQUIRE_FALSE(fell_back);
+        elapsed.push_back(ns_since(t0));
+        fallbacks += fell_back ? 1 : 0;
+        // No wait may reach the spin bound, even preempted (a loaded machine
+        // delays a wake by tens of ms, not by the 100 ms bound).
+        REQUIRE(elapsed.back() < 90'000'000);
     }
-    // A deadline already in the past returns at once.
-    uint64_t t0 = mach_absolute_time();
-    REQUIRE(morns::bridge::wait_until(c, 0, t0 - 1) == WaitResult::timed_out);
-    REQUIRE(ns_since(t0) < 50'000'000);
+    std::sort(elapsed.begin(), elapsed.end());
+    REQUIRE(elapsed[elapsed.size() / 2] < 10'000'000);
+    // A fallback means the spin hit its bound; at most a preempted wait or two.
+    REQUIRE(fallbacks <= 2);
+    // A deadline already in the past returns at once (best of 3 under load).
+    uint64_t best = UINT64_MAX;
+    for (int i = 0; i < 3; ++i) {
+        uint64_t t0 = mach_absolute_time();
+        REQUIRE(morns::bridge::wait_until(c, 0, t0 - 1) == WaitResult::timed_out);
+        best = std::min(best, ns_since(t0));
+    }
+    REQUIRE(best < 50'000'000);
     munmap(s, 16384);
 }
