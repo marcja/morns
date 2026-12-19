@@ -214,7 +214,7 @@ wav "$tmp/o10/audio.wav"
 [ "$wn" = 480000 ] || err "--fast --duration 10: audio.wav '$wf $wc $wn', want 480000 frames"
 echo "engine_audio: --fast --duration 10 took ${secs}s wall"
 
-# SIGTERM ends a run cleanly: the WAV header matches the data on disk.
+# SIGTERM ends a run cleanly (exit 143): the WAV header matches the data on disk.
 "$bin" --headless --root "$tmp/root" --script "$tmp/silent.lua" --out "$tmp/osig" --duration 30 \
   >"$tmp/sig.out" 2>"$tmp/sig.err" </dev/null &
 pid=$!
@@ -227,7 +227,8 @@ pkill -P "$dog" sleep 2>/dev/null; kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/n
 if [ -e "$tmp/sig.killed" ]; then
   err "SIGTERM: engine did not exit within 10 s"
 else
-  [ "$rc" = 0 ] || err "SIGTERM: exit $rc, want 0; stderr: $(tail -3 "$tmp/sig.err")"
+  # 128 + SIGTERM: a cut-off run is told apart from a completed one.
+  [ "$rc" = 143 ] || err "SIGTERM: exit $rc, want 143; stderr: $(tail -3 "$tmp/sig.err")"
   wav "$tmp/osig/audio.wav"
   if [ "$wf" = bad ] || [ "${wn:-0}" -lt 24000 ] || [ "$wn" != "$wh" ]; then
     err "SIGTERM at 1 s: audio.wav has $wn frames, header says $wh; want equal and about 48000"

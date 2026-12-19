@@ -11,6 +11,7 @@
 #include <limits.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -105,15 +106,18 @@ static void* exit_after_thread(void* arg) {
 // SIGINT/SIGTERM: main() blocks both before any thread exists, so every
 // thread inherits the mask and only this thread takes them, with sigwait.
 // event_post is not async-signal-safe; here it runs on a normal thread. The
-// first signal ends the run cleanly (audio.wav gets its header); a second
+// first signal ends the run cleanly (audio.wav gets its header) and main
+// returns 128 + the signal, so a cut-off run never looks completed; a second
 // one exits at once.
 static sigset_t g_quit_signals;
+static atomic_int g_quit_signal; // the first SIGINT/SIGTERM, or 0
 
 static void* signal_thread(void* arg) {
     (void)arg;
     int sig = 0;
     if (sigwait(&g_quit_signals, &sig) != 0)
         return NULL;
+    atomic_store(&g_quit_signal, sig);
     event_post(event_data_new(EVENT_QUIT));
     if (sigwait(&g_quit_signals, &sig) == 0)
         _exit(128 + sig);
@@ -298,7 +302,9 @@ int main(int argc, char** argv) {
         }
         event_loop();
     }
-    return 0;
+    // Cut off by a signal: report it once cleanup() (atexit) has finished.
+    int sig = atomic_load(&g_quit_signal);
+    return sig ? 128 + sig : 0;
 }
 
 void print_version(void) {
