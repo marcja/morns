@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-8b04",
+  "ticket": 123,
+  "time": "2026-12-19T21:08:19Z",
+  "kind": "wrong-assumption",
+  "what": "awake's lib/halfsecond.lua calls softcut (o_cut_enable, o_set_cut_param, o_set_level_cut, o_set_level_input_cut, o_set_pan_cut), still stubs on main; the no-stub assertion fails until #120 (PR #168) merges",
+  "cost": "~15 min",
+  "cause": "#123 'Blocked by' lists #119 but not #120; awake's delay uses softcut voices",
+  "fix": "add #120 to #123's Blocked by; check a script's library deps when listing blockers"
+}
