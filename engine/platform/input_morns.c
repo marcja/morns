@@ -27,6 +27,7 @@
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <mach/semaphore.h>
+#include <mach/thread_policy.h>
 #include <pthread.h>
 #include <pthread/qos.h>
 #include <sched.h>
@@ -216,9 +217,25 @@ static bool wait_for(int64_t due) {
 
 static void* deliver_thread(void* input) {
     (void)input;
-    // Delivery latency is bounded by this thread's wake-up: ask for the
-    // highest non-real-time QoS.
+    // Delivery latency is bounded by this thread's wake-up. QoS
+    // user-interactive was not enough on the CI runner (a 3-vCPU VM): the
+    // thread sat 8 ms unscheduled while the audio thread ran. Ask for
+    // time-constraint scheduling like the audio thread, with a small
+    // computation budget (it posts a few events per block at most); fall
+    // back to the QoS when refused.
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    mach_timebase_info_data_t tb;
+    mach_timebase_info(&tb);
+    const uint32_t period = (uint32_t)((uint64_t)MORNS_AUDIO_BLOCK * 1000000000u /
+                                       MORNS_AUDIO_RATE * tb.denom / tb.numer);
+    thread_time_constraint_policy_data_t p = {
+        .period = period,
+        .computation = period / 8,
+        .constraint = period,
+        .preemptible = 1,
+    };
+    thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
+                      (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
     // Until init() has returned (morns_input_morns_start signals).
     while (atomic_load(&g_frame0) < 0) {
         if (atomic_load(&g_stop))
