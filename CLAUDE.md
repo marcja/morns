@@ -31,6 +31,7 @@ Read the log file named in a failure before rerunning with more output.
 | Command | Use it to |
 |---|---|
 | `just worktree-init` | First thing in a new worktree: init submodules, borrowing objects from the main checkout |
+| `just worktree-remove <dir>` | Remove a worktree safely (never `git submodule deinit` in one) |
 | `just build [target]` | Configure once, then build incrementally |
 | `just test [name]` | Run `tests/<name>/` (or all tests except fixtures) |
 | `just why <test>` | Rerun one failing test verbosely; prints the 40 most relevant lines |
