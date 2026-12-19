@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-18f3",
+  "ticket": 115,
+  "time": "2026-12-19T08:27:54Z",
+  "kind": "tooling",
+  "what": "just check failed fmt: C and Lua edited through python/sed skip the PostToolUse formatter",
+  "cost": "~3 min (one extra just check)",
+  "cause": "only Edit/Write trigger the format hook",
+  "fix": "run just fmt after scripted edits, before just check"
+}
