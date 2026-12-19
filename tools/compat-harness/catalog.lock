@@ -1,0 +1,5 @@
+# The catalog the compat harness runs (ticket #124, DESIGN §9.3): monome/norns-community
+# community.json at this commit (2026-11-24, the latest before the 2026-12-13 survey
+# that wrote tools/survey/scan.json). Every report states this SHA.
+# Format: name  git-url  sha  date. Read by tools/compat-harness/compat.py.
+community https://github.com/monome/norns-community a45651c9c7059a590895efa4c4456bd8e4a68c21 2026-11-24
