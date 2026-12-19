@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-8a57",
+  "ticket": 110,
+  "time": "2026-12-19T05:46:42Z",
+  "kind": "tooling",
+  "what": "CI-only failure: check.sh ran shell_tests before build; local build/ masked it",
+  "cost": "~30 min",
+  "cause": "check.sh step order; tests silently relied on an existing local build/",
+  "fix": "check.sh order fixed in PR #138; tests must not rely on an existing build/"
+}
