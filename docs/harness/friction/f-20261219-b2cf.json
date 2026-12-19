@@ -1,0 +1,11 @@
+{
+  "id": "f-20261219-b2cf",
+  "ticket": 120,
+  "time": "2026-12-19T20:28:52Z",
+  "kind": "command-failed",
+  "what": "`just ledger --ticket 120 --time \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\" --outcome done --pr 168 --notes \"softcut ported: rate1 null -157 dBFS, rate2 2000 Hz; reset waits for clear; rt-auditor PASS WITH NO...` failed: Exit code 1; rejected: {\"ticket\": 120, \"time\": \"2026-12-19T20:28:51Z\", \"outcome\": \"done\", \"pr\": 168, \"notes\": \"softcut ported: rate1 null -157 dBFS, rate2 2000 Hz; reset waits for clear; rt-auditor PASS WITH NO...",
+  "cost": "one retry, about 1 min",
+  "cause": "assumed outcome 'done'; ledger outcomes are merged|pr-open|closed|blocked|abandoned|other, and the rejection message does not name the allowed values",
+  "fix": "make `just ledger` print the schema error (allowed enum values) on rejection; use --outcome pr-open when the PR is open",
+  "notes": "auto: .claude/hooks/capture.py"
+}
