@@ -9,7 +9,10 @@
 // cleanly through EVENT_QUIT, and cleanup() stops the audio loop first.
 // --inputs registers the input:morns io type with the file's events and
 // starts it once init() has returned; the run's duration then counts from
-// that moment (ticket #114, platform/inputs.h).
+// that moment (ticket #114, platform/inputs.h). --grid adds the virtual grid
+// through device_list once startup has run, where upstream scans for devices
+// (udev's device_monitor is a no-op stand-in), and frame 0 goes to it for
+// grid.jsonl; there is no virtual MIDI device until M4 (ticket #122).
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -56,6 +59,7 @@
 #include "oracle.h"
 #include "weaver.h"
 
+#include "devices/virtual_grid.h"
 #include "platform/cli.h"
 #include "platform/compat_log.h"
 #include "platform/inputs.h"
@@ -74,6 +78,7 @@ void cleanup(void) {
     osc_deinit();
     o_deinit();
     w_deinit();
+    morns_virtual_grid_close();
 
     config_deinit();
     i2c_deinit();
@@ -197,6 +202,8 @@ int main(int argc, char** argv) {
     }
     if (morns_compat_log_open(compat))
         return 1;
+    if (cli.grid && morns_virtual_grid_enable(cli.out))
+        return 1;
 
     print_version();
     init_platform();
@@ -262,7 +269,8 @@ int main(int argc, char** argv) {
     w_init(); // weaver (scripting)
 
     dev_list_init();
-    dev_list_add(DEV_TYPE_MIDI_VIRTUAL, NULL, "virtual", NULL);
+    // morns: no virtual MIDI device until M4 (dev_midi_virtual_init is a stub).
+    // dev_list_add(DEV_TYPE_MIDI_VIRTUAL, NULL, "virtual", NULL);
 
     fprintf(stderr, "init dev_monitor...\n");
     dev_monitor_init();
@@ -288,6 +296,9 @@ int main(int argc, char** argv) {
     // scan for connected input devices
     fprintf(stderr, "scanning devices...\n");
     dev_monitor_scan();
+    // morns: --grid, the virtual grid (dev_monome_init frees and replaces the name).
+    if (cli.grid)
+        dev_list_add(DEV_TYPE_MONOME, MORNS_VIRTUAL_GRID_PATH, strdup("virtual grid"), NULL);
 
     // handle all resulting events, then run "post-startup"
     fprintf(stderr, "handling pending events...\n");
@@ -310,6 +321,7 @@ int main(int argc, char** argv) {
     const int64_t init_frame = morns_audio_loop_frames() + MORNS_AUDIO_BLOCK;
     // Inputs first: --fast must see the first event's due frame before it
     // runs unpaced.
+    morns_virtual_grid_set_frame0(init_frame);
     if (cli.inputs)
         morns_input_morns_start(init_frame);
     morns_time_source_init_done(init_frame); // --fast: unpaced from here on

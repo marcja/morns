@@ -1,5 +1,6 @@
 #pragma once
 
+#include <pthread.h> // morns: upstream relies on include order (ticket #122)
 #include <stdint.h>
 
 typedef enum {

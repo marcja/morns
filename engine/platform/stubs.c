@@ -15,8 +15,6 @@
 #include "clocks/clock_midi.h"
 #include "clocks/clock_scheduler.h"
 #include "device.h"
-#include "device_list.h"
-#include "device_monitor.h"
 #include "event_types.h"
 #include "events.h"
 #include "hardware/input/inputs.h"
@@ -182,63 +180,37 @@ void dev_crow_send(struct dev_crow* d, const char* line) {
     STUB("dev_crow_send");
 }
 
-// --- device/device_list.h
-void dev_list_add(device_t type, const char* node, const char* name, lua_State* l) {
-    STUB("dev_list_add");
-}
-void dev_list_init(void) {
-    STUB("dev_list_init");
-}
-
 // --- device/device_midi.h
 ssize_t dev_midi_send(void* self, uint8_t* data, size_t n) {
     STUB("dev_midi_send");
     return 0;
 }
-
-// --- device/device_monitor.h
-void dev_monitor_deinit(void) {
-    STUB("dev_monitor_deinit");
-}
-void dev_monitor_init(void) {
-    STUB("dev_monitor_init");
-}
-void dev_monitor_scan(void) {
-    STUB("dev_monitor_scan");
-}
-
-// --- device/device_monome.h
-void dev_monome_all_led(struct dev_monome* md, int8_t val, bool rel) {
-    STUB("dev_monome_all_led");
-}
-void dev_monome_arc_set_led(struct dev_monome* md, uint8_t n, uint8_t x, int8_t val, bool rel) {
-    STUB("dev_monome_arc_set_led");
-}
-int dev_monome_grid_cols(struct dev_monome* md) {
-    STUB("dev_monome_grid_cols");
+// No MIDI device yet (M4).
+unsigned int dev_midi_port_count(const char* path) {
+    STUB("dev_midi_port_count");
     return 0;
 }
-int dev_monome_grid_rows(struct dev_monome* md) {
-    STUB("dev_monome_grid_rows");
-    return 0;
+int dev_midi_init(void* self, unsigned int port_index, bool multiport_device) {
+    STUB("dev_midi_init");
+    return -1;
 }
-void dev_monome_grid_set_led(struct dev_monome* md, uint8_t x, uint8_t y, int8_t val, bool rel) {
-    STUB("dev_monome_grid_set_led");
+int dev_midi_virtual_init(void* self) {
+    STUB("dev_midi_virtual_init");
+    return -1;
 }
-void dev_monome_intensity(struct dev_monome* md, uint8_t i) {
-    STUB("dev_monome_intensity");
+
+// --- device/device_hid.h, device_crow.h, device_serial.h: no backend yet.
+int dev_hid_init(void* self) {
+    STUB("dev_hid_init");
+    return -1;
 }
-void dev_monome_refresh(struct dev_monome* md) {
-    STUB("dev_monome_refresh");
+int dev_crow_init(void* self) {
+    STUB("dev_crow_init");
+    return -1;
 }
-void dev_monome_set_rotation(struct dev_monome* md, uint8_t val) {
-    STUB("dev_monome_set_rotation");
-}
-void dev_monome_tilt_disable(struct dev_monome* md, uint8_t val) {
-    STUB("dev_monome_tilt_disable");
-}
-void dev_monome_tilt_enable(struct dev_monome* md, uint8_t val) {
-    STUB("dev_monome_tilt_enable");
+int dev_serial_init(void* self, lua_State* l) {
+    STUB("dev_serial_init");
+    return -1;
 }
 
 // --- device/device_serial.h
