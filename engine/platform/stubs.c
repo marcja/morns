@@ -59,8 +59,9 @@ bool platform_shield(void) {
 }
 
 // --- hardware/input/inputs.h
-// matronrc.lua adds the norns keys and encoders; on morns they are no-ops
-// (input arrives through the bridge later).
+// matronrc.lua adds the norns keys and encoders; on morns they are no-ops.
+// Scripted input comes from --inputs (input:morns, platform/input_morns.c,
+// #114); live input arrives through the bridge later (M3).
 static int io_noop_config(matron_io_t* io, lua_State* l) {
     (void)io;
     (void)l;

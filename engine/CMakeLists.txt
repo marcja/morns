@@ -49,9 +49,12 @@ if(MORNS_DEPS_BASE_FOUND)
     matron/config.c
     matron/hello.c
     matron/hardware/io.c
+    matron/hardware/input.c
     platform/cli.c
     platform/log.c
     platform/compat_log.c
+    platform/inputs.c
+    platform/input_morns.c
     platform/root_setup.c
     platform/stubs.c
     platform/time_source.c

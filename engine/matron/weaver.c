@@ -55,6 +55,7 @@
 
 // morns
 #include "platform/compat_log.h"
+#include "platform/inputs.h"
 #include "platform/time_source.h"
 
 // registered lua functions require the LVM state as a parameter.
@@ -2710,6 +2711,7 @@ void w_handle_clock_stop() {
 
 // gpio handler
 void w_handle_key(const int n, const int val) {
+    morns_input_trace_lua("key", n, val); // morns: trace record (#114)
     lua_getglobal(lvm, "_norns");
     lua_getfield(lvm, -1, "key");
     lua_remove(lvm, -2);
@@ -2720,6 +2722,7 @@ void w_handle_key(const int n, const int val) {
 
 // gpio handler
 void w_handle_enc(const int n, const int delta) {
+    morns_input_trace_lua("enc", n, delta); // morns: trace record (#114)
     lua_getglobal(lvm, "_norns");
     lua_getfield(lvm, -1, "enc");
     lua_remove(lvm, -2);
