@@ -55,6 +55,7 @@
 
 // morns
 #include "platform/compat_log.h"
+#include "platform/time_source.h"
 
 // registered lua functions require the LVM state as a parameter.
 // but often we don't need it.
@@ -3495,12 +3496,28 @@ static int _morns_compat_log(lua_State* l) {
     return 0;
 }
 
+// --- sample counter (ticket #111)
+
+/***
+ * morns: the engine's 48 kHz sample counter in seconds (debug binding; the
+ * clock reads the same counter through clock_get_system_time, #112)
+ * @function _morns.sample_time
+ * @treturn number seconds
+ */
+static int _morns_sample_time(lua_State* l) {
+    lua_check_num_args(0);
+    lua_pushnumber(l, morns_sample_time());
+    return 1;
+}
+
 // --- script run (ticket #110)
 
 void w_morns_init(void) {
     lua_newtable(lvm);
     lua_pushcfunction(lvm, _morns_compat_log);
     lua_setfield(lvm, -2, "compat_log");
+    lua_pushcfunction(lvm, _morns_sample_time);
+    lua_setfield(lvm, -2, "sample_time");
     lua_setglobal(lvm, "_morns");
 }
 

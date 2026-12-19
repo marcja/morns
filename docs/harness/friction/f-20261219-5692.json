@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-5692",
+  "ticket": 111,
+  "time": "2026-12-19T05:57:07Z",
+  "kind": "env",
+  "what": "Agent worktree was created at 8641321, before #110 (#138) merged; the ticket's files (cli.c, stubs.c, main.c) were missing until I branched from origin/main",
+  "cost": "2 min",
+  "cause": "Agent worktrees fork from the coordinator's local HEAD, which lagged origin/main",
+  "fix": "just worktree-init (or the brief) should fetch and warn when HEAD is behind origin/main; or coordinator pulls main before spawning"
+}

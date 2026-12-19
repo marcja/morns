@@ -3,10 +3,15 @@
 // HOME, and after startup the engine loads --script, runs its init() and exits
 // (or keeps the event loop running for --exit-after seconds). Backends that
 // morns does not have yet are stubs (platform/stubs.c). cleanup() no longer
-// calls exit(0), so the exit status survives.
+// calls exit(0), so the exit status survives. After jack_client_init the audio
+// loop starts (platform/time_source.h, writing <out>/audio.wav), and
+// --duration bounds the run (ticket #111). SIGINT/SIGTERM end the run
+// cleanly through EVENT_QUIT, and cleanup() stops the audio loop first.
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
+#include <signal.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,10 +56,16 @@
 #include "platform/cli.h"
 #include "platform/compat_log.h"
 #include "platform/root_setup.h"
+#include "platform/time_source.h"
+#include "platform/wav_writer.h"
+#include "rt/audio_loop.h"
 
 void print_version(void);
 
 void cleanup(void) {
+    // morns: stop the audio loop and finish audio.wav before anything else.
+    jack_client_deinit();
+    morns_wav_writer_stop();
     dev_monitor_deinit();
     osc_deinit();
     o_deinit();
@@ -64,7 +75,6 @@ void cleanup(void) {
     i2c_deinit();
     battery_deinit();
     stat_deinit();
-    jack_client_deinit();
     ssd1322_deinit();
     screen_results_deinit();
     morns_compat_log_close();
@@ -93,6 +103,43 @@ static void* exit_after_thread(void* arg) {
     return NULL;
 }
 
+// SIGINT/SIGTERM: main() blocks both before any thread exists, so every
+// thread inherits the mask and only this thread takes them, with sigwait.
+// event_post is not async-signal-safe; here it runs on a normal thread. The
+// first signal ends the run cleanly (audio.wav gets its header) and main
+// returns 128 + the signal, so a cut-off run never looks completed; a second
+// one exits at once.
+static sigset_t g_quit_signals;
+static atomic_int g_quit_signal; // the first SIGINT/SIGTERM, or 0
+
+static void* signal_thread(void* arg) {
+    (void)arg;
+    int sig = 0;
+    if (sigwait(&g_quit_signals, &sig) != 0)
+        return NULL;
+    atomic_store(&g_quit_signal, sig);
+    event_post(event_data_new(EVENT_QUIT));
+    if (sigwait(&g_quit_signals, &sig) == 0)
+        _exit(128 + sig);
+    return NULL;
+}
+
+static int start_signal_thread(void) {
+    sigemptyset(&g_quit_signals);
+    sigaddset(&g_quit_signals, SIGINT);
+    sigaddset(&g_quit_signals, SIGTERM);
+    int err = pthread_sigmask(SIG_BLOCK, &g_quit_signals, NULL);
+    pthread_t t;
+    if (!err)
+        err = pthread_create(&t, NULL, signal_thread, NULL);
+    if (err) {
+        fprintf(stderr, "morns-engine: cannot handle SIGINT/SIGTERM: %s\n", strerror(err));
+        return -1;
+    }
+    pthread_detach(t);
+    return 0;
+}
+
 static int make_dir(const char* path) {
     if (mkdir(path, 0755) == 0 || errno == EEXIST)
         return 0;
@@ -105,6 +152,8 @@ int main(int argc, char** argv) {
     int rc = morns_cli_parse(&cli, argc, argv);
     if (rc)
         return rc;
+    if (start_signal_thread())
+        return 1;
 
     if (morns_root_setup(cli.root, MORNS_REPO_DIR)) {
         fprintf(stderr, "morns-engine: instance root setup failed: %s\n", cli.root);
@@ -150,6 +199,22 @@ int main(int argc, char** argv) {
     osc_init();
     ssd1322_init();
     if (jack_client_init()) {
+        fprintf(stderr, "audio system fail.\n");
+        return 1;
+    }
+    // morns: start the audio loop (the M1 stand-in for the idle ticker, ADR
+    // 0025), so the sample counter runs from here on, init() included.
+    // Reset with no producer or consumer running; the writer turns the ring
+    // on before the first block runs.
+    morns_audio_loop_reset();
+    if (cli.out) {
+        char wav_path[1024];
+        snprintf(wav_path, sizeof wav_path, "%s/audio.wav", cli.out);
+        if (morns_wav_writer_start(wav_path))
+            return 1;
+    }
+    if (morns_time_source_start(cli.duration, cli.fast)) {
+        morns_wav_writer_stop();
         fprintf(stderr, "audio system fail.\n");
         return 1;
     }
@@ -211,6 +276,7 @@ int main(int argc, char** argv) {
     if (w_morns_load_script(cli.script))
         return 1;
     event_handle_pending();
+    morns_time_source_init_done(); // --fast: unpaced from here on
     int status = w_morns_init_status();
     if (status != 1) {
         fprintf(stderr, "morns-engine: %s: %s\n", cli.script,
@@ -220,18 +286,25 @@ int main(int argc, char** argv) {
     printf("morns-engine: init done %s\n", cli.script);
     fflush(stdout);
 
-    if (cli.exit_after >= 0) {
+    // --duration alone runs until the audio loop has run that long (it posts
+    // EVENT_QUIT); with --exit-after too, whichever comes first ends the run.
+    if (cli.exit_after >= 0 || cli.duration >= 0) {
         g_exit_after = cli.exit_after;
-        pthread_t t;
-        int err = pthread_create(&t, NULL, exit_after_thread, NULL);
-        if (err) {
-            fprintf(stderr, "morns-engine: cannot start --exit-after thread: %s\n", strerror(err));
-            return 1;
+        if (cli.exit_after >= 0) {
+            pthread_t t;
+            int err = pthread_create(&t, NULL, exit_after_thread, NULL);
+            if (err) {
+                fprintf(stderr, "morns-engine: cannot start --exit-after thread: %s\n",
+                        strerror(err));
+                return 1;
+            }
+            pthread_detach(t);
         }
-        pthread_detach(t);
         event_loop();
     }
-    return 0;
+    // Cut off by a signal: report it once cleanup() (atexit) has finished.
+    int sig = atomic_load(&g_quit_signal);
+    return sig ? 128 + sig : 0;
 }
 
 void print_version(void) {

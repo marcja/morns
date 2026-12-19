@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-3501",
+  "ticket": 111,
+  "time": "2026-12-19T06:00:41Z",
+  "kind": "tooling",
+  "what": "just done 111 failed once on sc_host_polyperc (note 4 onset error +72 ms, tolerance exceeded); 3 reruns passed. Unrelated to #111 (scsynth spike over UDP)",
+  "cost": "3 min",
+  "cause": "Wall-clock UDP note timing in sc_host_polyperc is sensitive to machine load (1-min load 3.6 from concurrent agents)",
+  "fix": "Make sc_host_polyperc retry or use 2-of-3 like engine_audio, or schedule notes as timestamped bundles"
+}
