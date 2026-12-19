@@ -9,8 +9,9 @@
 extern "C" {
 #endif
 
-// Opens path, turns the output ring on and starts the writer. Call before
-// morns_time_source_start(). Returns 0, or -1 (logged).
+// Opens path, turns the output ring on and starts the writer. Call after
+// morns_audio_loop_reset() and before morns_time_source_start(), so the
+// first block reaches the file. Returns 0, or -1 (logged).
 int morns_wav_writer_start(const char* path);
 
 // Drains what is left in the ring and closes the file (idempotent). Call

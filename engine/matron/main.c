@@ -55,6 +55,7 @@
 #include "platform/root_setup.h"
 #include "platform/time_source.h"
 #include "platform/wav_writer.h"
+#include "rt/audio_loop.h"
 
 void print_version(void);
 
@@ -160,6 +161,9 @@ int main(int argc, char** argv) {
     }
     // morns: start the audio loop (the M1 stand-in for the idle ticker, ADR
     // 0025), so the sample counter runs from here on, init() included.
+    // Reset with no producer or consumer running; the writer turns the ring
+    // on before the first block runs.
+    morns_audio_loop_reset();
     if (cli.out) {
         char wav_path[1024];
         snprintf(wav_path, sizeof wav_path, "%s/audio.wav", cli.out);

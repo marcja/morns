@@ -16,9 +16,10 @@
 extern "C" {
 #endif
 
-// Starts the driver thread. duration_s < 0 runs until morns_time_source_stop();
-// otherwise the driver stops after exactly round(duration_s * 48000) frames
-// and posts EVENT_QUIT. fast: no wall-clock pacing. Returns 0, or -1.
+// Starts the driver thread on the counter as it stands: call
+// morns_audio_loop_reset() and then morns_wav_writer_start() first. duration_s < 0 runs until
+// morns_time_source_stop(); otherwise the driver stops after exactly round(duration_s * 48000)
+// frames and posts EVENT_QUIT. fast: no wall-clock pacing. Returns 0, or -1.
 int morns_time_source_start(double duration_s, bool fast);
 
 // Stops and joins the driver thread (idempotent) and logs one

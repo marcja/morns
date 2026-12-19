@@ -36,7 +36,8 @@ enum {
 };
 
 // Resets the counter to 0, empties the ring and clears its counters. Call
-// with no driver running. Keeps the registered hooks.
+// with no driver and no ring consumer running (it writes the consumer's
+// index). Keeps the registered hooks.
 void morns_audio_loop_reset(void) MORNS_RT_NONBLOCKING;
 
 // Runs one block and advances the counter by `frames` (1..64; less than 64
@@ -87,7 +88,9 @@ inline constexpr int kMaxBlockHooks = 16;
 
 // Registers a hook before the driver starts (#114 input, #119 mixer, M2
 // scsynth). Returns false if the list is full. Not thread-safe against a
-// running driver: register first, then start.
+// running driver: register first, then start. The hook list and the ring
+// switch are plain globals published by thread start/join; a second driver
+// or live registration (M3 handover) must make them atomics first.
 bool add_block_hook(BlockHook hook, void* ctx) noexcept [[clang::nonblocking]];
 
 // Removes every hook (tests, and engine shutdown). No driver running.

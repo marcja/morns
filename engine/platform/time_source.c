@@ -88,7 +88,9 @@ static void* driver(void* arg) {
             else if (now - deadline > period)
                 atomic_fetch_add_explicit(&g_xruns, 1, memory_order_relaxed);
         } else {
-            // Back to back, but never drop output: wait for the writer.
+            // Back to back, but never drop output: wait for the writer. Only
+            // --fast, which runs at normal priority, may wait on the non-RT
+            // writer; the paced path never waits on ring space.
             while (morns_audio_ring_space() < MORNS_AUDIO_BLOCK && morns_audio_ring_enabled() &&
                    !atomic_load_explicit(&g_stop, memory_order_relaxed)) {
                 struct timespec ts = {0, 1000000};
@@ -104,8 +106,15 @@ static void* driver(void* arg) {
         atomic_store_explicit(&g_cpu_load, prev + 0.05f * (load - prev), memory_order_relaxed);
     }
     g_t_end = mach_absolute_time();
-    if (g_limit >= 0 && morns_audio_loop_frames() >= g_limit)
+    if (g_limit >= 0 && morns_audio_loop_frames() >= g_limit) {
+        // event_post allocates and locks: leave real-time scheduling first.
+        if (!g_fast) {
+            thread_standard_policy_data_t sp = {0};
+            thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_STANDARD_POLICY,
+                              (thread_policy_t)&sp, THREAD_STANDARD_POLICY_COUNT);
+        }
         event_post(event_data_new(EVENT_QUIT));
+    }
     return NULL;
 }
 
@@ -116,7 +125,6 @@ int morns_time_source_start(double duration_s, bool fast) {
     g_limit = duration_s < 0 ? -1 : (int64_t)(duration_s * MORNS_AUDIO_RATE + 0.5);
     g_fast = fast;
     atomic_store(&g_stop, false);
-    morns_audio_loop_reset();
     g_t0 = mach_absolute_time();
     g_t_end = 0;
     int err = pthread_create(&g_thread, NULL, driver, NULL);
