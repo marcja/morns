@@ -24,7 +24,7 @@ body:
     id: done
     attributes:
       label: Done when
-      description: The exact command that must pass.
+      description: The exact command that must pass. It runs under `bash -e`, which ignores a bare `! cmd`; write `! cmd || exit 1`.
       render: shell
     validations:
       required: true
