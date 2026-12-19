@@ -9,6 +9,8 @@
 #   - this file, deps.sh, scripts/deps/<dep>.sh and patches/<dep>/** (by hash)
 #   - build flags, arch, MACOSX_DEPLOYMENT_TARGET, `xcrun clang --version`,
 #     the macOS SDK version
+#   - meson and pkgconf versions, for a set with a dep script that has the
+#     line DEP_BUILD=meson (dep_meson); other sets don't see Meson upgrades
 #   - for each set it needs (an "@<set>" member): that set's key
 # Only the set's own deps' entries count, so pinning cairo doesn't rebuild Lua.
 # No absolute paths go into the manifest: every worktree gets the same key.
@@ -52,8 +54,13 @@ deps_init() {
         PKG_CONFIG_PATH CMAKE_PREFIX_PATH CMAKE_TOOLCHAIN_FILE CMAKE_GENERATOR \
         CMAKE_INSTALL_PREFIX CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CC CXX
   DEPS_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-  DEPS_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/morns/deps
-  DEPS_SOURCES=${XDG_CACHE_HOME:-$HOME/.cache}/morns/sources
+  # Canonical (no .., no symlinks), so the prefix map matches the paths the
+  # compiler records; a non-normalized XDG_CACHE_HOME leaked build paths.
+  local root=${XDG_CACHE_HOME:-$HOME/.cache}
+  mkdir -p "$root" 2>/dev/null
+  root=$(cd "$root" 2>/dev/null && pwd -P) || root=${XDG_CACHE_HOME:-$HOME/.cache}
+  DEPS_CACHE=$root/morns/deps
+  DEPS_SOURCES=$root/morns/sources
   DEPS_QR="$DEPS_ROOT/scripts/quiet-run.sh"
 }
 
@@ -116,6 +123,15 @@ deps_toolchain() {
   echo "flags: cmake=$DEPS_BUILD_TYPE lua=$DEPS_LUA_CFLAGS prefix-map=<tmp>=."
 }
 
+# A set uses Meson if a member's script has the line DEP_BUILD=meson.
+deps_uses_meson() { # set -> 0 if so
+  local dep
+  for dep in $(deps_own "$1"); do
+    /usr/bin/grep -Eq '^[[:space:]]*(export[[:space:]]+)?DEP_BUILD=["'"'"']?meson["'"'"']?([[:space:]#]|$)' "$DEPS_ROOT/scripts/deps/$dep.sh" 2>/dev/null && return 0
+  done
+  return 1
+}
+
 deps_prefix_map() { echo "-ffile-prefix-map=$1=. -fdebug-prefix-map=$1=."; }
 
 # Repo-relative files/dirs -> "file <path> <sha256>" lines. Only files git
@@ -138,6 +154,13 @@ deps_manifest() { # set -> manifest text (the key is its hash)
   echo "set: $set"
   echo "members: $members"
   deps_toolchain
+  if deps_uses_meson "$set"; then
+    local mv pv
+    mv=$(meson --version 2>/dev/null) && [ -n "$mv" ] || deps_die "set '$set' uses Meson but meson is not on PATH (brew install meson pkgconf)"
+    pv=$(pkgconf --version 2>/dev/null || pkg-config --version 2>/dev/null) && [ -n "$pv" ] || deps_die "set '$set' uses Meson but pkgconf is not on PATH (brew install meson pkgconf)"
+    echo "meson: $mv"
+    echo "pkgconf: $pv"
+  fi
   deps_file_hashes scripts/deps/common.sh scripts/deps/deps.sh
   for need in $(deps_needs "$set"); do
     k=$(DEPS_CHAIN="${DEPS_CHAIN:-} $set" deps_key "$need") || exit 2
@@ -310,6 +333,50 @@ deps_cmake() { # srcdir [cmake args...]
     -DBUILD_SHARED_LIBS=OFF \
     -DCMAKE_C_FLAGS="$PREFIX_MAP" -DCMAKE_CXX_FLAGS="$PREFIX_MAP" \
     "$@" && cmake --build "$BUILD" -j "$JOBS" && DESTDIR="$DESTDIR" cmake --install "$BUILD"
+}
+
+# Standard Meson configure for a dep: static, arm64, release, Xcode clang,
+# the same deployment target and prefix map as deps_cmake.
+dep_meson() { # srcdir [meson args...]
+  local s=$1 meson pc f args="" ldargs
+  shift
+  [ "${DEP_BUILD:-}" = meson ] || { echo "scripts/deps/common.sh:1: error: dep_meson needs DEP_BUILD=meson in the dep script"; return 1; }
+  # Xcode's clang finds the SDK through xcrun; called by path (as CMake
+  # does), it needs -isysroot.
+  ldargs="'-arch', '$DEPS_ARCH', '-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET', '-isysroot', '$(xcrun --show-sdk-path)'"
+  meson=$(command -v meson) || { echo "scripts/deps/common.sh:1: error: meson not found (build tool: brew install meson)"; return 1; }
+  pc=$(command -v pkgconf || command -v pkg-config) || { echo "scripts/deps/common.sh:1: error: pkg-config not found (build tool: brew install pkgconf)"; return 1; }
+  command -v ninja >/dev/null || { echo "scripts/deps/common.sh:1: error: ninja not found"; return 1; }
+  for f in $PREFIX_MAP; do args="$args, '$f'"; done
+  cat > "$BUILD/native.ini" <<EOI
+[binaries]
+c = '$(xcrun -f clang)'
+cpp = '$(xcrun -f clang++)'
+objc = '$(xcrun -f clang)'
+ar = '$(xcrun -f ar)'
+strip = '$(xcrun -f strip)'
+pkg-config = '$pc'
+cmake = 'false'
+
+[built-in options]
+c_args = [$ldargs$args]
+cpp_args = [$ldargs$args]
+c_link_args = [$ldargs]
+cpp_link_args = [$ldargs]
+EOI
+  # .pc files in the stage name the final $PREFIX, but until the set is
+  # complete the files are under $STAGE: give Meson copies that say so.
+  # (pkg-config's PKG_CONFIG_SYSROOT_DIR is not applied through Meson.)
+  # The cairo set needs no other set, so the stage is all there is.
+  mkdir -p "$BUILD/pkgconfig"
+  for f in "$STAGE"/lib/pkgconfig/*.pc; do
+    [ -f "$f" ] && sed "s|$PREFIX|$STAGE|g" "$f" > "$BUILD/pkgconfig/${f##*/}"
+  done
+  PKG_CONFIG_LIBDIR="$BUILD/pkgconfig" "$meson" setup "$BUILD/meson" "$s" --native-file "$BUILD/native.ini" \
+    --prefix "$PREFIX" --libdir lib --buildtype release -Db_ndebug=true \
+    -Ddefault_library=static --wrap-mode=nofallback "$@" \
+    && "$meson" compile -C "$BUILD/meson" -j "$JOBS" \
+    && "$meson" install -C "$BUILD/meson" --destdir "$DESTDIR" --no-rebuild
 }
 
 DEPS_DONE=" "   # sets already handled by this deps.sh run
