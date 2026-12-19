@@ -216,9 +216,10 @@ int main(int argc, char** argv) {
 
     // The instance root backs the virtual norns home (#115): the environ gets
     // HOME=<real root>, the interposed getenv("HOME") the virtual home.
-    if (home_init(cli.root)) {
+    int home_rc = home_init(cli.root);
+    if (home_rc) {
         fprintf(stderr, "morns-engine: instance root setup failed: %s\n", cli.root);
-        return 1;
+        return home_rc == -2 ? 2 : 1; // -2: an unusable root, a usage error (#116)
     }
     cli.root = home_real_root();
     // Lua loads the script by its virtual path, so norns.state is as on norns.

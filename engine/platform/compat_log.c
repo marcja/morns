@@ -3,6 +3,7 @@
 
 #include <pthread.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 static FILE* g_file; // NULL: write to stderr with a "compat: " prefix
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -10,9 +11,19 @@ static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 int morns_compat_log_open(const char* path) {
     if (!path)
         return 0;
-    g_file = fopen(path, "w");
+    // Truncate, then append: child processes (shims/bin/sudo, #116) append
+    // records to the same file through MORNS_COMPAT_LOG, and O_APPEND keeps
+    // each whole line.
+    FILE* f = fopen(path, "w");
+    if (f)
+        fclose(f);
+    g_file = f ? fopen(path, "a") : NULL;
     if (!g_file) {
         perror(path);
+        return -1;
+    }
+    if (setenv("MORNS_COMPAT_LOG", path, 1)) {
+        perror("MORNS_COMPAT_LOG");
         return -1;
     }
     return 0;

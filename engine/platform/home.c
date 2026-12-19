@@ -1,6 +1,7 @@
 // The instance root behind the virtual norns home; see home.h. Replaces
 // #110's root_setup.c. MORNS_REPO_DIR (the checkout holding third_party/norns
-// and shims/) is compiled in, like MORNS_SC_SCLANG.
+// and shims/) and MORNS_GNUTOOLS_BIN (the gnutools set's bin/, #116) are
+// compiled in, like MORNS_SC_SCLANG.
 #include "platform/home.h"
 
 #include <errno.h>
@@ -89,29 +90,26 @@ static int ensure_dirs(const char* path) {
     return ensure_dir(p);
 }
 
-// <repo>/shims/bin goes first on PATH, once.
+// The script PATH (ADR 0023 X, #116): <repo>/shims/bin, then the bundled GNU
+// tools, then the system's. Fixed, so a script sees the same tools whether
+// the engine starts from a shell or a DAW. Children also get
+// MORNS_GNUTOOLS_BIN, for a shim that needs a GNU tool by path.
 static int set_path(void) {
-    char shims[PATH_MAX];
-    snprintf(shims, sizeof shims, "%s/shims/bin", MORNS_REPO_DIR);
-    const char* old = getenv("PATH");
-    if (!old || !*old)
-        old = "/usr/bin:/bin:/usr/sbin:/sbin";
-    size_t n = strlen(shims);
-    if (strncmp(old, shims, n) == 0 && (old[n] == ':' || old[n] == '\0'))
-        return 0;
-    size_t len = n + 1 + strlen(old) + 1;
-    char* path = malloc(len);
-    if (!path) {
+    char path[PATH_MAX * 2];
+    int n = snprintf(path, sizeof path, "%s/shims/bin:%s:/usr/bin:/bin", MORNS_REPO_DIR,
+                     MORNS_GNUTOOLS_BIN);
+    if (n < 0 || (size_t)n >= sizeof path) {
+        fprintf(stderr, "PATH: too long\n");
+        return -1;
+    }
+    if (setenv("PATH", path, 1) || setenv("MORNS_GNUTOOLS_BIN", MORNS_GNUTOOLS_BIN, 1)) {
         perror("PATH");
         return -1;
     }
-    snprintf(path, len, "%s:%s", shims, old);
-    int rc = setenv("PATH", path, 1);
-    free(path);
-    if (rc)
-        perror("PATH");
-    return rc;
+    return 0;
 }
+
+#define HOME_ROOT_CHARS "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/._+@%,:-"
 
 int home_init(const char* root) {
     if (ensure_dirs(root))
@@ -122,6 +120,17 @@ int home_init(const char* root) {
     if (!realpath(root, c) || morns_path_translate(c, r, sizeof r) < 0) {
         perror(root);
         return -1;
+    }
+    // The root goes into shell command strings unquoted (platform/shell.h),
+    // so it may hold no character a shell would split or expand.
+    for (const char* p = r; *p; p++) {
+        if (!strchr(HOME_ROOT_CHARS, *p)) {
+            fprintf(stderr,
+                    "%s: the instance root holds characters a shell would split or expand "
+                    "('%c'); use a path of letters, digits and / . _ + @ %% , : -\n",
+                    r, *p);
+            return -2;
+        }
     }
     const char* active = morns_path_root();
     if (active && strcmp(active, r) != 0) {

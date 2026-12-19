@@ -3,6 +3,9 @@
 -- script loads. Per-module changes live in core/ next to the module they
 -- replace; this file holds what has no upstream module of its own.
 
+-- Shell commands from Lua: home paths rewritten, each logged (#116).
+require("morns/shell")
+
 local battery = require("core/battery")
 
 --- true on morns (ADR 0022): scripts can detect morns without knowing the
@@ -21,6 +24,14 @@ end
 _norns.restart = function()
   print("morns: restart requested (not supported yet)")
   _morns.compat_log("restart-requested", "")
+end
+
+-- Shutdown (SLEEP, or a script): on norns it runs the script's cleanup,
+-- saves the state, mutes the DAC and powers off. The engine keeps running
+-- in the DAW, so it only leaves a compat record (#116).
+norns.shutdown = function()
+  print("morns: shutdown requested (not on morns)")
+  _morns.compat_log("shutdown-requested", "")
 end
 
 -- system.state: restore the instance's saved state when startup is ready,

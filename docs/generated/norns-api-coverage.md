@@ -16,9 +16,9 @@ overrides the inferred status. Rules: `tools/gen/README.md`.
 
 | Kind | Count | Status |
 |---|---|---|
-| `_norns.*` functions | 173 | ported 103 · shimmed 0 · stubbed 70 · missing 0 |
+| `_norns.*` functions | 173 | ported 104 · shimmed 0 · stubbed 69 · missing 0 |
 | `_norns.*` callbacks | 43 | ported 43 · shimmed 0 · stubbed 0 · missing 0 |
-| Lua core modules | 94 | ported 0 · shimmed 6 · stubbed 0 · missing 88 |
+| Lua core modules | 94 | ported 0 · shimmed 8 · stubbed 0 · missing 86 |
 
 Survey: 28 of 350 catalog repos call `_norns.*` directly (listed at the end).
 The Survey column counts the catalog repos that mention that `_norns.` name in their Lua
@@ -92,7 +92,7 @@ C function line is its definition in `weaver.c`.
 | `_norns.level_input_cut` | stubbed | cut | :458 | `_set_level_input_cut` :3304 | `core/softcut.lua` | 0 |
 | `_norns.crow_send` | stubbed | crow | :461 | `_crow_send` :1673 | `core/crow.lua` | 0 |
 | `_norns.serial_send` | stubbed | serial | :464 | `_serial_send` :1691 | `core/serial.lua` | 0 |
-| `_norns.system_cmd` | stubbed | util | :467 | `_system_cmd` :3407 | `core/norns.lua` | 0 |
+| `_norns.system_cmd` | ported | util | :467 | `_system_cmd` :3407 | `core/norns.lua` | 0 |
 | `_norns.system_glob` | ported | util | :468 | `_system_glob` :3414 | `core/norns.lua` | 0 |
 | `_norns.grid_set_led` | ported | low-level monome grid control | :471 | `_grid_set_led` :1766 | `core/grid.lua` | 2 |
 | `_norns.grid_all_led` | ported | low-level monome grid control | :472 | `_grid_all_led` :1798 | `core/grid.lua` | 1 |
@@ -387,10 +387,10 @@ Under `third_party/norns/lua/core/`. Survey: repos that `require` the module, th
 | `core/menu/mods` | missing | 114 | 0 (`require`) |
 | `core/menu/params` | missing | 761 | 0 (`require`) |
 | `core/menu/preview` | missing | 55 | 0 (`require`) |
-| `core/menu/reset` | missing | 33 | 0 (`require`) |
+| `core/menu/reset` | shimmed | 33 | 0 (`require`) |
 | `core/menu/restart` | missing | 28 | 0 (`require`) |
 | `core/menu/select` | missing | 160 | 0 (`require`) |
-| `core/menu/settings` | missing | 95 | 0 (`require`) |
+| `core/menu/settings` | shimmed | 95 | 0 (`require`) |
 | `core/menu/sleep` | shimmed | 44 | 0 (`require`) |
 | `core/menu/system` | missing | 42 | 0 (`require`) |
 | `core/menu/tape` | missing | 479 | 0 (`require`) |
