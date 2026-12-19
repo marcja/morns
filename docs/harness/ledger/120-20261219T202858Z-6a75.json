@@ -1,0 +1,7 @@
+{
+  "ticket": 120,
+  "time": "2026-12-19T20:28:58Z",
+  "outcome": "pr-open",
+  "pr": 168,
+  "notes": "softcut ported: rate1 null -157 dBFS, rate2 2000 Hz; reset waits for clear; rt-auditor PASS WITH NOTES"
+}
