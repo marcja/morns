@@ -49,10 +49,10 @@ function init()
   local next = t0
   while util.time() - t0 < 0.3 do
     if util.time() >= next then
-      local w1 = util.time()
+      local w1, m1 = util.time(), _morns.mono_time()
       local c = _morns.sample_time()
-      local w2 = util.time()
-      print(string.format("ABS %.6f %.9f %.6f", w1, c, w2))
+      local m2, w2 = _morns.mono_time(), util.time()
+      print(string.format("ABS %.6f %.9f %.6f %.9f %.9f", w1, c, w2, m1, m2))
       next = next + 0.007
     end
   end
@@ -126,30 +126,31 @@ run() {
   secs=$(python3 -I -c "import time; print(time.time() - $t0)")
 }
 
-# --duration 2 writes exactly 96000 frames of stereo 48 kHz 32-bit float.
-run d2 --script "$tmp/silent.lua" --out "$tmp/o2" --duration 2
-[ "$rc" = 0 ] || err "--duration 2 exit $rc, want 0; stderr: $(tail -5 "$tmp/d2.err")"
-wav "$tmp/o2/audio.wav"
+# --duration 6 writes exactly 288000 frames of stereo 48 kHz 32-bit float
+# (6 s: --duration counts from the loop start and must clear the boot).
+run d6 --script "$tmp/silent.lua" --out "$tmp/o6" --duration 6
+[ "$rc" = 0 ] || err "--duration 6 exit $rc, want 0; stderr: $(tail -5 "$tmp/d6.err")"
+wav "$tmp/o6/audio.wav"
 if [ "$wf" = bad ]; then
-  err "--duration 2: audio.wav unreadable ($wc)"
+  err "--duration 6: audio.wav unreadable ($wc)"
 else
-  [ "$wf $wc $wr $wb" = "3 2 48000 32" ] || err "--duration 2: format '$wf $wc $wr $wb', want '3 2 48000 32' (float, stereo, 48 kHz, 32-bit)"
-  [ "$wn" = 96000 ] || err "--duration 2: $wn frames, want 96000"
-  [ "$wh" = 96000 ] || err "--duration 2: header says $wh frames, want 96000"
-  [ "$wp" = 0.0 ] || err "--duration 2: peak $wp, want silence"
+  [ "$wf $wc $wr $wb" = "3 2 48000 32" ] || err "--duration 6: format '$wf $wc $wr $wb', want '3 2 48000 32' (float, stereo, 48 kHz, 32-bit)"
+  [ "$wn" = 288000 ] || err "--duration 6: $wn frames, want 288000"
+  [ "$wh" = 288000 ] || err "--duration 6: header says $wh frames, want 288000"
+  [ "$wp" = 0.0 ] || err "--duration 6: peak $wp, want silence"
 fi
-# Paced: 2 sample-counter seconds take at least about 2 wall seconds.
-lt "$secs" 1.9 && err "--duration 2 (paced) took ${secs}s wall, want >= 2"
+# Paced: 6 sample-counter seconds take at least about 6 wall seconds.
+lt "$secs" 5.9 && err "--duration 6 (paced) took ${secs}s wall, want >= 6"
 # The engine's own stop line: counter against the monotonic clock since the
 # loop started.
-stop=$(/usr/bin/grep 'audio stop: frames=96000 ' "$tmp/d2.err")
+stop=$(/usr/bin/grep 'audio stop: frames=288000 ' "$tmp/d6.err")
 if [ -z "$stop" ]; then
-  err "--duration 2: no 'audio stop: frames=96000' line: $(tail -3 "$tmp/d2.err")"
+  err "--duration 6: no 'audio stop: frames=288000' line: $(tail -3 "$tmp/d6.err")"
 else
   d=$(printf '%s\n' "$stop" | sed -n 's/.* drift=\([-+0-9.]*\) ms.*/\1/p')
   python3 -I -c "import sys; sys.exit(0 if abs(float('${d:-1e9}')) <= 20 else 1)" ||
-    err "--duration 2: loop drift ${d} ms, want <= 20"
-  echo "engine_audio: --duration 2 loop drift ${d} ms"
+    err "--duration 6: loop drift ${d} ms, want <= 20"
+  echo "engine_audio: --duration 6 loop drift ${d} ms"
 fi
 
 # Paced: the counter tracks the wall clock within 20 ms over 2 s. Three
@@ -165,11 +166,16 @@ done
 [ "$ok" -ge 2 ] || err "paced drift (ms):$drifts; want <= 20 in 2 of 3 runs"
 echo "engine_audio: paced drift over 2 s (ms):$drifts"
 
-# Absolute offset: the counter never runs ahead of the wall clock and lags it
-# by less than one block (64 frames = 1.333 ms), measured from the loop's
-# start ("audio start: wall=<epoch s>" on stderr). Tolerance: 0.1 ms ahead
-# (clock reads), 0.5 ms extra lag (wake-up latency). A run passes when 80%
-# of its samples do; 2 of 3 runs must pass.
+# Absolute offset: the counter never runs ahead of the pacer's clock and lags
+# it by less than one block (64 frames = 1.333 ms). The clock is the one the
+# paced loop schedules on (mach_absolute_time since counter 0,
+# _morns.mono_time), not the wall clock: on the CI VM gettimeofday is slewed
+# against mach time (NTP), so a wall-clock offset grows with the time since
+# the loop started (init() now runs ~2 s in, after the boot animation; #113)
+# and measures the VM, not the counter. The wall clock is still read and its
+# drift against mach time reported, in ppm. Tolerance: 0.1 ms ahead (clock
+# reads), 0.5 ms extra lag (wake-up latency). A run passes when 80% of its
+# samples do; 2 of 3 runs must pass.
 okruns=0; absinfo=""
 for i in 1 2 3; do
   run abs$i --script "$tmp/abs.lua" --exit-after 0
@@ -180,21 +186,26 @@ import sys
 start, block = float('$start'), 64 / 48000
 good = n = 0
 lo = hi = None
+walls = []
 for line in sys.stdin:
-    _, w1, c, w2 = line.split()
-    ahead = float(c) - (float(w2) - start)  # > 0: counter ahead of wall
-    lag = (float(w1) - start) - float(c)  # wall minus counter
+    _, w1, c, w2, m1, m2 = line.split()
+    c, m1, m2 = float(c), float(m1), float(m2)
+    ahead = c - m2  # > 0: counter ahead of the pacer's clock
+    lag = m1 - c  # clock minus counter
     n += 1
     good += ahead <= 1e-4 and lag < block + 5e-4
     lo = -ahead if lo is None else min(lo, -ahead)
     hi = lag if hi is None else max(hi, lag)
-print(good, n, '%.3f' % ((lo or 0) * 1000), '%.3f' % ((hi or 0) * 1000))
+    walls.append((m1, (float(w1) - start) - m1))  # wall minus mono since start
+t, d = walls[-1] if walls else (1, 0)
+ppm = d / t * 1e6 if t > 0 else 0
+print(good, n, '%.3f' % ((lo or 0) * 1000), '%.3f' % ((hi or 0) * 1000), '%.3f' % (d * 1000), '%.2f' % t, '%.0f' % ppm)
 ")
-  read -r good total lo hi <<<"$res"
-  absinfo="$absinfo [$good/$total ok, wall-counter $lo..$hi ms]"
+  read -r good total lo hi wd wt ppm <<<"$res"
+  absinfo="$absinfo [$good/$total ok, mono-counter $lo..$hi ms; wall-mono $wd ms at ${wt} s = $ppm ppm]"
   [ "${total:-0}" -ge 10 ] && [ $((good * 5)) -ge $((total * 4)) ] && okruns=$((okruns + 1))
 done
-[ "$okruns" -ge 2 ] || err "absolute offset: want 0 <= wall-counter < 1 block; runs:$absinfo"
+[ "$okruns" -ge 2 ] || err "absolute offset: want 0 <= mono-counter < 1 block; runs:$absinfo"
 echo "engine_audio: absolute offset runs:$absinfo"
 
 # _morns.sample_time() is a float in seconds.
@@ -206,10 +217,15 @@ run st --script "$tmp/sample_time.lua"
 run f10 --script "$tmp/silent.lua" --out "$tmp/o10" --fast --duration 10
 [ "$rc" = 0 ] || err "--fast --duration 10 exit $rc, want 0; stderr: $(tail -5 "$tmp/f10.err")"
 lt "$secs" 10 || err "--fast --duration 10 took ${secs}s wall, want < 10"
-# --fast stays paced until init() is done, so init() sees an early counter.
+# --fast stays paced until init() is done, so init() sees an early counter:
+# the boot, not the 10 s an unpaced run would reach. Since #113 the boot
+# includes the boot animation's fade-out (hello.c: up to 128 ticks of a 5 ms
+# usleep plus drawing; measured 0.84-0.91 s on an idle M-series Mac and
+# 1.9-2.0 s on the CI runner). The 5 s bound allows for that, but it is
+# load-sensitive: a busy machine stretches every tick.
 run f10i --script "$tmp/init_time.lua" --fast --duration 10
 it=$(sed -n 's/^INIT-SAMPLE-TIME //p' "$tmp/f10i.out")
-{ [ -n "$it" ] && lt "$it" 0.1; } || err "--fast: init() ran at counter '${it}' s, want < 0.1"
+{ [ -n "$it" ] && lt "$it" 5; } || err "--fast: init() ran at counter '${it}' s, want < 5 (load-sensitive)"
 wav "$tmp/o10/audio.wav"
 [ "$wn" = 480000 ] || err "--fast --duration 10: audio.wav '$wf $wc $wn', want 480000 frames"
 echo "engine_audio: --fast --duration 10 took ${secs}s wall"
@@ -236,11 +252,14 @@ else
 fi
 
 # --duration and --exit-after: the run ends at whichever comes first.
-run both1 --script "$tmp/silent.lua" --out "$tmp/ob1" --duration 0.5 --exit-after 30
-[ "$rc" = 0 ] || err "--duration 0.5 --exit-after 30 exit $rc, want 0"
-lt "$secs" 5 || err "--duration 0.5 --exit-after 30 took ${secs}s, want the duration to end it"
+# --duration counts from the audio loop's start, boot included (#111), so it
+# must clear the boot (up to ~2 s on CI, longer under load; see the exit 3
+# case below): 6 s.
+run both1 --script "$tmp/silent.lua" --out "$tmp/ob1" --duration 6 --exit-after 30
+[ "$rc" = 0 ] || err "--duration 6 --exit-after 30 exit $rc, want 0"
+lt "$secs" 15 || err "--duration 6 --exit-after 30 took ${secs}s, want the duration to end it"
 wav "$tmp/ob1/audio.wav"
-[ "$wn" = 24000 ] || err "--duration 0.5: audio.wav '$wf $wc $wn', want 24000 frames"
+[ "$wn" = 288000 ] || err "--duration 6: audio.wav '$wf $wc $wn', want 288000 frames"
 run both2 --script "$tmp/silent.lua" --out "$tmp/ob2" --duration 30 --exit-after 0.3
 [ "$rc" = 0 ] || err "--duration 30 --exit-after 0.3 exit $rc, want 0"
 lt "$secs" 5 || err "--duration 30 --exit-after 0.3 took ${secs}s, want --exit-after to end it"
@@ -250,8 +269,12 @@ if [ "$wf" = bad ] || [ "${wn:-0}" -le 0 ] || [ "${wn:-0}" -ge 1440000 ]; then
 fi
 
 # Without --out nothing is written; bad --duration values exit 2.
-run noout --script "$tmp/silent.lua" --duration 0.1
-[ "$rc" = 0 ] || err "--duration 0.1 without --out exit $rc, want 0"
+run noout --script "$tmp/silent.lua" --duration 6
+[ "$rc" = 0 ] || err "--duration 6 without --out exit $rc, want 0"
+# A --duration shorter than the boot ends the run before the script loads:
+# exit 3, "script not run" (#113).
+run short --script "$tmp/silent.lua" --duration 0.1
+[ "$rc" = 3 ] || err "--duration 0.1 (shorter than the boot) exit $rc, want 3"
 for v in inf nan 1e30 -1 abc ""; do
   run bad --script "$tmp/silent.lua" --duration "$v"
   [ "$rc" = 2 ] || err "--duration '$v' exit $rc, want 2"

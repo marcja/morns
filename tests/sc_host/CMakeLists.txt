@@ -10,8 +10,12 @@ if(TARGET morns_sc_host)
   # [polyperc] needs its own process (one World with a UDP port per process)
   # and is hidden from the plain run above; it starts an sclang child and
   # renders in real time, so it gets a timeout above the harness's own 60 s.
-  add_test(NAME sc_host_polyperc COMMAND test_sc_host "[polyperc]")
-  set_tests_properties(sc_host_polyperc PROPERTIES LABELS sc_host TIMEOUT 120)
+  # run_retry.cmake wants 2 of 3 attempts to pass: a starved machine can stall
+  # sclang or the World for a second, which no onset tolerance can absorb (#142).
+  add_test(NAME sc_host_polyperc
+    COMMAND ${CMAKE_COMMAND} -DATTEMPTS=3 "-DCMD=$<TARGET_FILE:test_sc_host>;[polyperc]"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/run_retry.cmake)
+  set_tests_properties(sc_host_polyperc PROPERTIES LABELS sc_host TIMEOUT 300)
 else()
   morns_deps_skip(test_sc_host)
 endif()

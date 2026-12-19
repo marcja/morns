@@ -70,6 +70,12 @@ void morns_time_source_stop(void);
 // The sample counter in seconds (the debug binding _morns.sample_time).
 double morns_sample_time(void);
 
+// Seconds on the pacer's own clock (mach_absolute_time) since counter 0, the
+// clock paced blocks are scheduled on; 0 before the loop starts. Tests compare
+// the counter with this rather than with the wall clock, which a VM's NTP may
+// slew against mach time (#113).
+double morns_mono_time(void);
+
 #ifdef __cplusplus
 }
 #endif
