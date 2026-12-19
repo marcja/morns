@@ -109,6 +109,19 @@ sys.dont_write_bytecode = True  # no __pycache__ in tests/screen
 sys.path.insert(0, sys.argv[3])
 from compare_png import read_png  # noqa: E402
 
+
+def parser_error(kind, exc, tb):
+    # One clear BAD line instead of a traceback (the run's outputs did not
+    # have the shape this parser expects).
+    line = tb.tb_lineno if tb else 0
+    while tb and tb.tb_next:
+        tb = tb.tb_next
+        line = tb.tb_lineno
+    print("BAD parser error at check line %d: %s: %s" % (line, kind.__name__, exc))
+
+
+sys.excepthook = parser_error
+
 bad = []
 dur = json.load(open(inputs))["duration_frames"]
 every = 250 * 48
@@ -180,6 +193,7 @@ for n, c in dim:
     bad.append("png/%09d has %d lit pixels, want >= 16" % (n, c))
 
 # The clock moves the playhead: the level-15 step of track one (rows 0-31).
+# None: no level-15 step in that PNG (one.pos is 0 until the first step).
 def playhead(l):
     xs = [x for y in range(32) for x in range(128) if l[y][x] == 15]
     return min(xs) if xs else None
@@ -241,7 +255,7 @@ if not bad:
           "%d grid refreshes, audio.wav %d frames = init %d + %d, %d Hz %d ch, peak %.3g, "
           "compat 1 shell + 8 engine-unavailable + 2 input-unsupported"
           % (len(pngs), len(shots), "/".join(map(str, lits)),
-             "/".join(str(h) for h in sorted(set(heads))), len(refresh), frames, init, dur,
+             "/".join(str(h) for h in sorted(set(h for h in heads if h is not None))), len(refresh), frames, init, dur,
              rate, ch, peak))
 EOF
 if /usr/bin/grep -q '^OK ' "$tmp/check.txt"; then
