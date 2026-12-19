@@ -72,6 +72,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
     matron/hardware/screen.c
     matron/hardware/io.c
     matron/hardware/input.c
+    matron/hardware/platform.c
     matron/device/device.c
     matron/device/device_list.c
     matron/device/device_monome.c

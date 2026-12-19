@@ -21,7 +21,6 @@
 #include "jack_client.h"
 #include "oracle.h"
 #include "osc.h"
-#include "platform.h"
 #include "snd_file.h"
 #include "stat.h"
 #include "system_cmd.h"
@@ -30,24 +29,6 @@
 #include "platform/log.h"
 
 #define STUB(name) morns_stub_once(name)
-
-// --- hardware/platform.h
-// ADR 0022: morns reports a new platform id, the next free one after CM4S.
-#define PLATFORM_MORNS ((platform_t)(PLATFORM_CM4S + 1))
-
-void init_platform(void) {}
-platform_t platform(void) {
-    return PLATFORM_MORNS;
-}
-const char* platform_name(void) {
-    return "morns";
-}
-bool platform_factory(void) {
-    return false;
-}
-bool platform_shield(void) {
-    return false;
-}
 
 // --- hardware/input/inputs.h
 // matronrc.lua adds the norns keys and encoders; on morns they are no-ops.
