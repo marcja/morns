@@ -55,7 +55,9 @@
 
 // morns
 #include "platform/compat_log.h"
+#include "platform/home.h"
 #include "platform/inputs.h"
+#include "platform/path_translate.h"
 #include "platform/time_source.h"
 
 // registered lua functions require the LVM state as a parameter.
@@ -2697,6 +2699,7 @@ void w_handle_clock_resume(const int coro_id, double value) {
     lua_pushinteger(lvm, coro_id);
     lua_pushnumber(lvm, value);
     l_report(lvm, l_docall(lvm, 2, 0));
+    clock_scheduler_resume_handled(); // morns (#112): the --fast gate
 }
 
 void w_handle_clock_start() {
@@ -3513,10 +3516,25 @@ static int _morns_sample_time(lua_State* l) {
     return 1;
 }
 
+// --- virtual home (ticket #115)
+
+// _morns.real_root: the instance root behind the virtual home (the real
+// path); _morns.norns_home: the virtual home Lua sees.
+static void w_morns_init_home(void) {
+    const char* root = home_real_root();
+    if (root) {
+        lua_pushstring(lvm, root);
+        lua_setfield(lvm, -2, "real_root");
+    }
+    lua_pushstring(lvm, morns_path_norns_home());
+    lua_setfield(lvm, -2, "norns_home");
+}
+
 // --- script run (ticket #110)
 
 void w_morns_init(void) {
     lua_newtable(lvm);
+    w_morns_init_home();
     lua_pushcfunction(lvm, _morns_compat_log);
     lua_setfield(lvm, -2, "compat_log");
     lua_pushcfunction(lvm, _morns_sample_time);

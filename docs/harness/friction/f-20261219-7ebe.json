@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-7ebe",
+  "ticket": 115,
+  "time": "2026-12-19T08:27:54Z",
+  "kind": "missing-info",
+  "what": "tests/engine_boot/run.sh asserts nothing new appears in the root except norns/ and dust/data/; home_init's dust/audio/tape and version.txt needed an edit to a file outside #115's list",
+  "cost": "~5 min",
+  "cause": "ticket's Files expected to change did not list the #110 test that pins the root layout",
+  "fix": "when a ticket changes root setup, list tests/engine_boot/run.sh"
+}
