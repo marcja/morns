@@ -14,12 +14,14 @@
 // - key and enc call _norns.key/_norns.enc through weaver's w_handle_key and
 //   w_handle_enc (as /remote/key and /remote/enc do on norns, with the full
 //   integer delta); screen redraws and calls _norns.screen_export_png with
-//   <out>/screen-NNN.png. midi and grid are not delivered in M1: each goes to
-//   the compat log as input-unsupported (grid #122, MIDI M4).
+//   <out>/screen-NNN.png. grid calls _norns.grid.key through the virtual
+//   grid (devices/virtual_grid.h, ticket #122) when --grid added it;
+//   without --grid, and for midi (M4), the event goes to the compat log as
+//   input-unsupported.
 //
 // <out>/trace.jsonl gets drive.py's records: {"src":"driver","scheduled"} as
 // an event is posted, {"src":"lua"} as the handler is called (weaver.c for
-// key and enc, the screen event here), and start/end brackets. Frames are
+// key and enc, the screen and grid events here), and start/end brackets. Frames are
 // sample-counter frames since frame 0 (the first block boundary after init()
 // returned). Without --out there is no trace and screen events are skipped.
 #include <lauxlib.h>
@@ -37,6 +39,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "devices/virtual_grid.h"
 #include "event_custom.h"
 #include "events.h"
 #include "hardware/input.h"
@@ -60,11 +63,16 @@ static FILE* g_trace;
 static int g_screens_posted; // delivery thread
 static int g_screens_run;    // main thread
 
-// Posted to the event queue (and so handled by weave()): key, enc, and
-// screen when there is an --out dir.
+// The virtual grid is added during boot, before the delivery thread starts
+// (morns_input_morns_start); read once there.
+static atomic_bool g_grid;
+
+// Posted to the event queue (and so handled by weave()): key, enc, screen
+// when there is an --out dir, and grid when there is a virtual grid.
 static bool posted(const struct morns_input_event* e) {
     return e->type == MORNS_INPUT_KEY || e->type == MORNS_INPUT_ENC ||
-           (e->type == MORNS_INPUT_SCREEN && g_out_dir);
+           (e->type == MORNS_INPUT_SCREEN && g_out_dir) ||
+           (e->type == MORNS_INPUT_GRID && atomic_load(&g_grid));
 }
 
 // Counter frame of the first posted event at index >= k, or INT64_MAX.
@@ -135,6 +143,11 @@ static void weave(lua_State* l, void* value, void* context) {
               (long long)now_frame(), name);
         break;
     }
+    case MORNS_INPUT_GRID:
+        trace("\"frame\":%lld,\"src\":\"lua\",\"type\":\"grid\",\"x\":%d,\"y\":%d,\"z\":%d",
+              (long long)now_frame(), e->x, e->y, e->z);
+        morns_virtual_grid_key(e->x, e->y, e->z);
+        break;
     default:
         break;
     }
@@ -176,11 +189,17 @@ static void deliver(const struct morns_input_event* e) {
         morns_compat_log("input-unsupported", detail);
         return;
     case MORNS_INPUT_GRID:
-        snprintf(detail, sizeof detail,
-                 "grid x=%d y=%d z=%d at frame %lld not delivered (grid is #122)", e->x, e->y, e->z,
-                 at);
-        morns_compat_log("input-unsupported", detail);
-        return;
+        if (!atomic_load(&g_grid)) {
+            snprintf(detail, sizeof detail,
+                     "grid x=%d y=%d z=%d at frame %lld not delivered (no --grid)", e->x, e->y,
+                     e->z, at);
+            morns_compat_log("input-unsupported", detail);
+            return;
+        }
+        trace("\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"grid\","
+              "\"x\":%d,\"y\":%d,\"z\":%d",
+              fr, at, e->x, e->y, e->z);
+        break;
     }
     event_post(event_custom_new(&g_event_ops, (void*)e, NULL));
 }
@@ -324,6 +343,7 @@ void morns_input_morns_start(int64_t frame0) {
     trace("\"duration_frames\":%lld,\"frame\":0,\"sample_rate\":%d,\"src\":\"driver\","
           "\"type\":\"start\"",
           (long long)g_in->duration_frames, g_in->sample_rate);
+    atomic_store(&g_grid, morns_virtual_grid_present());
     atomic_store(&g_frame0, frame0);
     morns_input_hook_set_unhandled_due(posted_due_from(0));
     if (atomic_load(&g_sem_made))

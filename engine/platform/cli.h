@@ -1,13 +1,14 @@
 // morns-engine command line (ticket #110 defines it; later tickets add flags).
 //   morns-engine --headless --root <dir> --script <name|path> [--out <dir>]
 //                [--exit-after <s>] [--compat-log <path>]
-//                [--duration <s>] [--fast] [--inputs <file>]
+//                [--duration <s>] [--fast] [--inputs <file>] [--grid]
 // --duration (ticket #111) bounds the run in sample-counter seconds; with
 // --exit-after too, the run ends at whichever comes first. --fast runs the
 // audio blocks back to back instead of paced to the wall clock. --inputs
 // (ticket #114) plays a morns-inputs/1 file (docs/harness/input-format.md);
 // with it, --duration (default: the file's duration_frames) counts from the
-// moment init() returns, frame 0 of the file.
+// moment init() returns, frame 0 of the file. --grid (ticket #122) adds the
+// virtual 128 grid at boot (devices/virtual_grid.h); there is no auto-detect.
 #pragma once
 
 #include <stdbool.h>
@@ -27,6 +28,7 @@ struct morns_cli {
     double duration;        // sample-counter seconds; < 0 means unbounded
     bool fast;              // no wall-clock pacing
     const char* inputs;     // morns-inputs/1 file, or NULL
+    bool grid;              // add the virtual grid at boot
 };
 
 // Parse argv into *cli. On a usage error prints to stderr and returns 2;

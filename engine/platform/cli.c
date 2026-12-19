@@ -19,7 +19,7 @@ static int usage(const char* msg, const char* arg) {
         stderr,
         "usage: morns-engine --headless --root <dir> --script <name|path> [--out <dir>]\n"
         "                    [--exit-after <s>] [--compat-log <path>] [--duration <s>] [--fast]\n"
-        "                    [--inputs <file>]\n");
+        "                    [--inputs <file>] [--grid]\n");
     return 2;
 }
 
@@ -71,6 +71,10 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
         }
         if (strcmp(a, "--fast") == 0) {
             c->fast = true;
+            continue;
+        }
+        if (strcmp(a, "--grid") == 0) {
+            c->grid = true;
             continue;
         }
         double* secs = NULL;

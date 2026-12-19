@@ -90,8 +90,11 @@ enc event is delivered at the first 64-frame block boundary at or after its fram
 
 `trace.jsonl` differs from reference norns as follows:
 
-- `midi` and `grid` events are not delivered in M1 and have no `driver` or `lua` record. Each
-  one writes an `input-unsupported` line to `compat.jsonl` (grid #122, MIDI M4).
+- `grid` events are delivered only with `--grid`, which adds the virtual 128 grid at boot
+  (`engine/devices/virtual_grid.h`, #122). They get `driver` and `lua` records with `x`, `y`,
+  `z`, and `<out>/grid.jsonl` records the key events, the LED levels at each `g:refresh()` and
+  `g:intensity()`. Without `--grid`, and for `midi` (M4), an event is not delivered, has no
+  `driver` or `lua` record and writes an `input-unsupported` line to `compat.jsonl`.
 - A `screen` event also writes a `lua` record, `{"frame","src":"lua","type":"screen","file"}`,
   when `screen_export_png` has been called.
 - `lua` records have the same fields as `trace.lua` writes, and their frames come from the

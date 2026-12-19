@@ -50,6 +50,11 @@ if(MORNS_DEPS_BASE_FOUND)
     matron/hello.c
     matron/hardware/io.c
     matron/hardware/input.c
+    matron/device/device.c
+    matron/device/device_list.c
+    matron/device/device_monome.c
+    devices/virtual_grid.c
+    platform/device_monitor_stub.c
     platform/cli.c
     platform/log.c
     platform/compat_log.c

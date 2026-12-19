@@ -1,0 +1,10 @@
+{
+  "format": "morns-inputs/1",
+  "sample_rate": 48000,
+  "duration_frames": 14400,
+  "events": [
+    { "frame": 4800, "type": "grid", "x": 3, "y": 2, "z": 1 },
+    { "frame": 9600, "type": "grid", "x": 3, "y": 2, "z": 0 },
+    { "frame": 9600, "type": "grid", "x": 16, "y": 8, "z": 1 }
+  ]
+}
