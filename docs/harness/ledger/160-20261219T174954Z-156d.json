@@ -1,0 +1,11 @@
+{
+  "ticket": 160,
+  "time": "2026-12-19T17:49:54Z",
+  "outcome": "pr-open",
+  "pr": 161,
+  "rework": 3,
+  "friction": [
+    "f-20261219-168d"
+  ],
+  "notes": "sleep(0) ping-pong starved the paced driver (76-78 xruns/s on CI); catch-up bursts outran the scheduler. Fix: due-now events wait one block; paced driver holds a block (<=20 ms) for an unposted due event. Rework: 1-block hold too short on CI; stalled check had to separate Lua-late syncs; vacuous no-hold case fixed with 200 ms stops."
+}

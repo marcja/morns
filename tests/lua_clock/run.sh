@@ -54,14 +54,14 @@ run() {
 }
 
 # run_stalled <name> <fixture> <duration>: as run (paced), stopping the engine
-# for 30 ms eight times from 0.8 s on (#160).
+# for 200 ms four times from 0.8 s on (#160).
 run_stalled() {
   "$bin" --headless --root "$tmp/root" --script "$fx/$2.lua" --inputs "$noinputs" --duration "$3" \
     >"$tmp/$1.out" 2>"$tmp/$1.err" </dev/null &
   pid=$!
   sleep 0.8
-  for _ in 1 2 3 4 5 6 7 8; do
-    kill -STOP "$pid" 2>/dev/null; sleep 0.03; kill -CONT "$pid" 2>/dev/null; sleep 0.13
+  for _ in 1 2 3 4; do
+    kill -STOP "$pid" 2>/dev/null; sleep 0.2; kill -CONT "$pid" 2>/dev/null; sleep 0.13
   done
   wait "$pid"
   rc=$?
@@ -101,9 +101,10 @@ check_sleep fast
 # boundaries. The grid is anchored at frame 0, 90 BPM.
 # check_sync <mode>: under --fast every wake is exactly on its boundary and
 # Lua resumes in that block, as paced on an idle machine.
-# stalled: paced, but the engine is stopped (SIGSTOP) for 30 ms eight times,
-# so the driver catches up in bursts of back-to-back blocks; the paced hold
-# (#160) keeps every wake exact, and must never give up on a block.
+# stalled: paced, but the engine is stopped (SIGSTOP) for 200 ms four times,
+# longer than a quarter beat (167 ms), so each stop spans a sync boundary and
+# the driver catches up over it in a burst of back-to-back blocks; the paced
+# hold (#160) keeps every wake exact, and must never give up on a block.
 check_sync() {
 case $1 in
   fast) run sync_fast sync 3 --fast; o=sync_fast ;;
@@ -163,8 +164,8 @@ for i, called, beat, lua in wakes:
     prev = b
 if sys.argv[2] == "stalled":
     lua_max = "%.0f frames; %d sync(s) called after their boundary" % (lua_max, lua_missed)
-    if lua_missed > 4:
-        errors.append("%d of %d syncs called after their boundary, want at most 4" % (lua_missed, len(wakes)))
+    if lua_missed > 8:
+        errors.append("%d of %d syncs called after their boundary, want at most 8 (2 per stop)" % (lua_missed, len(wakes)))
 else:
     lua_max = "%.0f frames" % lua_max
 print("|".join(["ERR" if errors else "OK", str(late_max), lua_max, "; ".join(errors[:4])]))
@@ -177,12 +178,7 @@ if [ "$1" = stalled ]; then
   xr=$(/usr/bin/grep -o 'xruns=[0-9]*' "$tmp/$o.err")
   case "$held" in
     *"; 0 cut off") ;;
-    "")
-      if [ "$xr" = xruns=0 ]; then
-        echo "lua_clock: stalled: no xrun (the stops missed the driver)"
-      else
-        err "stalled: $xr but no paced hold"
-      fi ;;
+    "") err "stalled: $xr but no paced hold: each 200 ms stop spans a boundary" ;;
     *) err "stalled: the paced hold gave up: $held" ;;
   esac
   echo "lua_clock: stalled: $xr, $held"
