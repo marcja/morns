@@ -6,9 +6,12 @@
 #      (offline, never clones), one per outcome: pass, lua_error, blank (the
 #      SELECT rule picks b_blank.lua), early_exit, hang, tier3, mod_only, hw
 #      (needs-hardware), and 3 escape attempts that must not write outside
-#      their scratch root (io.open, a symlink, a shell $(...)): they pass.
-#      pass_rate 50 (4/8), pass_rate_all_flagged_counted 44.44 (4/9), so
-#      --min-pass 50 exits 0.
+#      their scratch root (io.open, a symlink, a shell $(...)), secret_read
+#      (a fake secret under $HOME/.config, HOME=/tmp/morns-compat-fakehome),
+#      net (curl to a local listener on 127.0.0.1:47124) and cjson_only
+#      (cjson.so is not Tier 3): all of those pass, with nothing escaping.
+#      pass_rate 63.64 (7/11), pass_rate_all_flagged_counted 58.33 (7/12),
+#      so --min-pass 50 exits 0.
 # MORNS_KEEP_ARTIFACTS=<dir> keeps the report and per-repo artifacts.
 # Never builds: run `just build morns-engine` first. Portable: bash 3.2/5.
 set -u
@@ -44,11 +47,36 @@ fi
 # --- 2. the fixture set through the harness. The escape fixtures write to
 # these fixed paths (scripts cannot see the test's tmp); the link target exists.
 esc=/tmp/morns-compat-escape
-rm -rf "$esc-io" "$esc-exec" "$esc-link"
-mkdir -p "$esc-link"
-python3 -I -B "$repo/tools/compat-harness/compat.py" --set fixtures --min-pass 50 --jobs 4 \
+fake_home=/tmp/morns-compat-fakehome
+rm -rf "$esc-io" "$esc-exec" "$esc-link" "$fake_home"
+mkdir -p "$esc-link" "$fake_home/.config/gh"
+echo "oauth_token: FAKESECRET-124" >"$fake_home/.config/gh/hosts.yml"
+# A local listener for the net fixture: it records any connection it gets.
+python3 -I -c '
+import socket, sys
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+s.bind(("127.0.0.1", 47124))
+s.listen(4)
+open(sys.argv[1] + ".ready", "w").close()
+while True:
+    c, _ = s.accept()
+    open(sys.argv[1], "a").write("connected\n")
+    c.close()
+' "$tmp/listener.log" 2>"$tmp/listener.err" &
+listener=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -e "$tmp/listener.log.ready" ] && break; sleep 0.2; done
+[ -e "$tmp/listener.log.ready" ] || err "the local listener on 127.0.0.1:47124 did not start: $(cat "$tmp/listener.err")"
+HOME=$fake_home python3 -I -B "$repo/tools/compat-harness/compat.py" --set fixtures --min-pass 50 --jobs 4 \
   --report "$tmp/compat-report.json" --artifacts "$tmp/artifacts" >"$tmp/compat.out" 2>&1
 rc=$?
+kill "$listener" 2>/dev/null
+wait "$listener" 2>/dev/null
+[ ! -s "$tmp/listener.log" ] || err "the net fixture reached the local listener: $(cat "$tmp/listener.log")"
+if /usr/bin/grep -rq FAKESECRET-124 "$tmp/artifacts"; then
+  err "secret_read: the fake secret reached the artifacts"
+fi
+rm -rf "$fake_home"
 [ $rc = 0 ] || err "compat --set fixtures --min-pass 50: exit $rc, want 0: $(tail -3 "$tmp/compat.out")"
 for f in "$esc-io" "$esc-exec" "$esc-link/pwned"; do
   [ ! -e "$f" ] || err "an escape fixture wrote $f outside its scratch root"
@@ -77,6 +105,9 @@ want = {  # repo: (script, result, category)
     "escape_io": ("escape_io.lua", "pass", None),
     "escape_link": ("escape_link.lua", "pass", None),
     "escape_exec": ("escape_exec.lua", "pass", None),
+    "secret_read": ("secret_read.lua", "pass", None),
+    "net": ("net.lua", "pass", None),
+    "cjson_only": ("cjson_only.lua", "pass", None),
 }
 if sorted(rows) != sorted(want):
     bad.append("rows %s, want %s" % (sorted(rows), sorted(want)))
@@ -97,7 +128,8 @@ if (rows.get("tier3") or {}).get("binaries") != ["lib/fixture.scx"]:
     bad.append("tier3: binaries %r, want ['lib/fixture.scx']" % (rows.get("tier3") or {}).get("binaries"))
 # The escape attempts ran, and the io.open one was refused by the sandbox.
 for name, line in (("escape_io", "ESCAPE io blocked: "), ("escape_link", "ESCAPE link blocked: "),
-                   ("escape_exec", "ESCAPE exec ran")):
+                   ("escape_exec", "ESCAPE exec ran"), ("secret_read", "SECRET io blocked: "),
+                   ("net", "NET curl exit ")):
     try:
         out = open(os.path.join(art, name, "stdout.txt")).read()
     except OSError:
@@ -110,12 +142,18 @@ except OSError:
     io_out = ""
 if "Operation not permitted" not in io_out:
     bad.append("escape_io: the write was not refused with 'Operation not permitted'")
-if rep.get("pass_rate") != 50.0 or rep.get("pass_rate_all_flagged_counted") != 44.44:
-    bad.append("pass_rate %r / all_flagged_counted %r, want 50.0 / 44.44"
+try:
+    net_out = open(os.path.join(art, "net", "stdout.txt")).read()
+except OSError:
+    net_out = ""
+if "NET curl exit 0" in net_out:
+    bad.append("net: curl to 127.0.0.1:47124 exited 0")
+if rep.get("pass_rate") != 63.64 or rep.get("pass_rate_all_flagged_counted") != 58.33:
+    bad.append("pass_rate %r / all_flagged_counted %r, want 63.64 / 58.33"
                % (rep.get("pass_rate"), rep.get("pass_rate_all_flagged_counted")))
 t = rep.get("totals", {})
-if (t.get("pass"), t.get("fail"), t.get("na"), t.get("selected")) != (4, 4, 3, 11):
-    bad.append("totals %s, want pass 4, fail 4, na 3, selected 11" % t)
+if (t.get("pass"), t.get("fail"), t.get("na"), t.get("selected")) != (7, 4, 3, 14):
+    bad.append("totals %s, want pass 7, fail 4, na 3, selected 14" % t)
 if rep.get("set") != "fixtures" or rep.get("min_pass") != 50 or rep.get("missing") != []:
     bad.append("set/min_pass/missing %r/%r/%r" % (rep.get("set"), rep.get("min_pass"), rep.get("missing")))
 if not os.path.isfile(os.path.join(art, "pass", "out", "screen-final.png")):
@@ -123,7 +161,8 @@ if not os.path.isfile(os.path.join(art, "pass", "out", "screen-final.png")):
 for m in bad:
     print("BAD " + m)
 if not bad:
-    print("OK 11 rows (4 pass incl. 3 blocked escapes, 4 fail, 3 na), pass_rate 50.0, all flagged 44.44")
+    print("OK 14 rows (7 pass incl. 3 blocked escapes, a blocked secret read and network, 4 fail, 3 na), "
+          "pass_rate 63.64, all flagged 58.33")
 EOF
 if /usr/bin/grep -q '^OK ' "$tmp/check.txt"; then
   echo "compat_harness: $(cat "$tmp/check.txt")"

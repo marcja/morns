@@ -162,22 +162,49 @@ class NotApplicable(unittest.TestCase):
         self.assertEqual(row["result"], "pass")
 
     def test_needs_hardware_only_on_a_device_failure(self):
-        for e in ("init: /x/a.lua:5: attempt to index a nil value (field 'device')",
-                  "/x/a.lua:9: attempt to index a nil value (global 'crow')",
-                  "/x/a.lua:2: attempt to call a nil value (field 'midi_out')",
-                  "enc: /x/a.lua:3: no hid device"):
-            row = compat.finish_row("a__b", "b.lua", ("fail", "lua-error", e), [])
-            self.assertEqual((row["result"], row["category"]), ("na", "needs-hardware"), e)
+        nil = "attempt to index a nil value"
+        for e, src in (
+            ("init: /x/a.lua:5: %s (field 'device')" % nil, None),  # vport.device
+            ("/x/a.lua:9: %s (global 'crow')" % nil, None),
+            ("/x/a.lua:9: %s (field '?')" % nil, "  print(midi.devices[1].name)"),
+            ("/x/a.lua:9: %s (field '?')" % nil, "  local n = hid.vports[2].name"),
+            ("/x/a.lua:4: %s (field 'output')" % nil, "  crow.output[1].volts = 3"),
+            ("/n/lua/core/midi.lua:88: %s (local 'd')" % nil, None),  # inside norns' midi
+        ):
+            row = compat.finish_row("a__b", "b.lua", ("fail", "lua-error", e), [], src)
+            self.assertEqual((row["result"], row["category"]), ("na", "needs-hardware"), (e, src))
             self.assertEqual(row["observed"], {"result": "fail", "category": "lua-error"})
             self.assertEqual(row["first_error"], e)
-        # A flagged repo that passes, or fails for another reason, counts.
+        # Script variables that merely mention a device do not match.
+        for e, src in (
+            ("/x/a.lua:2: attempt to call a nil value (field 'midi_out')", None),
+            ("/x/a.lua:2: %s (local 'midi_out')" % nil, "  midi_out:note_on(60)"),
+            ("/x/midi-thing/a.lua:3: %s (local 'x')" % nil, "  x.y = 1"),
+            ("/x/a.lua:3: bad argument #1 to 'crow'", "  crow.output[1].volts = x"),  # not a nil index
+            ("enc: /x/a.lua:3: no hidden value", None),
+        ):
+            row = compat.finish_row("a__b", "b.lua", ("fail", "lua-error", e), [], src)
+            self.assertEqual(row["result"], "fail", (e, src))
+        # A passing repo, or a failure for another reason, counts.
         row = compat.finish_row("a__b", "b.lua", ("pass", None, None), [])
         self.assertEqual(row["result"], "pass")
         self.assertNotIn("observed", row)
-        row = compat.finish_row("a__b", "b.lua", ("fail", "lua-error", "/x/a.lua:1: attempt to index a nil value (local 'x')"), [])
-        self.assertEqual((row["result"], row["category"]), ("fail", "lua-error"))
         row = compat.finish_row("a__b", "b.lua", ("fail", "blank-screen", "final screen has 0 lit pixels"), [])
         self.assertEqual(row["result"], "fail")
+
+    def test_error_source_line(self):
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, "lib"))
+            with open(os.path.join(d, "lib", "x.lua"), "w") as f:
+                f.write("one\n  two = midi.devices[1].name\nthree\n")
+            e = "init: /h/dust/code/repo/lib/x.lua:2: attempt to index a nil value (field '?')"
+            self.assertEqual(compat.error_source_line(e, d, "repo"), "  two = midi.devices[1].name")
+            self.assertIsNone(compat.error_source_line(e, d, "other"))
+            self.assertIsNone(compat.error_source_line(e.replace(":2:", ":9:"), d, "repo"))
+            self.assertIsNone(compat.error_source_line(None, d, "repo"))
+        finally:
+            shutil.rmtree(d)
 
     def test_na_row(self):
         row = compat.na_row("a__b", "mod-only", "lib/mod.lua and no script")
@@ -204,6 +231,8 @@ class Repo(unittest.TestCase):
         self.write("lib/x.scx", b"whatever")
         self.write("bin/tool", b"\x7fELF\x02\x01\x01")
         self.write("lib/ok.txt", b"ELF is not at the start")
+        # lua-cjson only: morns bundles a macOS cjson (DESIGN §5.13), so it counts.
+        self.write("lib/cjson.so", b"\x7fELF\x02\x01\x01")
         self.assertEqual(compat.binaries(os.path.join(self.d, "src")), ["bin/tool", "lib/x.scx"])
 
     def test_is_mod(self):
@@ -240,10 +269,22 @@ class Safety(unittest.TestCase):
         self.assertEqual(env["TMPDIR"], "/s/tmp/")
 
     def test_sandbox_profile(self):
-        p = compat.sandbox_profile(["/a/scratch", '/b/q"x'])
+        p = compat.sandbox_profile(["/a/scratch", '/b/q"x'], ["/h/.config", "/h/.ssh"])
+        self.assertIn("(deny network*)", p)
+        self.assertIn('(deny file-read* (subpath "/h/.config") (subpath "/h/.ssh"))', p)
         self.assertIn("(deny file-write*)", p)
         self.assertIn('(subpath "/a/scratch")', p)
         self.assertIn('(subpath "/b/q\\"x")', p)
+
+
+class Secrets(unittest.TestCase):
+    def test_denied_reads(self):
+        d = compat.denied_reads(["/h", "/h"])
+        for sub in (".config", ".ssh", "Library", ".codex", ".local/share", ".local/state", ".aws",
+                    ".gnupg", ".netrc", ".git-credentials", ".docker", ".kube", ".claude"):
+            self.assertIn("/h/" + sub, d)
+        self.assertEqual(len(d), len(set(d)))
+        self.assertNotIn("/h/.cache", d)  # the engine's bundled tools live there
 
 
 class Pinning(unittest.TestCase):

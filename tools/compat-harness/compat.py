@@ -13,13 +13,14 @@ are fetched at the commit catalog.lock pins (with submodules) into
 ~/.cache/morns/catalog/<owner>__<repo>/; a cache dir at any other commit is
 fetched again. community.json (project names) comes from the pin there too.
 
-Before a run: a repo shipping ELF or .scx binaries is N/A `tier3-binary`; one
+Before a run: a repo shipping ELF (other than cjson.so) or .scx binaries is N/A `tier3-binary`; one
 with no script under the norns SELECT rule is N/A `mod-only` (it has
 lib/mod.lua) or `no-script`. Otherwise its files (minus .git and any symlink
 that is absolute or leaves the repo) go to <scratch>/root/dust/code/<name>/ and
 `morns-engine --headless --grid --inputs tests/inputs/compat-default.json`
-runs under sandbox-exec (writes only to the scratch dir and the repo's
-artifacts dir) with an allowlisted environment. Then:
+runs under sandbox-exec (no network, no reads of credential dirs under
+$HOME, writes only to the scratch dir and the repo's artifacts dir) with an
+allowlisted environment. Then:
   pass          init done within 10 s, ran to init + duration, no Lua error,
                 final screen >= 16 lit pixels
   crash         exit on a signal (or 128+sig)
@@ -31,7 +32,7 @@ artifacts dir) with an allowlisted environment. Then:
   early-exit    the engine exited (any code) before init + duration
   blank-screen  screen-final.png has < 16 lit pixels
 N/A after a run: engine-unavailable (a compat record for a whole engine) and
-needs-hardware (a failure whose error names crow/midi/hid or a device); the
+needs-hardware (a nil index/call on a norns device: see rules); the
 run's own outcome stays in `observed`.
 
 pass_rate = 100 * pass / (pass + fail), N/A excluded (Decision #135);
@@ -46,6 +47,7 @@ import concurrent.futures
 import datetime
 import json
 import os
+import pwd
 import re
 import shutil
 import signal
@@ -100,7 +102,7 @@ def repo_key(url):
 
 def binaries(repo_dir):
     """Tier 3 (DESIGN §8): files that are ELF binaries or named *.scx,
-    relative to repo_dir, sorted. .git and symlinks are skipped."""
+    relative to repo_dir, sorted. .git, symlinks and cjson.so are skipped."""
     found = []
     for dp, dns, fns in os.walk(repo_dir):
         dns[:] = [d for d in dns if d != ".git"]
@@ -109,6 +111,8 @@ def binaries(repo_dir):
             if os.path.islink(p):
                 continue
             rel = os.path.relpath(p, repo_dir)
+            if f == "cjson.so":  # lua-cjson: morns bundles a macOS build (DESIGN §5.13)
+                continue
             if f.endswith(".scx"):
                 found.append(rel)
                 continue
@@ -161,16 +165,37 @@ def engine_env(home, tmp):
     }
 
 
-def sandbox_profile(writable):
-    """A sandbox-exec profile: reads stay open, writes only below `writable`
-    (real paths) and to the usual /dev nodes."""
+# Credential and personal locations under a home dir that scripts may not read.
+SECRET_DIRS = (".config", ".ssh", "Library", ".codex", ".local/share", ".local/state", ".aws", ".gnupg",
+               ".netrc", ".git-credentials", ".docker", ".kube", ".claude", ".claude.json", ".npmrc",
+               ".pypirc", ".colima", ".gitconfig", ".zsh_history", ".bash_history")
+
+
+def denied_reads(homes):
+    """SECRET_DIRS below each home (deduplicated, in order)."""
+    out = []
+    for h in homes:
+        for d in SECRET_DIRS:
+            p = os.path.join(h, d)
+            if p not in out:
+                out.append(p)
+    return out
+
+
+def sandbox_profile(writable, unreadable=()):
+    """A sandbox-exec profile: no network at all (the headless engine opens no
+    sockets; its IPC is POSIX shm), no reads below `unreadable`, writes only
+    below `writable` (real paths) and to the usual /dev nodes."""
 
     def q(p):
         return '"%s"' % p.replace("\\", "\\\\").replace('"', '\\"')
 
     allow = " ".join("(subpath %s)" % q(p) for p in writable)
-    return (
-        "(version 1)\n(allow default)\n(deny file-write*)\n"
+    prof = "(version 1)\n(allow default)\n(deny network*)\n"
+    if unreadable:
+        prof += "(deny file-read* %s)\n" % " ".join("(subpath %s)" % q(p) for p in unreadable)
+    return prof + (
+        "(deny file-write*)\n"
         "(allow file-write* %s (literal \"/dev/null\") (literal \"/dev/zero\") (literal \"/dev/tty\")"
         ' (literal "/dev/dtracehelper") (subpath "/dev/fd"))\n' % allow
     )
@@ -181,9 +206,41 @@ def sandbox_profile(writable):
 _LOAD_ERR = re.compile(r"^\S+\.lua:\d+: ")
 _NOT_FOUND = re.compile(r"([^\s:]+): command not found")
 _AUDIO_STOP = re.compile(r"audio stop: frames=(\d+)")
-# A failure caused by absent hardware: the error message (paths stripped) names
-# crow, midi or hid, or a missing device.
-_DEVICE = re.compile(r"\b(crow|midi|hid)(\b|_)|\(field '(device|devices|dev)'\)|\bno (\w+ )?device", re.I)
+# A failure caused by absent hardware: a nil index or call (or an error inside
+# norns' own crow/midi/hid modules) whose message names a device field or
+# global, or whose source line uses the norns device API.
+_NIL = re.compile(r"attempt to (index|call) a nil value")
+_DEVICE_NAME = re.compile(r"\((field|global|upvalue|local) '(device|devices|crow|midi|hid)'\)")
+_DEVICE_API = re.compile(r"\b(crow\.|(midi|hid)\.(devices|vports|connect)\b|\.device\b)")
+_DEVICE_CORE = re.compile(r"/lua/core/(crow|midi|hid)[\w/]*\.lua:\d+: ")
+_ERR_AT = re.compile(r"/dust/code/([^/\s]+)/(\S+\.lua):(\d+): ")
+
+
+def device_failure(first_error, source_line=None):
+    e = first_error or ""
+    if _DEVICE_CORE.search(e):
+        return True
+    message = re.split(r"\S+\.lua:\d+: ", e)[-1]
+    if not _NIL.search(message):
+        return False
+    return bool(_DEVICE_NAME.search(message) or (source_line and _DEVICE_API.search(source_line)))
+
+
+def error_source_line(first_error, repo_dir, name):
+    """The repo's source line an error points at (<name>/<file>.lua:<n>), or None."""
+    m = _ERR_AT.search(first_error or "")
+    if not m or m.group(1) != name:
+        return None
+    path = os.path.join(repo_dir, m.group(2))
+    if not os.path.realpath(path).startswith(os.path.realpath(repo_dir) + os.sep):
+        return None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return None
+    n = int(m.group(3))
+    return lines[n - 1] if 0 < n <= len(lines) else None
 
 
 def lua_error(stdout, stderr):
@@ -253,17 +310,16 @@ def na_row(repo, category, first_error):
     return {"repo": repo, "script": None, "result": "na", "category": category, "first_error": first_error}
 
 
-def finish_row(repo, script, classification, compat):
+def finish_row(repo, script, classification, compat, source_line=None):
     """The report row of a run: its classification, or N/A (engine-unavailable,
     needs-hardware) with the run kept in `observed`."""
     row = {"repo": repo, "script": script}
     result, category, first_error = classification
     engines = [r.get("detail", "") for r in compat
                if r.get("category") == "engine-unavailable" and "." not in r.get("detail", "")]
-    message = re.split(r"\S+\.lua:\d+: ", first_error or "")[-1]
     if engines:
         row.update(result="na", category="engine-unavailable", first_error="engine " + ", ".join(engines))
-    elif result == "fail" and _DEVICE.search(message):
+    elif result == "fail" and device_failure(first_error, source_line):
         row.update(result="na", category="needs-hardware", first_error=first_error)
     else:
         row.update(result=result, category=category, first_error=first_error)
@@ -375,7 +431,8 @@ def run_engine(engine, root, script_path, out_dir, inputs, duration_frames, log_
     out_path, err_path = os.path.join(log_dir, "stdout.txt"), os.path.join(log_dir, "stderr.txt")
     tmp = os.path.join(scratch, "tmp")
     os.makedirs(tmp, exist_ok=True)
-    profile = sandbox_profile([os.path.realpath(scratch), os.path.realpath(log_dir)])
+    homes = [os.path.realpath(h) for h in (os.path.expanduser("~"), pwd.getpwuid(os.getuid()).pw_dir)]
+    profile = sandbox_profile([os.path.realpath(scratch), os.path.realpath(log_dir)], denied_reads(homes))
     cmd = [SANDBOX_EXEC, "-p", profile, engine, "--headless", "--root", root, "--script", script_path,
            "--out", out_dir, "--grid", "--inputs", inputs]
     start = time.monotonic()
@@ -465,7 +522,8 @@ def run_repo(entry, engine, inputs, duration_frames, artifacts):
                              duration_frames, art, scratch)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
-        row = finish_row(key, script, classify(run), run["compat"])
+        cls = classify(run)
+        row = finish_row(key, script, cls, run["compat"], error_source_line(cls[2], src, name))
         row["init_s"] = None if run["init_done_s"] is None else round(run["init_done_s"], 2)
         row["seconds"] = run["seconds"]
         if dropped:
@@ -724,11 +782,13 @@ def main(argv):
             "window": "the run ends at init + duration_frames: errors after the input window are not seen",
             "pass_rate": "100 * pass / (pass + fail); na rows excluded (Decision #135, ADR 0034)",
             "pass_rate_all_flagged_counted": "as pass_rate, with needs-hardware rows counted as fail",
-            "needs_hardware": "na only for a failed run whose first error names crow/midi/hid or a missing device",
-            "tier3_binary": "na: ships ELF or .scx files (DESIGN §8); cjson.so-only repos stay here until "
-                            "lua-cjson is bundled (§5.13)",
-            "sandbox": "sandbox-exec: writes only to the scratch root and the repo's artifacts dir; "
-                       "environment allowlist; symlinks that are absolute or leave the repo are dropped",
+            "needs_hardware": "na only for a failed run whose first error is a nil index/call on a norns device "
+                              "(field/global device, devices, crow, midi, hid; a source line using crow., "
+                              "midi./hid. devices/vports/connect or .device) or comes from lua/core/crow|midi|hid",
+            "tier3_binary": "na: ships ELF or .scx files (DESIGN §8); cjson.so is not counted (§5.13)",
+            "sandbox": "sandbox-exec: no network; no reads of credential dirs under $HOME (%s); writes only "
+                       "to the scratch root and the repo's artifacts dir; environment allowlist; symlinks that "
+                       "are absolute or leave the repo are dropped" % ", ".join(SECRET_DIRS),
         },
         "pass_rate": round(rate, 2),
         "pass_rate_all_flagged_counted": round(rate_all, 2),
