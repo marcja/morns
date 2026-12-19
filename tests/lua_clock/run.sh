@@ -133,7 +133,7 @@ else:
         errors.append("init beat %.6f vs counter %.6f s: want beat = 1.5 * s" % (b, s))
 if len(wakes) < 16:
     errors.append("%d sync wakes, want 16" % len(wakes))
-late_max = lua_max = 0
+late_max = lua_max = lua_missed = 0
 prev = None
 for i, called, beat, lua in wakes:
     frame = round(beat * 32000)
@@ -149,17 +149,28 @@ for i, called, beat, lua in wakes:
     late = frame - b
     late_max = max(late_max, late)
     lua_max = max(lua_max, lua * 48000 - frame)
-    if sys.argv[2] == "stalled" and late != 0:
+    if sys.argv[2] == "stalled" and late != 0 and round(called * 48000) >= b:
+        # Lua itself resumed the coroutine after this boundary, so it called
+        # clock.sync too late for it (upstream then wakes at once): a Lua
+        # stall, not the scheduler's. Counted, not failed.
+        lua_missed += 1
+    elif sys.argv[2] == "stalled" and late != 0:
         errors.append("stalled: wake %d at frame %d, boundary %d (%+d frames): want exact" % (i, frame, b, late))
     elif sys.argv[2] == "fast" and (late != 0 or lua * 48000 - frame > 1e-3):
         errors.append("--fast wake %d at frame %d, boundary %d, Lua at %.0f: want exact" % (i, frame, b, lua * 48000))
     elif not 0 <= late < 64:
         errors.append("wake %d at frame %d, boundary %d (%+d frames)" % (i, frame, b, late))
     prev = b
-print("ERR" if errors else "OK", late_max, "%.0f" % lua_max, "; ".join(errors[:4]))
+if sys.argv[2] == "stalled":
+    lua_max = "%.0f frames; %d sync(s) called after their boundary" % (lua_max, lua_missed)
+    if lua_missed > 4:
+        errors.append("%d of %d syncs called after their boundary, want at most 4" % (lua_missed, len(wakes)))
+else:
+    lua_max = "%.0f frames" % lua_max
+print("|".join(["ERR" if errors else "OK", str(late_max), lua_max, "; ".join(errors[:4])]))
 EOF
 )
-read -r verdict late_max lua_max detail <<<"$res"
+IFS='|' read -r verdict late_max lua_max detail <<<"$res"
 [ "$verdict" = OK ] || err "$1: clock.sync(1/4): $detail"
 if [ "$1" = stalled ]; then
   held=$(/usr/bin/grep -o 'held [0-9]* paced block(s) for a due clock event; [0-9]* cut off' "$tmp/$o.err")
@@ -178,7 +189,7 @@ if [ "$1" = stalled ]; then
 fi
 # Diagnostics: late scheduler wakes, a failed timer policy, driver xruns.
 /usr/bin/grep -E '^clock_scheduler:|audio stop' "$tmp/$o.err" | sed "s/^/lua_clock: $1: /"
-echo "lua_clock: $1: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max frames)"
+echo "lua_clock: $1: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max)"
 }
 check_sync paced
 check_sync stalled
