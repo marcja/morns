@@ -8,7 +8,10 @@ For each scenario it runs `morns-engine --bench-rt <scenario> --duration S
 --out <tmp>` (engine/platform/bench_rt.h: headless, no pacing, a 0.2 s
 warmup, then S seconds of timed blocks; default 10) and prints, in the
 bench/bench.py protocol, the metrics <scenario>.{median,p99,max}_pct: thread
-CPU time per block as a percent of the 1.333 ms budget at 48 kHz.
+CPU time per block as a percent of the 1.333 ms budget at 48 kHz, less the
+timer's own cost (clock.overhead_ns, also printed). Back to back at 100% duty
+on a warm thread: a best-case floor, not what a host's paced audio thread
+sees (bench_rt.h).
 
 Correctness: each scenario's first 2 s of output (the engine's audio.wav)
 must null against $BENCH_SUITE_GOLDEN_DIR/<scenario>.wav (tests/golden/rt/)
@@ -147,6 +150,9 @@ def main(argv):
                 die("%s: no result line from morns-engine: %s" % (s, p.stdout[:300]))
             for stat in ("median_pct", "p99_pct", "max_pct"):
                 print(json.dumps({"metric": "%s.%s" % (s, stat), "value": d[stat]}))
+            if s == scenarios[0]:
+                # The timer's own cost, already subtracted from every block.
+                print(json.dumps({"metric": "clock.overhead_ns", "value": d["overhead_ns"]}))
             wav = os.path.join(out, "audio.wav")
             gold = os.path.join(golden_dir, s + ".wav")
             if record:

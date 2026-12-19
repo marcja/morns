@@ -7,18 +7,28 @@
 // times each 64-frame block in thread CPU time:
 //   idle      nothing enabled (the mixer and softcut at their defaults)
 //   softcut6  buffer 1 holds 10 s of a 1 kHz sine at -12 dBFS; voices 1-6
-//             loop 0-10 s at rates 0.5, 0.75, 1, 1.25, 1.5 and 2
+//             loop 0-10 s at rates 0.5, 0.75, 1, 1.25, 1.5 and 2, from 9 s
+//             (so all but one cross the loop point within 2 s)
 //   mixfx     the same sine as the ADC input, monitored, through the reverb
 //             (monitor send) and the compressor
 //   all       softcut6 and mixfx at once, softcut also sent to the reverb
 // The run is a 0.2 s warmup (150 blocks, not timed) and then --duration
 // seconds (default 10) of timed blocks. stdout gets one JSON line:
 //   {"scenario": "<s>", "blocks": <timed blocks>, "median_pct": x,
-//    "p99_pct": x, "max_pct": x}
+//    "p99_pct": x, "max_pct": x, "overhead_ns": n}
 // each a block's thread CPU time as a percent of the 1.333 ms block period
-// (p99: nearest rank). With --out, <out>/audio.wav gets the first 2 s of the
-// output from frame 0 (warmup included): 48 kHz stereo 32-bit float with no
-// PEAK chunk, so two runs give the same file.
+// (p99: nearest rank), less overhead_ns, the median cost of an empty timed
+// interval measured before the run. The timed interval is the block process
+// with its push into the output ring (as in an engine run writing its WAV);
+// copying the ring into the capture happens after it.
+// With --out, <out>/audio.wav gets the first 2 s of the output from frame 0
+// (warmup included): 48 kHz stereo 32-bit float with no PEAK chunk, so two
+// runs give the same file.
+// What the numbers mean: blocks run back to back at 100% duty on a warm,
+// otherwise idle thread (caches and branch predictors primed by the block
+// before, no wake-up, no other plugin's work in between, no work interval).
+// That is the best case: a floor on the audio thread's cost per block, not
+// what a host's paced audio thread sees. A paced variant is separate work.
 // Belongs here: scenario setup, the timed loop, the statistics, the WAV.
 // Not here: the block process (-> rt/), golden comparison and the bench
 // protocol (-> bench/suites/rt/run).

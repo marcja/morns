@@ -7,14 +7,17 @@ Usage: just bench [suite] [--target <targets.json>] [--runs N] [--machine-id]
           selftest); default "all".
   --runs  repeats per suite (default 7; each metric is the median).
   --record-baseline  after the run, write every metric's median to this
-          machine's baseline file (below), keeping metrics already there that
-          from suites this run did not cover (a covered suite's metrics it no
-          longer emits are dropped), with the chip, core count, OS version, git
-          commit and whether the tree was dirty, date and the load average taken
-          before the run (record only
-          on a quiet machine, DESIGN 9.5; at a 1-minute load of 1.0 or more the
-          file says "provisional": true). Nothing is written if correctness
-          FAILs. Target verdicts still use the baseline from before the run.
+          machine's baseline file (below), keeping metrics already there from
+          suites this run did not cover (a covered suite's metrics it no
+          longer emits are dropped). The file has the chip, core count and OS
+          version, and per suite under "suites" its own provenance: git
+          commit, whether the tree was dirty, date and the load average taken
+          before the run (record only on a quiet machine, DESIGN 9.5; at a
+          1-minute load of 1.0 or more the suite's block says "provisional":
+          true). A file of the older shape (one provenance at the top level)
+          gets that provenance moved to the suites it keeps. Nothing is
+          written if correctness FAILs. Target verdicts still use the
+          baseline from before the run.
   --record-golden  the first run of each suite records its golden output
           instead of comparing against it (BENCH_RECORD_GOLDEN=1); the other
           runs compare against what it recorded. The only way goldens change
@@ -40,12 +43,18 @@ Targets file (bench/targets/*.json):
   {"suite": "...", "suite_args": [...],
    "metrics": {"<suite>.<scenario>.<stat>":
        {"op": "<=" | ">=", "limit": N, "noise": F,
-        "lower_than_baseline_pct": P}}}
+        "lower_than_baseline_pct": P, "regress_pct": R}}}
 Use "limit" for an absolute target, or "lower_than_baseline_pct" (op "<=": at
 least P% below baseline) / "higher_than_baseline_pct" (op ">=") for a relative
-one. Baselines: bench/baselines/<machine-id>.json = {"metrics": {name: N}}.
-A relative target without a baseline, or a target the suite did not produce,
-FAILs.
+one. "regress_pct" (DESIGN 9.4, "regressed beyond its noise band") adds a
+regression bound to either: op "<=" also needs the median <= baseline *
+(1 + R/100), op ">=" >= baseline * (1 - R/100); the stricter bound is the
+limit, and the NOISY rule applies to it as to any limit. The regression bound
+is left out (and the line says why) without a baseline, or when the metric's
+suite baseline is provisional, which does not gate (HARNESS). Baselines:
+bench/baselines/<machine-id>.json = {"suites": {suite: provenance},
+"metrics": {name: N}}. A relative target without a baseline, or a target the
+suite did not produce, FAILs.
 
 Output (the only thing printed besides errors), ending with RESULT:
   BENCH <name> = <value>   target <op> <limit>   PASS|FAIL|NOISY   (baseline <b>|no baseline, spread <s>)
@@ -71,6 +80,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_NOISE = 0.10
+PROVENANCE = ("git", "dirty", "date", "loadavg", "provisional")  # per suite in a baseline
 QUIET_LOADAVG = 1.0  # a baseline recorded at or above this 1-minute load is provisional
 SUITE_TIMEOUT = 600  # seconds per suite run; a hung suite exits 2
 
@@ -175,8 +185,8 @@ def fmt(x):
     return "%.4g" % x
 
 
-def effective_limit(spec, baseline):
-    """Return the numeric limit for a target spec, or None if it can't be computed."""
+def base_limit(spec, baseline):
+    """The limit of a target without its regression bound, or None."""
     if "limit" in spec:
         return float(spec["limit"])
     if baseline is None:
@@ -188,6 +198,32 @@ def effective_limit(spec, baseline):
     return None
 
 
+def effective_limit(spec, baseline, provisional=False):
+    """(limit or None, note): the target's limit with its "regress_pct" bound
+    when that applies, and a note on the bound for the output line."""
+    lim = base_limit(spec, baseline)
+    if "regress_pct" not in spec:
+        return lim, ""
+    pct = float(spec["regress_pct"])
+    if baseline is None:
+        return lim, "; regress +%g%%: no baseline" % pct
+    if provisional:
+        return lim, "; regress +%g%%: provisional baseline, not gated" % pct
+    up = spec.get("op", "<=") == "<="
+    r = baseline * (1 + pct / 100.0) if up else baseline * (1 - pct / 100.0)
+    if lim is None:
+        return r, "; regress %s%g%%" % ("+" if up else "-", pct)
+    return (min(lim, r) if up else max(lim, r)), "; limit %s, regress %s%g%%" % (fmt(lim), "+" if up else "-", pct)
+
+
+def suite_provisional(doc, name):
+    """Whether the baseline of metric name's suite is provisional."""
+    block = doc.get("suites", {}).get(name.split(".", 1)[0])
+    if isinstance(block, dict):
+        return bool(block.get("provisional", False))
+    return bool(doc.get("provisional", False))
+
+
 def record_baseline(path, mid, sha, loadavg, medians, suites):
     """Merge medians into the baseline file at path, with the machine's details.
     Metrics of the suites just run that they no longer emit are dropped."""
@@ -195,13 +231,23 @@ def record_baseline(path, mid, sha, loadavg, medians, suites):
     metrics = {k: v for k, v in old.get("metrics", {}).items()
                if not any(k.startswith(s + ".") for s in suites)}
     metrics.update(medians)
+    kept = sorted({k.split(".", 1)[0] for k in metrics} - set(suites))
+    blocks = {k: v for k, v in old.get("suites", {}).items() if k in kept}
+    # The older shape: one provenance at the top level, for every suite in it.
+    legacy = {k: old[k] for k in PROVENANCE if k in old}
+    for s in kept:
+        if s not in blocks:
+            blocks[s] = dict(legacy) if legacy else {k: "unknown" for k in PROVENANCE}
     dirty = run_cmd(["git", "-C", ROOT, "status", "--porcelain"]) != ""
+    for s in suites:
+        blocks[s] = {"git": sha, "dirty": dirty,
+                     "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                     "loadavg": [round(x, 2) for x in loadavg],
+                     # Not quiet (DESIGN 9.5): 1-minute load at the start of 1.0 or more.
+                     "provisional": loadavg[0] >= QUIET_LOADAVG}
     chip, cores, osv = machine_info()
     doc = {"machine_id": mid, "chip": chip, "cores": cores, "os": osv,
-           "loadavg": [round(x, 2) for x in loadavg],
-           "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "git": sha, "dirty": dirty,
-           # Not quiet (DESIGN 9.5): 1-minute load average at the start of 1.0 or more.
-           "provisional": loadavg[0] >= QUIET_LOADAVG,
+           "suites": {k: blocks[k] for k in sorted(blocks)},
            "metrics": {k: round(metrics[k], 3) for k in sorted(metrics)}}
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -266,7 +312,8 @@ def main(argv):
         details.append(detail)
 
     base_path = os.path.join(os.environ.get("BENCH_BASELINES_DIR") or os.path.join(ROOT, "bench", "baselines"), mid + ".json")
-    baselines = load_json(base_path, "baseline").get("metrics", {}) if os.path.exists(base_path) else {}
+    base_doc = load_json(base_path, "baseline") if os.path.exists(base_path) else {}
+    baselines = base_doc.get("metrics", {})
 
     lines, results, failed, noisy = [], {}, 0, 0
     for name in sorted(set(samples) | set(tmetrics)):
@@ -277,7 +324,7 @@ def main(argv):
             op = spec.get("op", "<=")
             if op not in ("<=", ">="):
                 die("bad op %r for %s" % (op, name))
-            lim = effective_limit(spec, base)
+            lim, _ = effective_limit(spec, base, suite_provisional(base_doc, name))
             lines.append("BENCH %s = missing   target %s %s   FAIL   (metric not produced by suite)" % (name, op, fmt(lim) if lim is not None else "?"))
             failed += 1
             continue
@@ -291,8 +338,9 @@ def main(argv):
             if op not in ("<=", ">="):
                 die("bad op %r for %s" % (op, name))
             status = "PASS"
-            limit = effective_limit(spec, base)
+            limit, note = effective_limit(spec, base, suite_provisional(base_doc, name))
             tdesc = "%s %s" % (op, fmt(limit) if limit is not None else "?")
+            bdesc += note
             if limit is None:
                 status = "FAIL"
             elif min(vals) <= limit <= max(vals) and rel > float(spec.get("noise", DEFAULT_NOISE)):

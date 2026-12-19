@@ -4,13 +4,13 @@
   "cores": 10,
   "os": "macos-27.2.1",
   "loadavg": [
-    2.88,
-    3.03,
-    2.9
+    1.39,
+    2.66,
+    3.5
   ],
-  "date": "2026-12-19T22:13:26Z",
-  "git": "633b7c6",
-  "dirty": false,
+  "date": "2026-12-18T05:14:28Z",
+  "git": "2507d26",
+  "dirty": true,
   "provisional": true,
   "metrics": {
     "bridge.wake.mach_sem.h128.join.load.max_us": 49.791,
@@ -222,18 +222,6 @@
     "bridge.xruns_per_10k.spin.h512.wi.idle": 0.0,
     "bridge.xruns_per_10k.spin.h64.join.idle": 0.0,
     "bridge.xruns_per_10k.spin.h64.nowi.idle": 0.0,
-    "bridge.xruns_per_10k.spin.h64.wi.idle": 0.0,
-    "rt.all.max_pct": 7.875,
-    "rt.all.median_pct": 1.306,
-    "rt.all.p99_pct": 2.225,
-    "rt.idle.max_pct": 2.237,
-    "rt.idle.median_pct": 0.184,
-    "rt.idle.p99_pct": 0.206,
-    "rt.mixfx.max_pct": 3.872,
-    "rt.mixfx.median_pct": 0.444,
-    "rt.mixfx.p99_pct": 0.944,
-    "rt.softcut6.max_pct": 7.531,
-    "rt.softcut6.median_pct": 1.009,
-    "rt.softcut6.p99_pct": 1.778
+    "bridge.xruns_per_10k.spin.h64.wi.idle": 0.0
   }
 }

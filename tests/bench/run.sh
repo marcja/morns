@@ -120,12 +120,18 @@ b = json.load(open(sys.argv[1]))
 m = b["metrics"]
 assert m["selftest.alpha.value"] == 10 and m["selftest.beta.value"] == 20, m
 assert m["other.suite.metric"] == 7, m
-for k in ("machine_id", "chip", "cores", "os", "loadavg", "date", "git", "dirty"):
+for k in ("machine_id", "chip", "cores", "os", "suites"):
     assert k in b, k
+assert "git" not in b and "provisional" not in b, b  # provenance is per suite (#126)
 assert isinstance(b["cores"], int) and b["cores"] > 0, b["cores"]
-assert isinstance(b["dirty"], bool), b["dirty"]
-assert b["provisional"] == (b["loadavg"][0] >= 1.0), b
-assert len(b["loadavg"]) == 3, b["loadavg"]
+p = b["suites"]["selftest"]
+for k in ("loadavg", "date", "git", "dirty", "provisional"):
+    assert k in p, k
+assert isinstance(p["dirty"], bool), p["dirty"]
+assert p["provisional"] == (p["loadavg"][0] >= 1.0), p
+assert len(p["loadavg"]) == 3, p["loadavg"]
+# A suite kept from a file with no provenance at all is marked unknown.
+assert b["suites"]["other"] == {k: "unknown" for k in ("git", "dirty", "date", "loadavg", "provisional")}, b
 PY
 out=$(bench selftest --target bench/targets/selftest-pass.json) || err "run after recording failed"
 printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value += .*\(baseline 10,' || err "recorded baseline not used: $out"
@@ -148,6 +154,50 @@ mk cfalse2 --correctness false
 cp "$tmp/baselines/$mid.json" "$tmp/before.json"
 python3 -B bench/bench.py selftest --target "$tmp/cfalse2.json" --record-baseline >/dev/null 2>&1
 cmp -s "$tmp/before.json" "$tmp/baselines/$mid.json" || err "baseline recorded from an incorrect run"
+
+# An older baseline file (one provenance at the top level) has it moved to
+# the suites it keeps; the suite just recorded gets its own (#126).
+cat > "$tmp/baselines/$mid.json" <<'JSON'
+{"git": "abc1234", "dirty": true, "date": "2026-12-18T05:14:28Z", "loadavg": [1.39, 2.66, 3.5],
+ "provisional": true, "metrics": {"bridge.x.p99_us": 40, "selftest.alpha.value": 9}}
+JSON
+bench selftest --record-baseline >/dev/null 2>&1 || err "--record-baseline over an old-shape file failed"
+python3 -B - "$tmp/baselines/$mid.json" <<'PY' || err "old-shape baseline not migrated: $(cat "$tmp/baselines/$mid.json")"
+import json, sys
+b = json.load(open(sys.argv[1]))
+assert "git" not in b, b
+assert b["suites"]["bridge"] == {"git": "abc1234", "dirty": True, "date": "2026-12-18T05:14:28Z",
+                                 "loadavg": [1.39, 2.66, 3.5], "provisional": True}, b
+assert b["suites"]["selftest"]["git"] != "abc1234", b
+assert b["metrics"]["bridge.x.p99_us"] == 40 and b["metrics"]["selftest.alpha.value"] == 10, b
+PY
+
+# regress_pct (#126): an absolute limit plus a bound relative to the baseline;
+# the stricter one applies. A 2x regression fails even far inside the limit.
+cat > "$tmp/reg.json" <<'JSON'
+{"metrics": {"selftest.alpha.value": {"op": "<=", "limit": 15, "regress_pct": 25}}}
+JSON
+# regbase <value> <provisional>: the selftest suite's baseline.
+regbase() { printf '{"suites": {"selftest": {"provisional": %s}}, "metrics": {"selftest.alpha.value": %s}}\n' "$2" "$1" > "$tmp/baselines/$mid.json"; }
+regbase 5 false
+out=$(bench selftest --target "$tmp/reg.json" 2>&1); rc=$?
+[ $rc = 1 ] || err "2x regression (10 vs baseline 5) exited $rc, want 1: $out"
+printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value = 10 +target <= 6\.25 +FAIL +\(baseline 5; limit 15, regress \+25%, spread' || err "regression line wrong: $out"
+regbase 9 false
+out=$(bench selftest --target "$tmp/reg.json" 2>&1) || err "11% over baseline should pass a 25% bound: $out"
+# A provisional suite baseline does not gate: only the absolute limit applies.
+regbase 5 true
+out=$(bench selftest --target "$tmp/reg.json" 2>&1) || err "regression vs a provisional baseline should not gate: $out"
+printf '%s\n' "$out" | /usr/bin/grep -q 'provisional baseline, not gated' || err "provisional note missing: $out"
+# No baseline: the absolute limit only.
+rm -f "$tmp/baselines/$mid.json"
+out=$(bench selftest --target "$tmp/reg.json" 2>&1) || err "regress_pct without a baseline should use the limit: $out"
+# Straddling the regression bound with a wide spread is NOISY (ADR 0027).
+echo '{"suite_args": ["--spread", "0.5"], "metrics": {"selftest.alpha.value": {"op": "<=", "limit": 99, "regress_pct": 25, "noise": 0.05}}}' > "$tmp/regn.json"
+regbase 8 false
+out=$(bench selftest --target "$tmp/regn.json" 2>&1) || err "straddled regression bound should be NOISY, not FAIL: $out"
+printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value = .* NOISY ' || err "straddled regression bound not NOISY: $out"
+rm -f "$tmp/baselines/$mid.json"
 
 # Goldens (ticket #126): bench.py exports BENCH_SUITE_GOLDEN_DIR
 # (<BENCH_GOLDEN_DIR or tests/golden>/<suite>) and BENCH_RECORD_GOLDEN (1 on
