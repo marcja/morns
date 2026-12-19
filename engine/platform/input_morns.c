@@ -103,10 +103,26 @@ static void trace(const char* fmt, ...) {
     pthread_mutex_unlock(&g_trace_lock);
 }
 
+// Diagnostics (#151): the last post, for a handler that runs a block late.
+static _Atomic uint64_t g_post_t;
+static _Atomic int64_t g_post_frame;
+
 void morns_input_trace_lua(const char* type, int n, int v) {
     if (atomic_load(&g_frame0) < 0)
         return;
     const bool key = strcmp(type, "key") == 0;
+    const int64_t pf = atomic_load(&g_post_frame);
+    const int64_t hf = now_frame();
+    if (hf - pf >= MORNS_AUDIO_BLOCK) {
+        mach_timebase_info_data_t tb;
+        mach_timebase_info(&tb);
+        fprintf(stderr,
+                "input:morns: late handler: %s posted at frame %lld, handled at %lld, %.2f ms "
+                "after the post\n",
+                type, (long long)pf, (long long)hf,
+                (double)(mach_absolute_time() - atomic_load(&g_post_t)) * tb.numer / tb.denom /
+                    1e6);
+    }
     trace("\"frame\":%lld,\"src\":\"lua\",\"type\":\"%s\",\"n\":%d,\"%s\":%d",
           (long long)now_frame(), type, n, key ? "z" : "d", v);
 }
@@ -201,6 +217,8 @@ static void deliver(const struct morns_input_event* e) {
               fr, at, e->x, e->y, e->z);
         break;
     }
+    atomic_store(&g_post_frame, now_frame());
+    atomic_store(&g_post_t, mach_absolute_time());
     event_post(event_custom_new(&g_event_ops, (void*)e, NULL));
 }
 

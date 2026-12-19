@@ -128,7 +128,7 @@ trace_ok() {
     OK*) echo "engine_inputs: $1: worst latency ${res#OK } frames" ;;
     *) err "$1: $res"
       # Diagnostics (#151): the late-post wake history and the driver's xruns.
-      [ -n "${4:-}" ] && /usr/bin/grep -h '^input:morns: late\|audio stop' "$4" | sed 's/^/engine_inputs:   /' ;;
+      [ -n "${4:-}" ] && /usr/bin/grep -h '^input:morns: late\|audio stop\|^clock_scheduler:\|^metro:' "$4" | sed 's/^/engine_inputs:   /' ;;
   esac
 }
 
