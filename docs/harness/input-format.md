@@ -76,8 +76,8 @@ Validation follows drive.py rule for rule. Three M1 rules are added: `sample_rat
 48000, and `frame` and `duration_frames` must be at most 2^53. Strings must not contain
 `\u0000`. An invalid file exits 2.
 
-Frames come from the engine's sample counter, not wall time. Frame 0 is the counter when
-`init()` returns. The run lasts `duration_frames` (or `--duration`) from that moment. A key or
+Frames come from the engine's sample counter, not wall time. Frame 0 is the first 64-frame
+block boundary after `init()` returns. The run lasts `duration_frames` (or `--duration`) from that moment. A key or
 enc event is delivered at the first 64-frame block boundary at or after its frame. With
 `--fast`, the driver waits for each handler, so the `lua` frame stays in the delivery block.
 

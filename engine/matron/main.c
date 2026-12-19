@@ -303,7 +303,11 @@ int main(int argc, char** argv) {
     if (w_morns_load_script(cli.script))
         return 1;
     event_handle_pending();
-    const int64_t init_frame = morns_audio_loop_frames(); // frame 0 of --inputs
+    // Frame 0 of --inputs: the first block boundary after init() returned.
+    // The counter still reads the boundary the current block started from,
+    // so an event at frame 0 gets a whole block to reach its handler, as
+    // every later event does, instead of whatever is left of this one.
+    const int64_t init_frame = morns_audio_loop_frames() + MORNS_AUDIO_BLOCK;
     // Inputs first: --fast must see the first event's due frame before it
     // runs unpaced.
     if (cli.inputs)

@@ -20,14 +20,16 @@
 // <out>/trace.jsonl gets drive.py's records: {"src":"driver","scheduled"} as
 // an event is posted, {"src":"lua"} as the handler is called (weaver.c for
 // key and enc, the screen event here), and start/end brackets. Frames are
-// sample-counter frames since init() returned. Without --out there is no
-// trace and screen events are skipped.
+// sample-counter frames since frame 0 (the first block boundary after init()
+// returned). Without --out there is no trace and screen events are skipped.
 #include <lauxlib.h>
 #include <lua.h>
 #include <mach/mach.h>
+#include <mach/mach_time.h>
 #include <mach/semaphore.h>
 #include <pthread.h>
 #include <pthread/qos.h>
+#include <sched.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -50,7 +52,7 @@ static semaphore_t g_sem;
 static atomic_bool g_sem_made;
 static atomic_bool g_stop;
 static atomic_bool g_thread_running;
-static _Atomic int64_t g_frame0 = -1; // counter when init() returned
+static _Atomic int64_t g_frame0 = -1; // counter at frame 0 of the file
 
 static pthread_mutex_t g_trace_lock = PTHREAD_MUTEX_INITIALIZER;
 static FILE* g_trace;
@@ -187,11 +189,25 @@ static void deliver(const struct morns_input_event* e) {
 // signal at once); further away it waits for the hook's signal, with a 10 ms
 // backstop. A run that ends before due (the last block can be short) leaves
 // it waiting at that rate until morns_destroy stops it.
+static uint64_t g_spin_ticks; // 300 us in mach ticks, set by setup
+
 static bool wait_for(int64_t due) {
     while (!atomic_load(&g_stop)) {
         const int64_t now = morns_audio_loop_frames();
         if (now >= due)
             return true;
+        if (due - now <= MORNS_AUDIO_BLOCK) {
+            // The hook has signalled and its counter store follows within
+            // microseconds. Yield for up to 300 us rather than sleep: a short
+            // timed wait can overshoot a whole block on a loaded or virtual
+            // Mac (CI), which made deliveries one block late.
+            const uint64_t until = mach_absolute_time() + g_spin_ticks;
+            while (morns_audio_loop_frames() < due && mach_absolute_time() < until &&
+                   !atomic_load(&g_stop))
+                sched_yield();
+            if (morns_audio_loop_frames() >= due)
+                return true;
+        }
         mach_timespec_t ts = {0, due - now <= MORNS_AUDIO_BLOCK ? 100000 : 10000000};
         semaphore_timedwait(g_sem, ts);
     }
@@ -237,6 +253,9 @@ static int morns_setup(matron_io_t* io) {
         return -1;
     }
     atomic_store(&g_sem_made, true);
+    mach_timebase_info_data_t tb;
+    mach_timebase_info(&tb);
+    g_spin_ticks = 300000ull * tb.denom / tb.numer;
     morns_input_hook_set_semaphore(g_sem);
     if (!morns_audio_loop_add_hook(morns_input_hook_block, NULL)) {
         fprintf(stderr, "input:morns: cannot add the block hook\n");

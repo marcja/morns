@@ -27,7 +27,7 @@ enum morns_input_type {
 };
 
 struct morns_input_event {
-    int64_t frame; // frames after init() returned
+    int64_t frame; // frames after the first block boundary after init()
     enum morns_input_type type;
     int n, v;        // enc: n, d; key: n, z
     int x, y, z;     // grid

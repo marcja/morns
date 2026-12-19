@@ -30,7 +30,8 @@ int morns_time_source_start(double duration_s, bool fast);
 // loop start. Until init_done the run is then unbounded.
 void morns_time_source_limit_from_init(void);
 
-// main.c calls this once init() is done, with the counter at that moment.
+// main.c calls this once init() is done, with frame 0 of --inputs (the next
+// block boundary).
 // With --fast the driver is paced until then, so init() runs near the start
 // of the counter, and runs back to back after. With --inputs, --fast also
 // never runs a block past a due input event until its handler has run
