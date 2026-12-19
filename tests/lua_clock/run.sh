@@ -182,4 +182,30 @@ echo "lua_clock: 32 metros at 10 ms: $lo..$hi ticks in 1 s"
 n=$(/usr/bin/grep -c '"category":"fast-metro-unsupported"' "$tmp/mfast/compat.jsonl" 2>/dev/null)
 [ "${n:-0}" = 1 ] || err "--fast metro: ${n:-0} fast-metro-unsupported compat records, want 1"
 
+# A script without metros logs none (the core metros are not the script's).
+"$bin" --headless --root "$tmp/root" --script "$fx/no_metro.lua" --duration 0.5 --fast \
+  --out "$tmp/nfast" >"$tmp/nfast.out" 2>"$tmp/nfast.err" </dev/null
+n=$(/usr/bin/grep -c '"category":"fast-metro-unsupported"' "$tmp/nfast/compat.jsonl" 2>/dev/null)
+[ "${n:-0}" = 0 ] || err "--fast, no script metro: ${n} fast-metro-unsupported compat records, want 0"
+
+# (f) A clock.sleep(0) spinner cannot hold the --fast driver: each block waits
+# only for events due when its wait began. The run stays fast and a
+# clock.sleep(0.5) beside the spinner wakes on its deadline frame, as paced.
+for mode in paced fast; do
+  t0=$(python3 -I -c 'import time; print(time.time())')
+  if [ "$mode" = fast ]; then run "spin_$mode" spin 1 --fast; else run "spin_$mode" spin 1; fi
+  secs=$(python3 -I -c "import time; print('%.1f' % (time.time() - $t0))")
+  line=$(/usr/bin/grep '^SPIN-SLEEP ' "$tmp/spin_$mode.out")
+  late=$(echo "${line:-x 0 99}" | python3 -I -c "
+import sys
+_, before, woke = sys.stdin.read().split()
+print('%.1f' % abs((float(woke) - float(before) - 0.5) * 48000))")
+  [ -n "$line" ] && [ "$late" = 0.0 ] || err "$mode spinner: clock.sleep(0.5) woke ${late} frames late, want 0"
+  if [ "$mode" = fast ]; then
+    python3 -I -c "import sys; sys.exit(0 if float('$secs') < 5 else 1)" ||
+      err "--fast spinner: a 1 s run took ${secs} s of wall time, want < 5"
+  fi
+  echo "lua_clock: $mode spinner: clock.sleep(0.5) +$late frames, run took ${secs} s"
+done
+
 if [ $fail = 0 ]; then echo "lua_clock: PASS"; else exit 1; fi

@@ -8,8 +8,9 @@
 // is current, checked under the metro's lock, so no tick is posted after
 // metro_stop returns, and a restart never races the old thread. The sleeper's
 // lock replaces the stage and status mutexes. Under --fast, metros stay on
-// wall time while the counter runs free: the first metro_start logs a
-// fast-metro-unsupported compat record (gating --fast on metros: follow-up).
+// wall time while the counter runs free: the first start of a script metro
+// (not the core menu/screen ones) logs a fast-metro-unsupported compat record (gating --fast on
+// metros: follow-up).
 /*
  * metro.c
  *
@@ -90,7 +91,8 @@ void metro_start(int idx, double seconds, int count, int stage) {
     if ((idx >= 0) && (idx < MAX_NUM_METROS_OK)) {
         struct metro* t = &metros[idx];
         static bool fast_logged = false; // morns: Lua thread only
-        if (morns_time_source_fast() && !fast_logged) {
+        // Script metros only (ids 1-30 in Lua): the menu and screen use 31-36.
+        if (morns_time_source_fast() && !fast_logged && idx < 30) {
             fast_logged = true;
             morns_compat_log(
                 "fast-metro-unsupported",
