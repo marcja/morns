@@ -87,6 +87,9 @@ fi
 # --script-file (#150): a script that is not in the image runs and draws.
 bash "$run" --script-file "$root/tests/screen/fixtures/draw.lua" --screenshot "$out/draw.png" && test -s "$out/draw.png" \
   || err "--script-file draw.lua did not produce $out/draw.png"
+# A script file named like an installed script is refused before it runs (exit 2).
+mkdir -p "$tmpd/awake" && echo 'function init() end' > "$tmpd/awake/awake.lua" && chmod 600 "$tmpd/awake/awake.lua"
+bash "$run" --script-file "$tmpd/awake/awake.lua" --screenshot "$out/shadow.png" >/dev/null 2>&1; [ $? = 2 ] || err "--script-file awake.lua (installed name) did not exit 2"
 # Scripted run (#27, the ticket's done-when).
 if bash "$run" awake --inputs "$root/tests/inputs/smoke.json" --out "$out/awake" \
   && test -s "$out/awake/trace.jsonl" && test -s "$out/awake/audio.wav" \

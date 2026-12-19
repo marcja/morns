@@ -123,6 +123,11 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   bash "$qr" --summary IMAGE reference-norns-build -- bash "$0" --make-image || exit 1
 fi
 
+# shellcheck disable=SC2086
+if [ -n "$sfile" ] && ! docker run --rm --entrypoint test $pflag "$image" ! -e "/home/we/dust/code/$script"; then
+  echo "REFNORNS: FAIL $script is already installed in the image; rename the script file" >&2
+  exit 2
+fi
 logs="$root/out/logs/reference-norns/$script"
 rm -rf "$logs"; mkdir -p "$logs" || exit 2
 inpng=/tmp/screen.png
@@ -138,13 +143,14 @@ else
   # shellcheck disable=SC2086
   cid=$(docker create $pflag "$image" "$script" "$inpng") || exit 1
 fi
-trap 'docker rm -f "$cid" >/dev/null 2>&1; [ -z "${stage:-}" ] || rm -rf "$stage"' EXIT INT TERM
+trap 'docker rm -f "$cid" >/dev/null 2>&1; [ -z "${stage:-}" ] || rm -rf "$stage"' EXIT
+trap 'exit 130' INT TERM
 if [ -n "$sfile" ]; then
   # Stage dust/code/<name>/ on the host, then copy it into the (unstarted) container.
   stage=$(mktemp -d "${TMPDIR:-/tmp}/refnorns.XXXXXX") && mkdir "$stage/$script" || exit 1
   ok=0
-  if [ -z "$sdir" ] || cp -R "$sdir/." "$stage/$script/"; then
-    cp "$sfile" "$stage/$script/$script.lua" && docker cp "$stage/$script" "$cid:/home/we/dust/code/" >/dev/null && ok=1
+  if [ -z "$sdir" ] || cp -RL "$sdir/." "$stage/$script/"; then
+    cp -L "$sfile" "$stage/$script/$script.lua" && chmod -R a+rX "$stage" && docker cp "$stage/$script" "$cid:/home/we/dust/code/" >/dev/null && ok=1
   fi
   [ $ok = 1 ] || { echo "REFNORNS: FAIL cannot install $sfile" >&2; exit 1; }
 fi

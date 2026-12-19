@@ -256,7 +256,9 @@ else
   ref="$tmp/ref.png"
   if bash "$repo/tools/reference-norns/run.sh" --script-file "$here/fixtures/draw.lua" --screenshot "$ref" >"$tmp/ref.log" 2>&1 \
     && [ -s "$ref" ]; then
-    if python3 -I "$cmp" "$tmp/o1/screen-final.png" "$ref" --max-diff 1 --max-frac 0.005 >"$tmp/cmp.txt" 2>&1; then
+    if blank "$ref"; then
+      err "reference: the reference norns screen is blank"
+    elif python3 -I "$cmp" "$tmp/o1/screen-final.png" "$ref" --max-diff 1 --max-frac 0.005 >"$tmp/cmp.txt" 2>&1; then
       pass "reference norns ($(cat "$tmp/cmp.txt"))"
     else
       err "reference: morns differs from reference norns: $(cat "$tmp/cmp.txt")"
