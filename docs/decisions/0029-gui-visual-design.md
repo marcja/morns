@@ -1,6 +1,6 @@
 # 0029. Final GUI visual design; GUI-SPEC.md is the renderer spec
 
-- Status: Proposed (decided by Marc in the GUI design review on 2026-12-17; Marc flips it to Accepted on merge)
+- Status: Accepted (decided by Marc in the GUI design review on 2026-12-17)
 - Supersedes in part: 0018 (the "deliberately plain" v1 renderer; the view model / renderer split stands)
 - Date: 2026-12-17
 - Decided by: Marc
