@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-6ab8",
+  "ticket": "gui-design",
+  "time": "2026-12-19T04:18:00Z",
+  "kind": "wrong-assumption",
+  "what": "Removing a worktree made by just worktree-init: git worktree remove refuses worktrees with submodules; running git submodule deinit --all inside the worktree then cleared submodule.* from the shared .git/config, so the main checkout's submodules showed uninitialized and just check failed (submodules).",
+  "cost": "One failed just check (~2 min) plus diagnosis; checkouts and .git/modules were untouched.",
+  "cause": "Worktrees share .git/config; submodule deinit edits it repo-wide. No just recipe or doc covers removing a worktree.",
+  "fix": "Restored with git submodule init in the main checkout. Proposed: a just worktree-remove recipe that rm -rf's a clean, merged worktree and runs git worktree prune, never deinit."
+}
