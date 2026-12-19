@@ -188,7 +188,7 @@ static bool clock_scheduler_event_due(const clock_scheduler_event_t* event, doub
 // A sleep with no time to wait is not due before the next block, and no event
 // at a frame this poll found it not due at. A sync's frame comes from the tempo now; an
 // early estimate only costs the driver one more poll.
-static void clock_scheduler_update_next_due(double clock_time, double clock_beat) {
+static void clock_scheduler_update_next_due(double clock_time, double clock_beat, bool poll) {
     const double tempo = clock_get_tempo();
     const double beat_duration = tempo > 0 ? 60.0 / tempo : INFINITY;
     const int64_t now = llround(clock_time * 48000.0);
@@ -211,7 +211,7 @@ static void clock_scheduler_update_next_due(double clock_time, double clock_beat
                 frame = after; // the next block
             }
         }
-        if (frame <= now) {
+        if (poll && frame <= now) {
             frame = now + 1; // not due at this poll's frame
         }
         if (frame < next) {
@@ -219,6 +219,17 @@ static void clock_scheduler_update_next_due(double clock_time, double clock_beat
         }
     }
     atomic_store(&clock_scheduler_next_due_frame, next);
+}
+
+// morns: a schedule call holds the driver at the next block until it has
+// published the new event's frame (#160): otherwise a driver catching up could
+// pass the event's boundary between the call reading the counter and the
+// publication. With clock_scheduler_events_lock held.
+static void clock_scheduler_arm_hold(void) {
+    const int64_t next = llround(clock_get_system_time() * 48000.0) + 1;
+    if (next < atomic_load(&clock_scheduler_next_due_frame)) {
+        atomic_store(&clock_scheduler_next_due_frame, next);
+    }
 }
 
 // morns: the paced hold (#160), on the audio driver thread: lock-free.
@@ -397,7 +408,7 @@ static void* clock_scheduler_tick_thread_run(void* p) {
             };
         }
 
-        clock_scheduler_update_next_due(clock_time, clock_beat); // morns: paced hold
+        clock_scheduler_update_next_due(clock_time, clock_beat, true); // morns: paced hold
         pthread_mutex_unlock(&clock_scheduler_events_lock);
 
         prev_time = clock_time;
@@ -469,6 +480,7 @@ void clock_scheduler_join() {
 
 bool clock_scheduler_schedule_sync(int thread_id, double sync_beat, double sync_beat_offset) {
     pthread_mutex_lock(&clock_scheduler_events_lock);
+    clock_scheduler_arm_hold(); // morns
 
     double clock_beat = clock_get_beats();
     clock_scheduler_event_t* event = clock_scheduler_find_event(thread_id);
@@ -501,7 +513,7 @@ bool clock_scheduler_schedule_sync(int thread_id, double sync_beat, double sync_
             event->type = CLOCK_SCHEDULER_EVENT_SYNC;
         }
 
-        clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats()); // morns
+        clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
         pthread_mutex_unlock(&clock_scheduler_events_lock);
         // morns: re-plan a timer wait (see clock_scheduler_gen).
         atomic_fetch_add(&clock_scheduler_gen, 1);
@@ -511,12 +523,14 @@ bool clock_scheduler_schedule_sync(int thread_id, double sync_beat, double sync_
         return true;
     }
 
+    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
     return false;
 }
 
 bool clock_scheduler_schedule_sleep(int thread_id, double seconds) {
     pthread_mutex_lock(&clock_scheduler_events_lock);
+    clock_scheduler_arm_hold(); // morns
 
     double clock_time = clock_get_system_time();
     clock_scheduler_event_t* event = clock_scheduler_find_event(thread_id);
@@ -530,7 +544,7 @@ bool clock_scheduler_schedule_sleep(int thread_id, double seconds) {
         event->sleep_clock_time = clock_time + seconds;
         event->type = CLOCK_SCHEDULER_EVENT_SLEEP;
 
-        clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats()); // morns
+        clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
         pthread_mutex_unlock(&clock_scheduler_events_lock);
         // morns: re-plan a timer wait (see clock_scheduler_gen).
         atomic_fetch_add(&clock_scheduler_gen, 1);
@@ -540,6 +554,7 @@ bool clock_scheduler_schedule_sleep(int thread_id, double seconds) {
         return true;
     }
 
+    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
     return false;
 }
@@ -554,7 +569,7 @@ void clock_scheduler_clear(int thread_id) {
         }
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats()); // morns
+    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
 }
 
@@ -566,7 +581,7 @@ void clock_scheduler_clear_all() {
         clock_scheduler_events[i].thread_id = -1;
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats()); // morns
+    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
 }
 
@@ -586,7 +601,7 @@ void clock_scheduler_reschedule_sync_events() {
         }
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats()); // morns
+    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
 }
 
@@ -603,6 +618,6 @@ void clock_scheduler_reset_sync_events() {
         }
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats()); // morns
+    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
 }
