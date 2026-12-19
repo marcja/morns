@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-41f5",
+  "ticket": 165,
+  "time": "2026-12-19T21:06:17Z",
+  "kind": "tooling",
+  "what": "sample <pid> and lldb -p <pid> could not attach to a hung morns-engine (sample hung until timeout, lldb stuck at process attach), even outside the sandbox",
+  "cost": "~10 min",
+  "cause": "macOS denies task_for_pid to the agent's processes (no developer-tools authorization for the terminal)",
+  "fix": "diagnose hangs from the engine's own stderr markers; or grant Developer Tools access to the terminal in System Settings > Privacy"
+}

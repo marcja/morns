@@ -1,5 +1,6 @@
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/wait.h>
@@ -48,6 +49,9 @@ static int start = 1;
 static int timeout = 0;
 static int ok = 0;
 static volatile int thread_running = 0;
+// morns: 1 from norns_hello_start until the thread has posted its ready event
+// (#165); thread_running is only set once the thread runs.
+static atomic_int morns_hello_active;
 
 static int norns_hello();
 static void* hello_loop(void*);
@@ -84,6 +88,7 @@ void* hello_loop(void* p) {
     }
 
     thread_running = false;
+    atomic_store(&morns_hello_active, 0);
     return NULL;
 }
 
@@ -95,11 +100,13 @@ void start_thread() {
     res = pthread_attr_init(&attr);
     if (res != 0) {
         fprintf(stderr, "error creating pthread attributes\n");
+        atomic_store(&morns_hello_active, 0);
         return;
     }
     res = pthread_create(&tid, &attr, &hello_loop, NULL);
     if (res != 0) {
         fprintf(stderr, "error creating pthread\n");
+        atomic_store(&morns_hello_active, 0);
     }
 }
 
@@ -127,7 +134,12 @@ void norns_hello_start() {
     timeout = 0;
     ok = 0;
 
+    atomic_store(&morns_hello_active, 1);
     start_thread();
+}
+
+int norns_hello_active(void) {
+    return atomic_load(&morns_hello_active);
 }
 
 void norns_hello_ok() {

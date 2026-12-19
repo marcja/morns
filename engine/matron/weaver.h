@@ -10,7 +10,8 @@ extern void w_init(void);
 extern void w_deinit(void);
 
 // run the startup/post-startup routines
-extern void w_startup(void);
+// morns: returns _startup's status, 0 (LUA_OK) or a Lua error (#165).
+extern int w_startup(void);
 extern void w_post_startup(void);
 
 // morns: create the `_morns` table (called by w_init)
