@@ -1,0 +1,8 @@
+{
+  "ticket": 124,
+  "time": "2026-12-19T23:04:39Z",
+  "outcome": "pr-open",
+  "pr": 177,
+  "rework": 1,
+  "notes": "compat harness v0; 3 fixtures + 3 real repos (grid-test pass, wrms pass after submodule clone, r no-script)"
+}
