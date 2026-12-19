@@ -20,6 +20,9 @@ extern void w_morns_init(void);
 extern int w_morns_load_script(const char* path);
 // morns: status init() reported via norns.init_done: 1 ok, 0 error, -1 not run.
 extern int w_morns_init_status(void);
+// morns: 0 while startup is pending, 1 once _norns.startup_status.ok has run,
+// 2 after the startup timeout (main thread only; #113).
+extern int w_morns_startup_ready(void);
 
 // compile and execute a complete chunk of lua
 // this blocks execution and access the VM directly;
