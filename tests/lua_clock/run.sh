@@ -125,6 +125,8 @@ EOF
 )
 read -r verdict late_max lua_max detail <<<"$res"
 [ "$verdict" = OK ] || err "$1: clock.sync(1/4): $detail"
+# Diagnostics: late scheduler wakes, a failed timer policy, driver xruns.
+/usr/bin/grep -E '^clock_scheduler:|audio stop' "$tmp/$o.err" | sed "s/^/lua_clock: $1: /"
 echo "lua_clock: $1: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max frames)"
 }
 check_sync paced
@@ -174,6 +176,7 @@ line=$(/usr/bin/grep '^METRO32 ' "$tmp/m32.out")
 read -r _ lo hi <<<"${line:-x 0 0}"
 [ -n "$line" ] && [ "$lo" -ge 95 ] || err "32 metros at 10 ms: min ticks in 1 s '${lo}', want >= 95"
 echo "lua_clock: 32 metros at 10 ms: $lo..$hi ticks in 1 s"
+/usr/bin/grep '^METRO32-WORST ' "$tmp/m32.out" | sed 's/^/lua_clock: /'
 
 # (e) --fast gates clocks but not metros yet: a metro started under --fast
 # logs one fast-metro-unsupported compat record.

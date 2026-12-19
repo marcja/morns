@@ -183,6 +183,25 @@ void clock_scheduler_resume_handled(void) {
     atomic_fetch_add(&clock_scheduler_handled, 1);
 }
 
+// morns: logs a wake later than the block its due time falls in: how far, the
+// wall time since the previous poll, how far that poll's sleep overshot, and
+// how many frames the counter moved meanwhile (more than one block in less
+// than a block of wall time: the audio driver caught up back to back).
+static void clock_scheduler_note_late(double due_time, double clock_time, double prev_time,
+                                      uint64_t now_ns, uint64_t prev_ns, uint64_t asked) {
+    const double block = 64.0 / 48000.0;
+    double due_block = ceil(due_time / block - 1e-6) * block;
+    double late = (clock_time - due_block) * 48000.0;
+    if (late < 0.5 || prev_ns == 0) {
+        return;
+    }
+    fprintf(stderr,
+            "clock_scheduler: late wake +%.0f frames: poll gap %.3f ms, sleep overshoot %.3f ms, "
+            "counter +%.0f frames since the previous poll\n",
+            late, (double)(now_ns - prev_ns) * 1e-6, ((double)now_ns - (double)asked) * 1e-6,
+            (clock_time - prev_time) * 48000.0);
+}
+
 static void* clock_scheduler_tick_thread_run(void* p) {
     (void)p;
     clock_scheduler_event_t* event;
@@ -193,6 +212,9 @@ static void* clock_scheduler_tick_thread_run(void* p) {
     if (morns_thread_set_timer_priority() != 0) {
         fprintf(stderr, "clock_scheduler: timer priority not set; running at normal priority\n");
     }
+    // morns: diagnostics for wakes after the block their target falls in.
+    double prev_time = 0;            // counter seconds at the previous poll
+    uint64_t prev_ns = 0, asked = 0; // monotonic ns: previous poll, its planned wake
 
     while (true) {
         if (clock_scheduler_thread_stop) {
@@ -209,6 +231,7 @@ static void* clock_scheduler_tick_thread_run(void* p) {
         clock_beat = clock_get_beats();
         double tempo = clock_get_tempo();
         double beat_duration = tempo > 0 ? 60.0 / tempo : INFINITY;
+        uint64_t now_ns = morns_monotonic_ns();
 
         for (int i = 0; i < NUM_CLOCK_SCHEDULER_EVENTS; i++) {
             event = &clock_scheduler_events[i];
@@ -216,6 +239,9 @@ static void* clock_scheduler_tick_thread_run(void* p) {
             if (event->ready) {
                 if (event->type == CLOCK_SCHEDULER_EVENT_SYNC) {
                     if (clock_scheduler_event_due(event, clock_time, clock_beat)) {
+                        clock_scheduler_note_late(
+                            clock_time - (clock_beat - event->sync_clock_beat) * beat_duration,
+                            clock_time, prev_time, now_ns, prev_ns, asked);
                         clock_scheduler_post_clock_resume_event(event->thread_id, clock_beat);
                         event->ready = false;
                         clock_scheduler_release_hold(event); // morns
@@ -225,6 +251,8 @@ static void* clock_scheduler_tick_thread_run(void* p) {
                     }
                 } else {
                     if (clock_scheduler_event_due(event, clock_time, clock_beat)) {
+                        clock_scheduler_note_late(event->sleep_clock_time, clock_time, prev_time,
+                                                  now_ns, prev_ns, asked);
                         clock_scheduler_post_clock_resume_event(event->thread_id, clock_time);
                         event->ready = false;
                         clock_scheduler_release_hold(event); // morns
@@ -245,8 +273,10 @@ static void* clock_scheduler_tick_thread_run(void* p) {
             wait = fmin(wait - CLOCK_SCHEDULER_MARGIN_S, CLOCK_SCHEDULER_MAX_WAIT_S);
             wait = fmax(wait, CLOCK_SCHEDULER_POLL_S);
         }
-        morns_sleep_until(&clock_scheduler_sleeper, gen,
-                          morns_monotonic_ns() + (uint64_t)(wait * 1e9));
+        prev_time = clock_time;
+        prev_ns = now_ns;
+        asked = morns_monotonic_ns() + (uint64_t)(wait * 1e9);
+        morns_sleep_until(&clock_scheduler_sleeper, gen, asked);
     }
 
     return NULL;

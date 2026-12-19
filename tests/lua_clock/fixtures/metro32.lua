@@ -11,15 +11,20 @@ end
 IDS[31], IDS[32] = 33, 34
 
 function init()
-  local counts = {}
+  local counts, first, lag = {}, {}, {}
   local t0 = util.time()
   for i = 1, NUM do
     counts[i] = 0
     local m = metro[IDS[i]]
-    m.event = function()
-      if util.time() - t0 < 1.0 then
+    m.event = function(stage)
+      local now = util.time() - t0
+      if now < 1.0 then
         counts[i] = counts[i] + 1
       end
+      -- Diagnostics: when the first tick arrived, and the worst lag of a
+      -- tick behind its due time t0 + stage * PERIOD.
+      first[i] = first[i] or now
+      lag[i] = math.max(lag[i] or 0, now - stage * PERIOD)
     end
     m:start(PERIOD, -1, 1)
   end
@@ -34,6 +39,20 @@ function init()
     for i = 1, NUM do
       lo, hi = math.min(lo, counts[i]), math.max(hi, counts[i])
     end
+    local worst = 1
+    for i = 1, NUM do
+      if counts[i] < counts[worst] then
+        worst = i
+      end
+    end
     print(string.format("METRO32 %d %d", lo, hi))
+    print(
+      string.format(
+        "METRO32-WORST id %d first tick %.1f ms, max lag %.1f ms",
+        IDS[worst],
+        (first[worst] or 0) * 1000,
+        (lag[worst] or 0) * 1000
+      )
+    )
   end)
 end
