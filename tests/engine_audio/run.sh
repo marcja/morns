@@ -209,12 +209,12 @@ lt "$secs" 10 || err "--fast --duration 10 took ${secs}s wall, want < 10"
 # --fast stays paced until init() is done, so init() sees an early counter:
 # the boot, not the 10 s an unpaced run would reach. Since #113 the boot
 # includes the boot animation's fade-out (hello.c: up to 128 ticks of a 5 ms
-# usleep plus drawing; measured 0.84-0.91 s on an idle M-series Mac). The
-# 2 s bound allows for that, but it is load-sensitive: a busy machine
-# stretches every tick.
+# usleep plus drawing; measured 0.84-0.91 s on an idle M-series Mac and
+# 1.9-2.0 s on the CI runner). The 5 s bound allows for that, but it is
+# load-sensitive: a busy machine stretches every tick.
 run f10i --script "$tmp/init_time.lua" --fast --duration 10
 it=$(sed -n 's/^INIT-SAMPLE-TIME //p' "$tmp/f10i.out")
-{ [ -n "$it" ] && lt "$it" 2; } || err "--fast: init() ran at counter '${it}' s, want < 2 (load-sensitive)"
+{ [ -n "$it" ] && lt "$it" 5; } || err "--fast: init() ran at counter '${it}' s, want < 5 (load-sensitive)"
 wav "$tmp/o10/audio.wav"
 [ "$wn" = 480000 ] || err "--fast --duration 10: audio.wav '$wf $wc $wn', want 480000 frames"
 echo "engine_audio: --fast --duration 10 took ${secs}s wall"
@@ -240,13 +240,15 @@ else
   fi
 fi
 
-# --duration and --exit-after: the run ends at whichever comes first. (1.5 s:
-# longer than the boot, so the script runs; see the exit 3 case below.)
-run both1 --script "$tmp/silent.lua" --out "$tmp/ob1" --duration 1.5 --exit-after 30
-[ "$rc" = 0 ] || err "--duration 1.5 --exit-after 30 exit $rc, want 0"
-lt "$secs" 5 || err "--duration 1.5 --exit-after 30 took ${secs}s, want the duration to end it"
+# --duration and --exit-after: the run ends at whichever comes first.
+# --duration counts from the audio loop's start, boot included (#111), so it
+# must clear the boot (up to ~2 s on CI, longer under load; see the exit 3
+# case below): 6 s.
+run both1 --script "$tmp/silent.lua" --out "$tmp/ob1" --duration 6 --exit-after 30
+[ "$rc" = 0 ] || err "--duration 6 --exit-after 30 exit $rc, want 0"
+lt "$secs" 15 || err "--duration 6 --exit-after 30 took ${secs}s, want the duration to end it"
 wav "$tmp/ob1/audio.wav"
-[ "$wn" = 72000 ] || err "--duration 1.5: audio.wav '$wf $wc $wn', want 72000 frames"
+[ "$wn" = 288000 ] || err "--duration 6: audio.wav '$wf $wc $wn', want 288000 frames"
 run both2 --script "$tmp/silent.lua" --out "$tmp/ob2" --duration 30 --exit-after 0.3
 [ "$rc" = 0 ] || err "--duration 30 --exit-after 0.3 exit $rc, want 0"
 lt "$secs" 5 || err "--duration 30 --exit-after 0.3 took ${secs}s, want --exit-after to end it"
@@ -256,8 +258,8 @@ if [ "$wf" = bad ] || [ "${wn:-0}" -le 0 ] || [ "${wn:-0}" -ge 1440000 ]; then
 fi
 
 # Without --out nothing is written; bad --duration values exit 2.
-run noout --script "$tmp/silent.lua" --duration 1.5
-[ "$rc" = 0 ] || err "--duration 1.5 without --out exit $rc, want 0"
+run noout --script "$tmp/silent.lua" --duration 6
+[ "$rc" = 0 ] || err "--duration 6 without --out exit $rc, want 0"
 # A --duration shorter than the boot ends the run before the script loads:
 # exit 3, "script not run" (#113).
 run short --script "$tmp/silent.lua" --duration 0.1

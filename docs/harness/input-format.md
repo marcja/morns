@@ -118,7 +118,10 @@ every due frame up to the final counter has a file.
 The script loads once startup is ready, as on norns: the boot animation fades out, then
 `--script` loads. On an idle Mac, `init()` starts about 0.84-0.91 s of sample-counter time
 after the audio loop starts; the fade-out is 64-128 ticks of a 5 ms sleep plus drawing, so
-it is longer on a loaded machine. `startup_status.ok` does not resume a saved script
+it is longer on a loaded machine (about 2 s on the CI runner). Without `--inputs`,
+`--duration` still counts from the start of the audio loop, boot included (#111), so a run
+meant to exercise the script needs a `--duration` well past the boot (tests use 6 s); with
+`--inputs` it counts from init done, as above. `startup_status.ok` does not resume a saved script
 (`overlay/lua/core/startup.lua`). A run that ends before startup is ready (a signal, or a
 `--duration` shorter than the boot) does not load the script: exit 3, "script not run"
 (or 128 + the signal), and `screen-final.png` is the blank screen the boot animation ends on. At exit the

@@ -42,10 +42,10 @@ same() { python3 -I "$cmp" "$1" "$2" --max-diff 0 --max-frac 0 >"$tmp/cmp.txt" 2
 blank() { ! python3 -I "$cmp" "$1" --ascii | /usr/bin/grep -q '[^.]'; }
 
 # 1. The golden fixture, PNGs every 100 ms, the final screen.
-if run draw --script "$here/fixtures/draw.lua" --out "$tmp/o1" --duration 2 --png-every 100; then
+if run draw --script "$here/fixtures/draw.lua" --out "$tmp/o1" --duration 6 --png-every 100; then
   n=$(/bin/ls "$tmp/o1/png" | /usr/bin/grep -c '^[0-9]\{9\}\.png$')
-  [ "$n" = 20 ] || err "draw: expected 20 png/ files at 100 ms over 2 s, got $n"
-  [ -f "$tmp/o1/png/000004800.png" ] && [ -f "$tmp/o1/png/000096000.png" ] \
+  [ "$n" = 60 ] || err "draw: expected 60 png/ files at 100 ms over 6 s, got $n"
+  [ -f "$tmp/o1/png/000004800.png" ] && [ -f "$tmp/o1/png/000288000.png" ] \
     || err "draw: png/ names are not 9-digit multiples of 4800 frames: $(/bin/ls "$tmp/o1/png" | head -3)"
   if [ -f "$tmp/o1/screen-final.png" ]; then
     levels=$(python3 -I "$cmp" "$tmp/o1/screen-final.png" --level 64 32 --level 2 2 --level 127 2 \
@@ -57,7 +57,7 @@ if run draw --script "$here/fixtures/draw.lua" --out "$tmp/o1" --duration 2 --pn
     # (11,27) not).
     [ "$levels" = "8 0 15 8 8 0 " ] ||
       err "draw: levels at (64,32) (2,2) (127,2) (10,26) (10,27) (11,27) are $levels, want 8 0 15 8 8 0"
-    same "$tmp/o1/screen-final.png" "$tmp/o1/png/000096000.png" \
+    same "$tmp/o1/screen-final.png" "$tmp/o1/png/000288000.png" \
       || err "draw: screen-final.png differs from the last png/ frame: $(cat "$tmp/cmp.txt")"
     if [ "${MORNS_RECORD_GOLDEN:-0}" = 1 ]; then
       cp "$tmp/o1/screen-final.png" "$golden" && echo "screen: recorded $golden"
@@ -103,7 +103,7 @@ function init()
   _norns.screen_export_png(_path.data .. "export.png")
 end
 EOF
-if run export --script "$tmp/export.lua" --duration 1; then
+if run export --script "$tmp/export.lua"; then
   if [ -f "$tmp/root/dust/data/export.png" ]; then
     lv=$(python3 -I "$cmp" "$tmp/root/dust/data/export.png" --level 20 20)
     if [ "$lv" = 15 ]; then
@@ -144,7 +144,8 @@ fi
 
 # 4. Boot handshake: 13 s of wall time (past matron's 12 s startup timeout).
 # The script stays loaded and the boot animation is gone: every png/ frame
-# from 2 s on is the fixture's screen.
+# from 4 s on is the fixture's screen (the boot takes ~0.9 s on an idle Mac,
+# ~2 s on the CI runner).
 if run boot --script "$here/fixtures/draw.lua" --out "$tmp/o4" --duration 13 --png-every 1000; then
   /usr/bin/grep -q 'norns.startup_status.ok' "$tmp/boot.log" || err "boot: startup_status.ok never ran"
   /usr/bin/grep -q 'NO SCRIPT\|SUPERCOLLIDER FAIL\|startup timed out' "$tmp/boot.log" \
@@ -155,7 +156,7 @@ if run boot --script "$here/fixtures/draw.lua" --out "$tmp/o4" --duration 13 --p
   load_line=$(/usr/bin/grep -n '^# script load' "$tmp/boot.log" | head -1 | cut -d: -f1)
   [ -n "$ok_line" ] && [ -n "$load_line" ] && [ "$ok_line" -lt "$load_line" ] \
     || err "boot: the script loaded before startup was ready"
-  k=2
+  k=4
   while [ $k -le 13 ]; do
     f=$(printf '%s/o4/png/%09d.png' "$tmp" $((k * 48000)))
     same "$f" "$golden" || err "boot: png/ at ${k} s is not the fixture's screen: $(cat "$tmp/cmp.txt")"
@@ -172,7 +173,7 @@ fi
 # run that ends before startup is ready skips the script and leaves the blank
 # screen the boot animation ends on.
 loaded=0
-for d in 0.3 0.7 1.5; do
+for d in 0.3 0.7 6; do
   for mode in paced fast; do
     flag=""
     [ $mode = fast ] && flag=--fast
@@ -192,7 +193,7 @@ for d in 0.3 0.7 1.5; do
     fi
   done
 done
-[ $loaded -ge 2 ] || err "short runs: the script ran in $loaded of 6 runs, want at least the two 1.5 s ones"
+[ $loaded -ge 2 ] || err "short runs: the script ran in $loaded of 6 runs, want at least the two 6 s ones"
 [ $fail = 0 ] && pass "short runs ($loaded of 6 loaded the script)"
 
 # 4c. A flooded screen queue at exit: init() posts slow text events faster
@@ -212,7 +213,7 @@ end
 EOF
 sed "s|FIXTURE|'$here/fixtures/draw.lua'|" "$tmp/flood.lua" >"$tmp/flood2.lua"
 newroot
-"$bin" --headless --root "$tmp/root" --script "$tmp/flood2.lua" --out "$tmp/fl" --duration 1.5 --fast \
+"$bin" --headless --root "$tmp/root" --script "$tmp/flood2.lua" --out "$tmp/fl" --duration 6 --fast \
   >"$tmp/flood.log" 2>&1 &
 pid=$!
 waited=0
