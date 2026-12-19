@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-c6ff",
+  "ticket": 153,
+  "time": "2026-12-19T11:30:58Z",
+  "kind": "wrong-assumption",
+  "what": "Done-when needs 5 consecutive green CI check runs, but engine_inputs (#151) failed 3 of 5 attempts of run 50478942376 while lua_clock passed all 5",
+  "cost": "about 60 min of CI reruns",
+  "cause": "#151 (engine_inputs paced-latency flake on the CI VM) is still open and fails the same check job",
+  "fix": "Land #151 first, or make the 5-green gate count only the ticket's own test"
+}

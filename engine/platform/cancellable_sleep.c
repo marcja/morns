@@ -7,7 +7,6 @@
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <mach/thread_policy.h>
-#include <pthread/qos.h>
 #endif
 
 void morns_sleeper_init(morns_sleeper* s) {
@@ -73,16 +72,17 @@ uint64_t morns_sleeper_cancel(morns_sleeper* s) {
     return g;
 }
 
-int morns_thread_set_timer_priority(void) {
+int morns_thread_set_timer_priority(unsigned computation_us, unsigned constraint_us) {
 #ifdef __APPLE__
     mach_timebase_info_data_t tb;
     mach_timebase_info(&tb);
-    // Aperiodic: up to 0.2 ms of work, done within 1 ms of waking.
+    // Aperiodic: up to computation_us of work, done within constraint_us of
+    // waking.
     const uint64_t us = 1000u * tb.denom / tb.numer; // mach ticks per microsecond
     thread_time_constraint_policy_data_t p = {
         .period = 0,
-        .computation = (uint32_t)(200 * us),
-        .constraint = (uint32_t)(1000 * us),
+        .computation = (uint32_t)(computation_us * us),
+        .constraint = (uint32_t)(constraint_us * us),
         .preemptible = 1,
     };
     kern_return_t kr =
@@ -90,15 +90,8 @@ int morns_thread_set_timer_priority(void) {
                           (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
     return kr == KERN_SUCCESS ? 0 : -1;
 #else
-    return -1;
-#endif
-}
-
-int morns_thread_attr_set_timer_qos(pthread_attr_t* attr) {
-#ifdef __APPLE__
-    return pthread_attr_set_qos_class_np(attr, QOS_CLASS_USER_INTERACTIVE, 0) == 0 ? 0 : -1;
-#else
-    (void)attr;
+    (void)computation_us;
+    (void)constraint_us;
     return -1;
 #endif
 }
