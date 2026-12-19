@@ -26,6 +26,12 @@ trap 'rm -rf "$tmp"' EXIT
 fail=0
 err() { echo "tests/engine_inputs/run.sh:1: error: $*"; fail=1; }
 
+# #151: the engine's timing threads never call sched_yield. On macOS it is
+# swtch_pri(0), which depresses even a time-constraint thread for a scheduler
+# quantum (~10 ms) whenever another thread is runnable.
+yields=$(/usr/bin/grep -rn 'sched_yield *(' "$repo/engine" | /usr/bin/grep -v ':[0-9]*: *//')
+[ -z "$yields" ] || err "sched_yield() in engine/ (use a spin hint or a wait): $yields"
+
 mkdir -p "$tmp/root/dust/code" "$tmp/root/dust/data" "$tmp/root/dust/audio"
 # Fixture script, written here so stylua and the docs checks never see it.
 cat >"$tmp/handlers.lua" <<'EOF'

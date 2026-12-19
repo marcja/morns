@@ -32,7 +32,6 @@
 #include <mach/thread_policy.h>
 #include <pthread.h>
 #include <pthread/qos.h>
-#include <sched.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -298,6 +297,13 @@ static void log_late(int64_t due, int64_t at) {
     fprintf(stderr, "%s\n", buf);
 }
 
+// One busy-wait step: the CPU's yield hint, no system call (#151).
+static inline void spin_hint(void) {
+#if defined(__aarch64__)
+    __builtin_arm_yield();
+#endif
+}
+
 static bool wait_for(int64_t due) {
     int64_t last = -1;
     while (!atomic_load(&g_stop)) {
@@ -312,13 +318,19 @@ static bool wait_for(int64_t due) {
         last = now;
         if (due - now <= MORNS_AUDIO_BLOCK) {
             // The hook has signalled and its counter store follows within
-            // microseconds. Yield for up to 120 us rather than sleep: a short
+            // microseconds. Spin for up to 120 us rather than sleep: a short
             // timed wait can overshoot a whole block on a loaded or virtual
-            // Mac (CI), which made deliveries one block late.
+            // Mac (CI), which made deliveries one block late. Spin with the
+            // CPU's yield hint, never sched_yield: on macOS that is
+            // swtch_pri(0), which depresses the caller's priority, time-
+            // constraint included, for a scheduler quantum (~10 ms) if any
+            // other thread is runnable. On the CI VM that held the delivery
+            // thread off the CPU for 8-10 ms, so posts were 284-448 frames
+            // late (#151).
             const uint64_t until = mach_absolute_time() + g_spin_ticks;
             while (morns_audio_loop_frames() < due && mach_absolute_time() < until &&
                    !atomic_load(&g_stop))
-                sched_yield();
+                spin_hint();
             if (morns_audio_loop_frames() >= due)
                 return true;
         }
