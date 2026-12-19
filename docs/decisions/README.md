@@ -33,6 +33,10 @@ Agents: read the records a ticket lists before starting. If a ticket needs a cho
 | [0026](0026-stop-done-gate.md) | Harness: marker-based Stop/SubagentStop done gate | Accepted |
 | [0027](0027-bench-noisy-straddle.md) | Bench: a metric is NOISY only when its limit lies inside [min, max] of the runs | Proposed |
 | [0028](0028-work-interval-join-no-per-wake-start.md) | Join the work interval, no per-wake start/finish; os_sync default stays (amends 0021) | Proposed |
+| [0029](0029-gui-visual-design.md) | Final GUI visual design; GUI-SPEC.md is the renderer spec (supersedes 0018 in part) | Proposed |
+| [0030](0030-software-grid-128-only.md) | Software grid UI offers only the 128 layout (supersedes 0019 in part) | Proposed |
+| [0031](0031-gui-input-model.md) | GUI input: encoder keys, drag sensitivity, Option-click key latching, shortcut hints | Proposed |
+| [0032](0032-engine-restart-limit.md) | Engine supervisor stops after 3 consecutive failed restarts | Proposed |
 
 ## Template
 

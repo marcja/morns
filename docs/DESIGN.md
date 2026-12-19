@@ -1,6 +1,6 @@
 # morns — design (v0.7)
 
-Status: **v0.7, all logged decisions agreed** (D1–D20, each with an ADR in `docs/decisions/`). v0.7: Phase 1 review fixes (no decision changes). v0.6: D14 and D18 agreed; D20 performance benchmark added.
+Status: **v0.8, all logged decisions agreed** (each with an ADR in `docs/decisions/`). v0.8: GUI design final (D29–D32; renderer spec in `docs/design/GUI-SPEC.md`). v0.7: Phase 1 review fixes (no decision changes). v0.6: D14 and D18 agreed; D20 performance benchmark added.
 
 Decisions are marked **[AGREED]**; the markers **[PROPOSED]** (recommended, awaiting Marc) and **[OPEN]** are no longer in use. New questions go through a Decision request issue (HARNESS §6). Text marked **(open: #N)** depends on such an issue. Claude Code must not implement anything that depends on an open decision request, or on anything marked PROPOSED or OPEN.
 
@@ -107,7 +107,7 @@ Framework **[AGREED]**: write against the CLAP SDK directly (`clap` + `clap-help
 - CLAP extensions used: `audio-ports`, `note-ports`, `params`, `state`, `latency`, `gui` (cocoa), `timer-support`, `render` (declare a hard realtime requirement so the host bounces in realtime, §5.12), and `remote-controls` (norns PARAMS pages as Bitwig remote-control pages of 8).
 - **[AGREED] D4. One plugin, declared as both instrument and audio effect.** No separate fx variant.
 - Responsibilities: bridge I/O, spawn and supervise the engine, GUI, host parameters (§5.11), state (§5.12), latency reporting.
-- If the engine dies (heartbeat lost): output silence, show "engine stopped — restarting" on the screen, respawn, and restore the last state.
+- If the engine dies (heartbeat lost): output silence, show "engine stopped — restarting" on the screen, respawn, and restore the last state. **[AGREED] D32:** after 3 consecutive failed restarts, stop respawning and report `failed` (the GUI shows ENGINE STOPPED with an OPEN LOG button); the count resets when the engine reaches `ready`.
 - `process()` with `frames_count == 0`, or after `stop_processing`, returns without waking the engine.
 - `timer-support`: hosts may clamp the period (30 Hz is the only guaranteed rate). Drive screen redraw from the view (`CVDisplayLink`/`CADisplayLink`) and keep the CLAP timer for housekeeping.
 
@@ -211,25 +211,26 @@ Tape recordings go to `dust/audio/tape/`, as on norns.
 
 ### 5.8 Screen and controls (GUI)
 
-**Functionality [AGREED]; [AGREED] D18: plain visual design for now, restyled later.** The features and controls below are fixed. The look starts simple and Marc will revise it later so it reads well on a computer screen rather than imitating the hardware. To keep that cheap, the GUI is split into:
-- a **view model** (screen framebuffer, encoder/key state, panel open/closed state, grid LED levels, log lines) that holds all behavior and is unit-tested, and
+**Functionality [AGREED]; [AGREED] D18: view model / renderer split; [AGREED] D29: final visual design.** The features and controls below are fixed. The look is final: `docs/design/GUI-SPEC.md` is the renderer's spec (tokens, layout, every component state, interaction, accessibility), drawn from the "morns plugin window" design canvas. The GUI is split into:
+- a **view model** (screen framebuffer, encoder/key state, panel open/closed state, grid LED levels, log lines, plus the additions in GUI-SPEC §10: keyboard focus, Option-held timer, hover/drag state, encoder last-delta timing, latched keys, engine status with failure count, xrun count, one drawer value, grid port) that holds all behavior and is unit-tested, and
 - a **renderer** that only draws the view model and turns mouse/keyboard input into view-model actions.
 
-A restyle replaces the renderer and leaves the view model and its tests alone. Until Marc restyles it (D18), the renderer is deliberately plain.
+A restyle replaces the renderer and leaves the view model and its tests alone. D29 supersedes D18's "deliberately plain" renderer: implement GUI-SPEC.md.
 
 Features:
 - **Screen:** the script's 128×64, 16-level framebuffer, scaled to fit the available space while keeping its 2:1 aspect. Integer scale factors when they fit, nearest-neighbor scaling otherwise; never blurred.
-- **Controls:** 3 encoders and 3 keys. Mouse: drag or scroll on an encoder, hold Shift for fine steps, click for keys. Keyboard shortcuts (when the GUI has focus): `1 2 3` for K1–K3; `Q/A`, `W/S`, `E/D` for E1–E3 down/up.
+- **Controls:** 3 encoders and 3 keys. Mouse: drag or scroll on an encoder, hold Shift for fine steps, click for keys. Keyboard shortcuts (when the GUI has focus): `1 2 3` for K1–K3; `Q`/`W`/`E` turn E1–E3 up (+1) and `A`/`S`/`D` turn them down (−1) (D31). Keys are momentary; **Option-click latches** a key down until it's clicked again, so one pointer can play norns chords (K1+K2, K1+E2) and long presses (D31). Holding Option shows each control's shortcut in place of its label.
 - **Menus:** the norns menu system (SELECT, PARAMS, SYSTEM) is Lua and comes with the vendored tree, so script selection needs no extra UI. But the vendored core shells out to GNU-only tools: SELECT lists scripts with `find ~/dust/code/ ... -printf`, and `util.scandir` (file browser, file params, PSET list) runs `ls -pL --group-directories-first`. With macOS `find`/`ls` both come back empty. D23 fixes this by bundling GNU coreutils and findutils in `shims/` (§5.13). A unit test checks that SELECT lists at least one script and `fileselect` lists `dust/audio`.
 - **[AGREED] D9. Log/REPL drawer:** collapsible; engine log + Lua REPL + sclang REPL.
 - **Software grid panel (§5.8a):** collapsible.
-- **Resizable window [AGREED]:** implement the CLAP `gui` resize calls (`can_resize` returns true, `get_resize_hints`, `adjust_size`, `set_size`). The minimum size fits the screen at ×2 plus the controls. Opening a panel (log drawer, software grid) grows the window when the host allows it, and otherwise takes space from the screen area. Window size and open/closed panels are saved in plugin state.
+- **One drawer at a time (D29):** the log and the software grid open in the same drawer below the status band; opening one closes the other.
+- **Resizable window [AGREED]:** implement the CLAP `gui` resize calls (`can_resize` returns true, `get_resize_hints`, `adjust_size`, `set_size`). The minimum size fits the screen at ×3 plus the controls (428 × 405 with the drawer closed; D29). Opening the drawer (log or software grid) grows the window when the host allows it, and otherwise takes space from the screen area. Window size and open/closed panels are saved in plugin state.
 
 ### 5.8a Software grid
 
 **[AGREED] D19. A software grid, shown as a collapsible panel in the plugin window.**
 - The engine exposes it as a **virtual grid device**, registered like a serialosc grid and assignable to any of the 4 norns grid ports from SYSTEM > DEVICES > GRID. Scripts can't tell it from hardware. By default it takes port 1 when no hardware grid has claimed port 1.
-- Size: 64 (8×8), 128 (16×8) or 256 (16×16), chosen in the panel, since scripts read `g.cols` / `g.rows`. Default 128.
+- Size: **128 (16×8) only** in the plugin UI (D30). Hardware grids of other sizes still work through serialosc. Scripts read `g.cols` / `g.rows` as usual.
 - LEDs: 16 levels, drawn as brightness. Held keys are shown by **shape as well as brightness** (for example, an outline ring), so key state never depends on brightness alone.
 - Input: click = press, release = release. Many grid gestures need two keys held at once, so **Option-click latches** a key down until it's clicked again, and **dragging** presses each key it passes over.
 - Rotation and intensity behave as on a hardware grid (`g:rotation()`, `g:intensity()`).
@@ -337,6 +338,7 @@ Other shims:
 morns/
   docs/DESIGN.md, docs/HARNESS.md, docs/GLOSSARY.md
   docs/decisions/             ADRs, one per agreed decision
+  docs/design/                GUI-SPEC.md: the plugin GUI renderer spec (D29)
   docs/research/              research notes (e.g. supercollider-version.md, the matron port inventory)
   docs/generated/             generated docs (API coverage, upstream map); never hand-edited
   docs/harness/               ledger and friction entries, schemas, CHANGELOG.md (HARNESS §1, §8)
@@ -539,3 +541,7 @@ or stop after 30 turns
 | D24 | Harness: merge-gate hook, narrowed push rule, automatic friction and token capture | AGREED |
 | D25 | Lua clock time base is the engine's 48 kHz sample counter, with an idle ticker; supersedes D8 in part (Lua-side time) | AGREED |
 | D26 | Harness: marker-based Stop/SubagentStop done gate (`just done`/`just blocked` markers, verify-only hooks) | AGREED |
+| D29 | Final GUI visual design; `docs/design/GUI-SPEC.md` is the renderer spec; 3× minimum; one drawer at a time; view-model additions; supersedes D18 in part (plain renderer) | AGREED |
+| D30 | Software grid UI offers only the 128 (16×8) layout; supersedes D19 in part | AGREED |
+| D31 | GUI input: Q/W/E up, A/S/D down; drag 4 pt per step (16 pt with Shift); Option-click latches keys for chords; Option shows shortcuts | AGREED |
+| D32 | Engine supervisor stops after 3 consecutive failed restarts (ENGINE STOPPED, OPEN LOG); count resets on `ready` | AGREED |
