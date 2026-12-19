@@ -2,6 +2,9 @@
 #define _SCREEN_EVENTS_H_
 
 extern void screen_events_init();
+// morns: handles the queued events, then stops the screen thread (#113).
+// Call once nothing posts screen events any more (after w_deinit).
+extern void screen_events_deinit(void);
 
 extern void screen_event_update(void);
 extern void screen_event_save(void);

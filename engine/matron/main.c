@@ -13,6 +13,12 @@
 // through device_list once startup has run, where upstream scans for devices
 // (udev's device_monitor is a no-op stand-in), and frame 0 goes to it for
 // grid.jsonl; there is no virtual MIDI device until M4 (ticket #122).
+// After post-startup, --script loads only once startup is ready
+// (EVENT_STARTUP_READY_OK; ticket #113), as norns loads its last script then.
+// The screen:morns io type is the display: it goes on the io queue before
+// config_init, writes <out>/png/<frame>.png every --png-every ms and
+// <out>/screen-final.png at exit (ticket #113, platform/screen_morns.h); the
+// screen event thread draws with cairo (screen_events_init, as upstream).
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -64,6 +70,7 @@
 #include "platform/compat_log.h"
 #include "platform/home.h"
 #include "platform/inputs.h"
+#include "platform/screen_morns.h"
 #include "platform/time_source.h"
 #include "platform/wav_writer.h"
 #include "rt/audio_loop.h"
@@ -80,6 +87,9 @@ void cleanup(void) {
     w_deinit();
     morns_virtual_grid_close();
 
+    // morns: draw what is queued, stop the screen thread, then destroy the
+    // screen io (screen-final.png) with nothing painting into it (#113).
+    screen_events_deinit();
     config_deinit();
     i2c_deinit();
     battery_deinit();
@@ -149,6 +159,34 @@ static int start_signal_thread(void) {
     return 0;
 }
 
+// events.c: set when EVENT_QUIT has been handled.
+extern bool quit;
+
+// Cut off by a signal: 128 + the signal, once cleanup() (atexit) has run.
+static int quit_status(void) {
+    int sig = atomic_load(&g_quit_signal);
+    return sig ? 128 + sig : 0;
+}
+
+// Handles events until startup_status ok or timeout has run, so the boot
+// animation (hello.c) no longer draws. An EVENT_QUIT meanwhile (a signal or a
+// --duration shorter than the boot) does not cut the wait short: the caller
+// then skips the script, and nothing else draws while the screen io is torn
+// down.
+static void wait_startup_ready(void) {
+    for (;;) {
+        event_handle_pending();
+        int ready = w_morns_startup_ready();
+        if (ready) {
+            if (ready == 2)
+                fprintf(stderr, "morns-engine: startup timed out\n");
+            return;
+        }
+        struct timespec ts = {0, 1000000}; // 1 ms
+        nanosleep(&ts, NULL);
+    }
+}
+
 static int make_dir(const char* path) {
     if (mkdir(path, 0755) == 0 || errno == EEXIST)
         return 0;
@@ -216,6 +254,11 @@ int main(int argc, char** argv) {
             fprintf(stderr, "morns-engine: cannot create input:morns\n");
             return 1;
         }
+    }
+    // The display: screen.c binds and paints it (screen_init in config_init).
+    if (morns_screen_morns_register(cli.out, cli.png_every_ms)) {
+        fprintf(stderr, "morns-engine: cannot create screen:morns\n");
+        return 1;
     }
     if (config_init()) {
         fprintf(stderr, "configuration failed\n");
@@ -309,6 +352,20 @@ int main(int argc, char** argv) {
     printf("morns-engine: ready\n");
     fflush(stdout);
 
+    // As on norns, the script loads once startup is ready: the oracle stub
+    // answers /ready at once, the boot animation (hello.c) fades out and
+    // posts EVENT_STARTUP_READY_OK; the overlay's startup_status.ok does not
+    // resume a saved script (#113). hello.c's 12 s timeout bounds the wait.
+    wait_startup_ready();
+    if (quit) {
+        // Ended before startup was ready: the script did not run (exit 3, or
+        // 128 + the signal); screen-final.png is the blank screen the boot
+        // animation leaves.
+        fprintf(stderr, "morns-engine: the run ended before startup was ready; %s not loaded\n",
+                cli.script);
+        return quit_status() ? quit_status() : 3;
+    }
+
     // Load the script; the engine-loaded event it triggers runs init().
     if (w_morns_load_script(cli.script))
         return 1;
@@ -350,8 +407,7 @@ int main(int argc, char** argv) {
         event_loop();
     }
     // Cut off by a signal: report it once cleanup() (atexit) has finished.
-    int sig = atomic_load(&g_quit_signal);
-    return sig ? 128 + sig : 0;
+    return quit_status();
 }
 
 void print_version(void) {

@@ -13,19 +13,14 @@
 #include "clocks/clock_link.h"
 #include "clocks/clock_midi.h"
 #include "device.h"
-#include "event_types.h"
-#include "events.h"
 #include "hardware/input/inputs.h"
-#include "hardware/screen.h"
 #include "hardware/screen/ssd1322.h"
+#include "hello.h"
 #include "i2c.h"
 #include "input.h"
 #include "jack_client.h"
 #include "oracle.h"
 #include "osc.h"
-#include "platform.h"
-#include "screen_events.h"
-#include "screen_results.h"
 #include "snd_file.h"
 #include "stat.h"
 #include "system_cmd.h"
@@ -34,24 +29,6 @@
 #include "platform/log.h"
 
 #define STUB(name) morns_stub_once(name)
-
-// --- hardware/platform.h
-// ADR 0022: morns reports a new platform id, the next free one after CM4S.
-#define PLATFORM_MORNS ((platform_t)(PLATFORM_CM4S + 1))
-
-void init_platform(void) {}
-platform_t platform(void) {
-    return PLATFORM_MORNS;
-}
-const char* platform_name(void) {
-    return "morns";
-}
-bool platform_factory(void) {
-    return false;
-}
-bool platform_shield(void) {
-    return false;
-}
 
 // --- hardware/input/inputs.h
 // matronrc.lua adds the norns keys and encoders; on morns they are no-ops.
@@ -87,23 +64,6 @@ input_ops_t enc_gpio_ops = {
     .io_ops.destroy = io_noop_destroy,
     .poll = NULL,
 };
-
-// --- oracle.h (special cases)
-// No audio engine yet: loading any engine succeeds at once with no commands
-// or polls, as crone would report for the "None" engine.
-void o_load_engine(const char* name) {
-    (void)name;
-    STUB("o_load_engine");
-    event_post(event_data_new(EVENT_ENGINE_LOADED));
-}
-
-// --- screen_results.h (special case): callers dereference the result.
-static union screen_results_data g_screen_results;
-union screen_results_data* screen_results_get(void) {
-    STUB("screen_results_get");
-    memset(&g_screen_results, 0, sizeof g_screen_results);
-    return &g_screen_results;
-}
 
 // --- snd_file.h
 struct snd_file_desc snd_file_inspect(const char* path) {
@@ -209,52 +169,26 @@ void i2c_init(void) {
     STUB("i2c_init");
 }
 
-// --- hardware/screen.h
-void screen_aa(int s) {
-    STUB("screen_aa");
-}
-void screen_clear(void) {
-    STUB("screen_clear");
-}
-void screen_export_screenshot(const char* s) {
-    STUB("screen_export_screenshot");
-}
-void screen_init(void) {
-    STUB("screen_init");
-}
-void screen_level(int z) {
-    STUB("screen_level");
-}
-void screen_line_width(double w) {
-    STUB("screen_line_width");
-}
-void screen_rect(double x, double y, double w, double h) {
-    STUB("screen_rect");
-}
-void screen_stroke(void) {
-    STUB("screen_stroke");
-}
-void screen_surface_free(screen_surface_t* s) {
-    STUB("screen_surface_free");
-}
-screen_surface_t* screen_surface_load_png(const char* filename) {
-    STUB("screen_surface_load_png");
-    return NULL;
-}
-screen_surface_t* screen_surface_new(double width, double height) {
-    STUB("screen_surface_new");
-    return NULL;
-}
-void screen_update(void) {
-    STUB("screen_update");
-}
-
 // --- hardware/screen/ssd1322.h
 void ssd1322_deinit(void) {
     STUB("ssd1322_deinit");
 }
 void ssd1322_init(void) {
     STUB("ssd1322_init");
+}
+// Display brightness, contrast, gamma and invert act on the OLED, not on the
+// drawing surface, so screen:morns PNGs do not show them (ticket #113).
+void ssd1322_set_brightness(uint8_t b) {
+    STUB("ssd1322_set_brightness");
+}
+void ssd1322_set_contrast(uint8_t c) {
+    STUB("ssd1322_set_contrast");
+}
+void ssd1322_set_display_mode(ssd1322_display_mode_t mode) {
+    STUB("ssd1322_set_display_mode");
+}
+void ssd1322_set_gamma(double g) {
+    STUB("ssd1322_set_gamma");
 }
 
 // --- hardware/stat.h
@@ -296,7 +230,7 @@ const char** jack_client_get_port_connections(const char* port_name) {
     return NULL;
 }
 
-// --- oracle.h
+// --- oracle.h (engine paths, o_init and o_deinit: platform/oracle_stub.c)
 void o_cut_buffer_clear(void) {
     STUB("o_cut_buffer_clear");
 }
@@ -344,42 +278,6 @@ void o_cut_query_position(int i) {
 void o_cut_reset(void) {
     STUB("o_cut_reset");
 }
-void o_deinit(void) {
-    STUB("o_deinit");
-}
-void o_free_engine(void) {
-    STUB("o_free_engine");
-}
-const struct engine_command* o_get_commands(void) {
-    STUB("o_get_commands");
-    return NULL;
-}
-const char** o_get_engine_names(void) {
-    STUB("o_get_engine_names");
-    return NULL;
-}
-int o_get_num_commands(void) {
-    STUB("o_get_num_commands");
-    return 0;
-}
-int o_get_num_engines(void) {
-    STUB("o_get_num_engines");
-    return 0;
-}
-int o_get_num_polls(void) {
-    STUB("o_get_num_polls");
-    return 0;
-}
-const struct engine_poll* o_get_polls(void) {
-    STUB("o_get_polls");
-    return NULL;
-}
-void o_init(void) {
-    STUB("o_init");
-}
-void o_lock_descriptors(void) {
-    STUB("o_lock_descriptors");
-}
 void o_poll_start_cut_phase(void) {
     STUB("o_poll_start_cut_phase");
 }
@@ -398,20 +296,17 @@ void o_poll_stop_tape(void) {
 void o_poll_stop_vu(void) {
     STUB("o_poll_stop_vu");
 }
+// No crone yet: it answers /ready at once, as crone's handle_crone_ready
+// does (oracle.c), so the boot animation (hello.c) fades out and posts
+// EVENT_STARTUP_READY_OK (#113).
 void o_query_startup(void) {
-    STUB("o_query_startup");
-}
-void o_request_engine_report(void) {
-    STUB("o_request_engine_report");
+    norns_hello_ok();
 }
 void o_request_poll_value(int idx) {
     STUB("o_request_poll_value");
 }
 void o_restart_audio(void) {
     STUB("o_restart_audio");
-}
-void o_send_command(const char* name, lo_message msg) {
-    STUB("o_send_command");
 }
 void o_set_audio_pitch_off(void) {
     STUB("o_set_audio_pitch_off");
@@ -542,9 +437,6 @@ void o_tape_rec_start(void) {
 void o_tape_rec_stop(void) {
     STUB("o_tape_rec_stop");
 }
-void o_unlock_descriptors(void) {
-    STUB("o_unlock_descriptors");
-}
 
 // --- osc.h
 void osc_deinit(void) {
@@ -558,171 +450,6 @@ void osc_send(const char* host, const char* port, const char* path, lo_message m
 }
 void osc_send_crone(const char* path, lo_message msg) {
     STUB("osc_send_crone");
-}
-
-// --- screen_events.h
-void screen_event_aa(int s) {
-    STUB("screen_event_aa");
-}
-void screen_event_arc(double x, double y, double r, double a1, double a2) {
-    STUB("screen_event_arc");
-}
-void screen_event_brightness(int b) {
-    STUB("screen_event_brightness");
-}
-void screen_event_clear(void) {
-    STUB("screen_event_clear");
-}
-void screen_event_close_path(void) {
-    STUB("screen_event_close_path");
-}
-void screen_event_context_free(void* context) {
-    STUB("screen_event_context_free");
-}
-void screen_event_context_get_current(void) {
-    STUB("screen_event_context_get_current");
-}
-void screen_event_context_new(void* target) {
-    STUB("screen_event_context_new");
-}
-void screen_event_context_set(void* context) {
-    STUB("screen_event_context_set");
-}
-void screen_event_context_set_primary(void) {
-    STUB("screen_event_context_set_primary");
-}
-void screen_event_contrast(int c) {
-    STUB("screen_event_contrast");
-}
-void screen_event_current_point(void) {
-    STUB("screen_event_current_point");
-}
-void screen_event_curve(double x1, double y1, double x2, double y2, double x3, double y3) {
-    STUB("screen_event_curve");
-}
-void screen_event_curve_rel(double dx1, double dy1, double dx2, double dy2, double dx3,
-                            double dy3) {
-    STUB("screen_event_curve_rel");
-}
-void screen_event_display_png(const char* filename, double x, double y) {
-    STUB("screen_event_display_png");
-}
-void screen_event_display_surface(void* surface, double x, double y) {
-    STUB("screen_event_display_surface");
-}
-void screen_event_display_surface_region(void* surface, double left, double top, double width,
-                                         double height, double x, double y) {
-    STUB("screen_event_display_surface_region");
-}
-void screen_event_export_png(const char* s) {
-    STUB("screen_event_export_png");
-}
-void screen_event_fill(void) {
-    STUB("screen_event_fill");
-}
-void screen_event_font_face(int i) {
-    STUB("screen_event_font_face");
-}
-void screen_event_font_size(double z) {
-    STUB("screen_event_font_size");
-}
-void screen_event_gamma(double g) {
-    STUB("screen_event_gamma");
-}
-void screen_event_invert(int i) {
-    STUB("screen_event_invert");
-}
-void screen_event_level(int z) {
-    STUB("screen_event_level");
-}
-void screen_event_line(double x, double y) {
-    STUB("screen_event_line");
-}
-void screen_event_line_cap(const char* style) {
-    STUB("screen_event_line_cap");
-}
-void screen_event_line_join(const char* style) {
-    STUB("screen_event_line_join");
-}
-void screen_event_line_rel(double x, double y) {
-    STUB("screen_event_line_rel");
-}
-void screen_event_line_width(double w) {
-    STUB("screen_event_line_width");
-}
-void screen_event_miter_limit(double limit) {
-    STUB("screen_event_miter_limit");
-}
-void screen_event_move(double x, double y) {
-    STUB("screen_event_move");
-}
-void screen_event_move_rel(double x, double y) {
-    STUB("screen_event_move_rel");
-}
-void screen_event_peek(int x, int y, int w, int h) {
-    STUB("screen_event_peek");
-}
-void screen_event_poke(int x, int y, int w, int h, unsigned char* buf) {
-    STUB("screen_event_poke");
-}
-void screen_event_rect(double x, double y, double w, double h) {
-    STUB("screen_event_rect");
-}
-void screen_event_restore(void) {
-    STUB("screen_event_restore");
-}
-void screen_event_rotate(double r) {
-    STUB("screen_event_rotate");
-}
-void screen_event_save(void) {
-    STUB("screen_event_save");
-}
-void screen_event_set_operator(int i) {
-    STUB("screen_event_set_operator");
-}
-void screen_event_stroke(void) {
-    STUB("screen_event_stroke");
-}
-void screen_event_surface_get_extents(void* surface) {
-    STUB("screen_event_surface_get_extents");
-}
-void screen_event_text(const char* s) {
-    STUB("screen_event_text");
-}
-void screen_event_text_center(const char* s) {
-    STUB("screen_event_text_center");
-}
-void screen_event_text_extents(const char* s) {
-    STUB("screen_event_text_extents");
-}
-void screen_event_text_right(const char* s) {
-    STUB("screen_event_text_right");
-}
-void screen_event_text_trim(const char* s, double w) {
-    STUB("screen_event_text_trim");
-}
-void screen_event_translate(double x, double y) {
-    STUB("screen_event_translate");
-}
-void screen_event_update(void) {
-    STUB("screen_event_update");
-}
-void screen_events_init(void) {
-    STUB("screen_events_init");
-}
-
-// --- screen_results.h
-void screen_results_deinit(void) {
-    STUB("screen_results_deinit");
-}
-void screen_results_free(void) {
-    STUB("screen_results_free");
-}
-void screen_results_init(void) {
-    STUB("screen_results_init");
-}
-void screen_results_wait(void) {
-    STUB("screen_results_wait");
 }
 
 // --- system_cmd.h

@@ -162,7 +162,7 @@ M1 port inventory (v2.9.4 `matron/src/`). Several of these compile on macOS and 
 | HID | `device/device_hid.c` | libevdev | IOKit HID (after v1, D11) |
 | Keys/encoders | `hardware/input/gpio.c`, `hardware/input.c` | evdev | `input:morns` fed by the bridge |
 | Screen | `hardware/screen.c`, `hardware/screen/ssd1322.c` | fbdev, spidev, libgpiod | `screen:morns` → framebuffer in shm |
-| Board | `battery.c`, `stat.c`, `i2c.c`, `platform.c` | sysfs, `/proc/stat`, `/dev/i2c-1` | stub |
+| Board | `battery.c`, `stat.c`, `i2c.c`, `platform.c` | sysfs, `/proc/stat`, `/dev/i2c-1` | stub; `platform.c` is a copied port that always reports `PLATFORM_MORNS` (D22) |
 | Timing | `metro.c`, `clocks/clock_internal.c` | `clock_nanosleep(TIMER_ABSTIME)`; metros stopped with `pthread_cancel` | cancellable absolute sleep (`pthread_cond_timedwait` on a per-metro cond var, signaled on cancel). `mach_wait_until` isn't a cancellation point, so metros would never stop |
 | Sync | `screen_results.c` | unnamed `sem_init` (`ENOSYS` on macOS, so `screen.text_extents`/`peek` read NULL and crash) | mutex + cond var or `dispatch_semaphore` |
 | OSC / mDNS | `osc.c`, `oracle.c` | liblo, avahi-compat `dns_sd` | native `dns_sd`; per-instance ports and service name (§5.10) |

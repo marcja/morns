@@ -28,10 +28,22 @@ err() { echo "tests/lua_clock/run.sh:1: error: $*"; fail=1; }
 
 mkdir -p "$tmp/root/dust/code" "$tmp/root/dust/data" "$tmp/root/dust/audio"
 
-# run <name> <fixture> <duration> [--fast]: run the engine (paced unless
-# --fast); sets rc.
+# Plain --duration counts from the audio loop's start, boot included (#111),
+# and since #113 the script loads only after the boot animation's fade-out
+# (about 0.9 s idle, 2 s or more on a loaded CI runner), so a fixed margin
+# would leave the window after init() load-dependent. With --inputs the
+# duration counts from init done instead (docs/harness/input-format.md), so
+# every run passes an empty input file: the window after init() is exact,
+# paced or --fast.
+noinputs="$tmp/no-inputs.json"
+echo '{"format": "morns-inputs/1", "events": []}' >"$noinputs"
+# Wall seconds the paced boot may take before a --fast run goes unpaced.
+boot=3
+
+# run <name> <fixture> <seconds after init> [--fast]: run the engine (paced
+# unless --fast); sets rc.
 run() {
-  "$bin" --headless --root "$tmp/root" --script "$fx/$2.lua" --duration "$3" ${4:+"$4"} \
+  "$bin" --headless --root "$tmp/root" --script "$fx/$2.lua" --inputs "$noinputs" --duration "$3" ${4:+"$4"} \
     >"$tmp/$1.out" 2>"$tmp/$1.err" </dev/null
   rc=$?
   [ "$rc" = 0 ] || err "$2: exit $rc; stderr: $(tail -5 "$tmp/$1.err")"
@@ -194,13 +206,13 @@ echo "lua_clock: metro time=0: zero-metro/100ms-metro ticks, worst late ms: ${zr
 
 # (e) --fast gates clocks but not metros yet: a metro started under --fast
 # logs one fast-metro-unsupported compat record.
-"$bin" --headless --root "$tmp/root" --script "$fx/metro_stop.lua" --duration 1 --fast \
+"$bin" --headless --root "$tmp/root" --script "$fx/metro_stop.lua" --inputs "$noinputs" --duration 1 --fast \
   --out "$tmp/mfast" >"$tmp/mfast.out" 2>"$tmp/mfast.err" </dev/null
 n=$(/usr/bin/grep -c '"category":"fast-metro-unsupported"' "$tmp/mfast/compat.jsonl" 2>/dev/null)
 [ "${n:-0}" = 1 ] || err "--fast metro: ${n:-0} fast-metro-unsupported compat records, want 1"
 
 # A script without metros logs none (the core metros are not the script's).
-"$bin" --headless --root "$tmp/root" --script "$fx/no_metro.lua" --duration 0.5 --fast \
+"$bin" --headless --root "$tmp/root" --script "$fx/no_metro.lua" --inputs "$noinputs" --duration 0.5 --fast \
   --out "$tmp/nfast" >"$tmp/nfast.out" 2>"$tmp/nfast.err" </dev/null
 n=$(/usr/bin/grep -c '"category":"fast-metro-unsupported"' "$tmp/nfast/compat.jsonl" 2>/dev/null)
 [ "${n:-0}" = 0 ] || err "--fast, no script metro: ${n} fast-metro-unsupported compat records, want 0"
@@ -219,8 +231,9 @@ _, before, woke = sys.stdin.read().split()
 print('%.1f' % abs((float(woke) - float(before) - 0.5) * 48000))")
   [ -n "$line" ] && [ "$late" = 0.0 ] || err "$mode spinner: clock.sleep(0.5) woke ${late} frames late, want 0"
   if [ "$mode" = fast ]; then
-    python3 -I -c "import sys; sys.exit(0 if float('$secs') < 5 else 1)" ||
-      err "--fast spinner: a 1 s run took ${secs} s of wall time, want < 5"
+    # Paced through the boot (up to $boot s), then fast.
+    python3 -I -c "import sys; sys.exit(0 if float('$secs') < 5 + $boot else 1)" ||
+      err "--fast spinner: a 1 s run (plus boot) took ${secs} s of wall time, want < $((5 + boot))"
   fi
   echo "lua_clock: $mode spinner: clock.sleep(0.5) +$late frames, run took ${secs} s"
 done

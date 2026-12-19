@@ -194,6 +194,52 @@ def marker_problems(markers, known):
     return problems
 
 
+STUB_FILES = ("stubs.c", "oracle_stub.c")
+_CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
+
+
+_STUB_CALL = re.compile(r"\b(?:STUB|morns_stub_once)\s*\(")
+
+
+def stub_functions(root):
+    """Names of functions in engine/platform/{stubs,oracle_stub}.c whose body calls STUB( or morns_stub_once(.
+
+    A function defined there without such a call is a real implementation (e.g. platform()).
+    Static helpers are included; they are never registered, so they never match a body call.
+    """
+    names = set()
+    for f in STUB_FILES:
+        p = os.path.join(root, "engine", "platform", f)
+        if not os.path.isfile(p):
+            continue
+        text = _read(p)
+        lines = csource.strip_comments(text).split("\n")
+        funcs = [(ln, n) for ln, k, n in csource.symbols(text) if k == "func"]
+        for i, (ln, name) in enumerate(funcs):
+            end = funcs[i + 1][0] - 1 if i + 1 < len(funcs) else len(lines)
+            if _STUB_CALL.search("\n".join(lines[ln - 1:end])):
+                names.add(name)
+    return names
+
+
+def stub_backed(text, regs, stubs):
+    """Registered C functions (cfunc names) in text whose body calls a function in stubs."""
+    if not stubs:
+        return set()
+    src = csource.strip_comments(text)
+    funcs = [(ln, n) for ln, k, n in csource.symbols(text) if k == "func"]
+    lines = src.split("\n")
+    out = set()
+    for i, (ln, name) in enumerate(funcs):
+        if name not in {r["cfunc"] for r in regs}:
+            continue
+        end = funcs[i + 1][0] - 1 if i + 1 < len(funcs) else len(lines)
+        calls = set(_CALL.findall("\n".join(lines[ln - 1:end])))
+        if (calls - {name}) & stubs:
+            out.add(name)
+    return out
+
+
 def scan_status(root, registered=()):
     """{target: status} for `_norns.<name>` and `core/<module>` targets with a non-missing status.
 
@@ -203,9 +249,14 @@ def scan_status(root, registered=()):
     """
     ported, shimmed = set(), set()
     registered = set(registered)
+    stubbed = set()
+    stubs = stub_functions(root)
     for p in _walk(root, "engine", _C_EXTS):
         text = _read(p)
-        ported.update("_norns." + r["name"] for r in parse_registrations(text))
+        regs = parse_registrations(text)
+        ported.update("_norns." + r["name"] for r in regs)
+        backed = stub_backed(text, regs, stubs)
+        stubbed.update("_norns." + r["name"] for r in regs if r["cfunc"] in backed)
         ported.update("_norns." + c["name"] for c in parse_callbacks(text))
     for p in _walk(root, "overlay", (".lua",)):
         for m in _LUA_DEF.finditer(_strip_lua_comments(_read(p))):
@@ -220,6 +271,8 @@ def scan_status(root, registered=()):
         status[t] = "shimmed"
     for t in ported:
         status[t] = "ported"
+    for t in stubbed:
+        status[t] = "stubbed"
     for mk in scan_markers(root):
         if mk["status"] in STATUSES[:3]:
             status[mk["target"]] = mk["status"]
@@ -319,7 +372,7 @@ def render(root, pin):
     w("(its `test/` directories are left out).")
     w("")
     w("Status: **ported** (engine/ registers or invokes it), **shimmed** (overlay/lua replaces it),")
-    w("**stubbed** (present but does nothing useful), **missing**. A marker comment")
+    w("**stubbed** (registered, but its C backend is a stub in `engine/platform/stubs.c` or `oracle_stub.c`), **missing**. A marker comment")
     w("`@morns <status> _norns.<name>` or `@morns <status> core/<module>` in overlay/ or engine/")
     w("overrides the inferred status. Rules: `tools/gen/README.md`.")
     w("")

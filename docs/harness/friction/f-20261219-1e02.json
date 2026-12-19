@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-1e02",
+  "ticket": 112,
+  "time": "2026-12-19T10:51:49Z",
+  "kind": "env",
+  "what": "Parallel agents interfered with each other's timing tests: one agent ran a yes x20 load generator during another agent's just check, and #112 lua_clock timing failed twice",
+  "cost": "~20 min (two failed check runs, diagnosis)",
+  "cause": "Shared machine; load generator from one agent skews timing tests of another",
+  "fix": "Do not run load generators while another agent may be running timing checks; briefs tell agents to check pgrep yes on a timing failure"
+}

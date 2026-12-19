@@ -113,7 +113,7 @@ Functions: `lua_register_func` 16, `config_init` 23, `config_deinit` 55, `_add_i
 
 139 lines
 
-Functions: `dev_delete` 77, `dev_start` 106, `dev_id` 129, `dev_serial` 133, `dev_name` 137
+Functions: `dev_new` 18, `dev_delete` 77, `dev_start` 106, `dev_id` 129, `dev_serial` 133, `dev_name` 137
 
 ### `third_party/norns/matron/src/device/device.h`
 
@@ -157,7 +157,7 @@ Types: `dev_hid` 15
 
 Types: `dev_node` 15, `dev_q` 21
 
-Functions: `dev_lookup_path` 29, `dev_list_init` 50, `dev_list_add` 87, `dev_list_remove_node` 146, `dev_list_remove` 162
+Functions: `dev_lookup_path` 29, `dev_list_init` 50, `post_add_event` 56, `dev_list_add` 87, `dev_list_remove_node` 146, `dev_list_remove` 162
 
 ### `third_party/norns/matron/src/device/device_list.h`
 
@@ -465,7 +465,7 @@ Types: `screen_event_id_t` 7, `se_int` 61, `se_doubles` 65, `se_buf` 75, `se_buf
 
 68 lines
 
-Functions: `screen_results_init` 14, `screen_results_deinit` 19, `screen_results_wait` 23, `screen_results_post` 27, `screen_results_free` 45
+Functions: `screen_results_init` 14, `screen_results_deinit` 19, `screen_results_wait` 23, `screen_results_post` 27, `screen_results_data_new` 38, `screen_results_free` 45, `screen_results_get` 67
 
 ### `third_party/norns/matron/src/screen_results.h`
 
@@ -476,6 +476,8 @@ Types: `screen_results_t` 7, `screen_results_common` 16, `screen_results_text_ex
 ### `third_party/norns/matron/src/snd_file.c`
 
 18 lines
+
+Functions: `snd_file_inspect` 6
 
 ### `third_party/norns/matron/src/snd_file.h`
 
