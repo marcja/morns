@@ -1,0 +1,97 @@
+// morns-engine command line parsing; see cli.h for the flags.
+#include "platform/cli.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static struct morns_cli g_cli;
+
+const struct morns_cli* morns_cli(void) {
+    return &g_cli;
+}
+
+static int usage(const char* msg, const char* arg) {
+    fprintf(stderr, "morns-engine: %s%s%s\n", msg, arg ? ": " : "", arg ? arg : "");
+    fprintf(stderr,
+            "usage: morns-engine --headless --root <dir> --script <name|path> [--out <dir>]\n"
+            "                    [--exit-after <s>] [--compat-log <path>]\n");
+    return 2;
+}
+
+static bool ends_with(const char* s, const char* suffix) {
+    size_t n = strlen(s), m = strlen(suffix);
+    return n >= m && strcmp(s + n - m, suffix) == 0;
+}
+
+// A bare name resolves as norns does: <root>/dust/code/<name>/<name>.lua.
+static int resolve_script(struct morns_cli* c) {
+    const char* s = c->script_arg;
+    int n;
+    if (ends_with(s, ".lua")) {
+        // norns treats a relative path as relative to dust/; we use the cwd.
+        char cwd[1024];
+        if (s[0] == '/' || !getcwd(cwd, sizeof cwd)) {
+            n = snprintf(c->script, sizeof c->script, "%s", s);
+        } else {
+            n = snprintf(c->script, sizeof c->script, "%s/%s", cwd, s);
+        }
+    } else if (*s != '\0' && strchr(s, '/') == NULL && strchr(s, '.') == NULL) {
+        n = snprintf(c->script, sizeof c->script, "%s/dust/code/%s/%s.lua", c->root, s, s);
+    } else {
+        return usage("--script must be a .lua path or a bare script name", s);
+    }
+    if (n < 0 || (size_t)n >= sizeof c->script) {
+        return usage("--script path too long", s);
+    }
+    return 0;
+}
+
+int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
+    memset(c, 0, sizeof *c);
+    c->exit_after = -1.0;
+    for (int i = 1; i < argc; i++) {
+        const char* a = argv[i];
+        if (strcmp(a, "--headless") == 0) {
+            c->headless = true;
+            continue;
+        }
+        const char** dst = NULL;
+        if (strcmp(a, "--root") == 0)
+            dst = &c->root;
+        else if (strcmp(a, "--script") == 0)
+            dst = &c->script_arg;
+        else if (strcmp(a, "--out") == 0)
+            dst = &c->out;
+        else if (strcmp(a, "--compat-log") == 0)
+            dst = &c->compat_log;
+        else if (strcmp(a, "--exit-after") != 0)
+            return usage("unknown argument", a);
+        if (i + 1 >= argc)
+            return usage("missing value for", a);
+        const char* v = argv[++i];
+        if (dst) {
+            *dst = v;
+            continue;
+        }
+        char* end = NULL;
+        c->exit_after = strtod(v, &end);
+        // Finite and at most 1e9 s (~31 years), so it fits a timespec.
+        if (end == v || *end != '\0' || !isfinite(c->exit_after) || c->exit_after < 0 ||
+            c->exit_after > 1e9)
+            return usage("--exit-after needs finite seconds in [0, 1e9]", v);
+    }
+    if (!c->headless)
+        return usage("only --headless is supported", NULL);
+    if (!c->root)
+        return usage("--root is required with --headless", NULL);
+    if (!c->script_arg)
+        return usage("--script is required", NULL);
+    if (resolve_script(c))
+        return 2;
+    if (c != &g_cli)
+        g_cli = *c;
+    return 0;
+}

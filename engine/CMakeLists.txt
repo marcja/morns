@@ -35,3 +35,36 @@ if(APPLE)
   add_library(morns_bridge_wake STATIC bridge/wake.cpp)
   target_include_directories(morns_bridge_wake PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
+
+# morns-engine (ticket #110): headless matron (copied from norns v2.9.4
+# matron/src, ADR 0006) with stubs for every backend it does not have yet.
+# Sources are listed explicitly; tickets that add one list this file.
+if(MORNS_DEPS_BASE_FOUND)
+  add_executable(morns-engine
+    matron/main.c
+    matron/weaver.c
+    matron/events.c
+    matron/lua_eval.c
+    matron/args.c
+    matron/config.c
+    matron/hello.c
+    matron/hardware/io.c
+    platform/cli.c
+    platform/log.c
+    platform/compat_log.c
+    platform/root_setup.c
+    platform/stubs.c)
+  target_include_directories(morns-engine PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    matron
+    matron/hardware
+    matron/device
+    platform/compat)
+  target_compile_definitions(morns-engine PRIVATE
+    HAVE_ABLETON_LINK=1 VERSION_MAJOR=2 VERSION_MINOR=9 VERSION_PATCH=4 VERSION_HASH="v2.9.4-morns"
+    MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}"
+    MORNS_OVERLAY_LUA_DIR="${PROJECT_SOURCE_DIR}/overlay/lua")
+  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo)
+else()
+  morns_deps_skip(morns-engine)
+endif()

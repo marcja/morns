@@ -18,7 +18,9 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 qr="$root/scripts/quiet-run.sh"
 
-all_steps="fmt lint_shell lint_python docs gen budgets submodules harness_logs lint_rt lint_paths deps shell_tests build test"
+# build runs before shell_tests: tests/*/run.sh never build, and some (engine_boot)
+# run binaries from build/.
+all_steps="fmt lint_shell lint_python docs gen budgets submodules harness_logs lint_rt lint_paths deps build shell_tests test"
 mac_only=" deps build test "
 steps=${MORNS_CHECK_STEPS:-$all_steps}
 

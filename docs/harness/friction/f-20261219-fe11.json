@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-fe11",
+  "ticket": 110,
+  "time": "2026-12-19T05:15:41Z",
+  "kind": "docs",
+  "what": "just fmt / check fmt failed on an intentional Lua syntax-error test fixture (stylua parses every *.lua)",
+  "cost": "1 check run (~2 min)",
+  "cause": "fmt.sh has no exclude for fixtures; the tests/lints *.fixture suffix convention is not documented in CLAUDE.md",
+  "fix": "Document the *.fixture suffix for unparseable fixtures in CLAUDE.md or a tests/ README"
+}
