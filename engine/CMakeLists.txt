@@ -84,6 +84,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
     platform/compat_log.c
     platform/inputs.c
     platform/input_morns.c
+    platform/oracle_stub.c
     platform/screen_morns.c
     platform/stubs.c
     platform/time_source.c
