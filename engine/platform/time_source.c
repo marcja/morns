@@ -315,6 +315,10 @@ double morns_sample_time(void) {
     return (double)morns_audio_loop_frames() / MORNS_AUDIO_RATE;
 }
 
+double morns_mono_time(void) {
+    return g_t0 ? ticks_to_seconds(mach_absolute_time() - g_t0) : 0.0;
+}
+
 // --- jack_client.h
 // The audio system is the time source above; main.c starts it after setup.
 int jack_client_init(void) {

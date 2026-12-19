@@ -32,7 +32,6 @@
 #include <mach/thread_policy.h>
 #include <pthread.h>
 #include <pthread/qos.h>
-#include <sched.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -103,10 +102,26 @@ static void trace(const char* fmt, ...) {
     pthread_mutex_unlock(&g_trace_lock);
 }
 
+// Diagnostics (#151): the last post, for a handler that runs a block late.
+static _Atomic uint64_t g_post_t;
+static _Atomic int64_t g_post_frame;
+
 void morns_input_trace_lua(const char* type, int n, int v) {
     if (atomic_load(&g_frame0) < 0)
         return;
     const bool key = strcmp(type, "key") == 0;
+    const int64_t pf = atomic_load(&g_post_frame);
+    const int64_t hf = now_frame();
+    if (hf - pf >= MORNS_AUDIO_BLOCK) {
+        mach_timebase_info_data_t tb;
+        mach_timebase_info(&tb);
+        fprintf(stderr,
+                "input:morns: late handler: %s posted at frame %lld, handled at %lld, %.2f ms "
+                "after the post\n",
+                type, (long long)pf, (long long)hf,
+                (double)(mach_absolute_time() - atomic_load(&g_post_t)) * tb.numer / tb.denom /
+                    1e6);
+    }
     trace("\"frame\":%lld,\"src\":\"lua\",\"type\":\"%s\",\"n\":%d,\"%s\":%d",
           (long long)now_frame(), type, n, key ? "z" : "d", v);
 }
@@ -201,6 +216,8 @@ static void deliver(const struct morns_input_event* e) {
               fr, at, e->x, e->y, e->z);
         break;
     }
+    atomic_store(&g_post_frame, now_frame());
+    atomic_store(&g_post_t, mach_absolute_time());
     event_post(event_custom_new(&g_event_ops, (void*)e, NULL));
 }
 
@@ -209,9 +226,10 @@ static void deliver(const struct morns_input_event* e) {
 // signal at once); further away it waits for the hook's signal, with a 10 ms
 // backstop. A run that ends before due (the last block can be short) leaves
 // it waiting at that rate until morns_destroy stops it.
-static uint64_t g_spin_ticks; // 120 us in mach ticks, set by setup
-static uint32_t g_period;     // one block in mach ticks, set by setup
-static bool g_rt;             // the delivery thread runs time-constraint
+static uint64_t g_spin_ticks;                // 120 us in mach ticks, set by setup
+static uint32_t g_period;                    // one block in mach ticks, set by setup
+static bool g_rt;                            // the delivery thread runs time-constraint
+static kern_return_t g_rt_kr = KERN_SUCCESS; // last time-constraint request (#151)
 
 // Time-constraint scheduling (like the audio thread) only for the timing
 // wait: QoS user-interactive was not enough on the CI runner (a 3-vCPU VM),
@@ -231,8 +249,8 @@ static void set_rt(bool on) {
             .constraint = g_period,
             .preemptible = 1,
         };
-        thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p,
-                          THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+        g_rt_kr = thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p,
+                                    THREAD_TIME_CONSTRAINT_POLICY_COUNT);
     } else {
         thread_standard_policy_data_t p = {0};
         thread_policy_set(self, THREAD_STANDARD_POLICY, (thread_policy_t)&p,
@@ -240,10 +258,57 @@ static void set_rt(bool on) {
     }
 }
 
+// Diagnostics (#151): the delivery thread's last wakes, as (wall, counter)
+// pairs, printed when an event is posted a block or more late, so a late post
+// shows whether the thread slept through the boundary or the counter jumped.
+#define WAKE_LOG 24
+static struct {
+    uint64_t t;
+    int64_t frames;
+    char tag;
+} g_wakes[WAKE_LOG];
+static unsigned g_nwakes;
+static unsigned g_late_logged;
+
+static void note_wake(char tag) {
+    g_wakes[g_nwakes % WAKE_LOG].t = mach_absolute_time();
+    g_wakes[g_nwakes % WAKE_LOG].frames = morns_audio_loop_frames();
+    g_wakes[g_nwakes % WAKE_LOG].tag = tag;
+    g_nwakes++;
+}
+
+static void log_late(int64_t due, int64_t at) {
+    if (g_late_logged++ >= 4)
+        return;
+    mach_timebase_info_data_t tb;
+    mach_timebase_info(&tb);
+    const uint64_t now = mach_absolute_time();
+    char buf[1024];
+    int len = snprintf(buf, sizeof buf,
+                       "input:morns: late post: due %lld, posted at %lld (+%lld frames); rt kr %d;"
+                       " wakes (ms before post, counter - due, tag):",
+                       (long long)due, (long long)at, (long long)(at - due), (int)g_rt_kr);
+    const unsigned first = g_nwakes > WAKE_LOG ? g_nwakes - WAKE_LOG : 0;
+    for (unsigned i = first; i < g_nwakes && len < (int)sizeof buf - 40; i++) {
+        const double ms = (double)(now - g_wakes[i % WAKE_LOG].t) * tb.numer / tb.denom / 1e6;
+        len += snprintf(buf + len, sizeof buf - (size_t)len, " %.2f/%+lld/%c", ms,
+                        (long long)(g_wakes[i % WAKE_LOG].frames - due), g_wakes[i % WAKE_LOG].tag);
+    }
+    fprintf(stderr, "%s\n", buf);
+}
+
+// One busy-wait step: the CPU's yield hint, no system call (#151).
+static inline void spin_hint(void) {
+#if defined(__aarch64__)
+    __builtin_arm_yield();
+#endif
+}
+
 static bool wait_for(int64_t due) {
     int64_t last = -1;
     while (!atomic_load(&g_stop)) {
         const int64_t now = morns_audio_loop_frames();
+        note_wake('w');
         if (now >= due)
             return true;
         // The counter stood still for a whole backstop wait: the run ended
@@ -253,13 +318,19 @@ static bool wait_for(int64_t due) {
         last = now;
         if (due - now <= MORNS_AUDIO_BLOCK) {
             // The hook has signalled and its counter store follows within
-            // microseconds. Yield for up to 120 us rather than sleep: a short
+            // microseconds. Spin for up to 120 us rather than sleep: a short
             // timed wait can overshoot a whole block on a loaded or virtual
-            // Mac (CI), which made deliveries one block late.
+            // Mac (CI), which made deliveries one block late. Spin with the
+            // CPU's yield hint, never sched_yield: on macOS that is
+            // swtch_pri(0), which depresses the caller's priority, time-
+            // constraint included, for a scheduler quantum (~10 ms) if any
+            // other thread is runnable. On the CI VM that held the delivery
+            // thread off the CPU for 8-10 ms, so posts were 284-448 frames
+            // late (#151).
             const uint64_t until = mach_absolute_time() + g_spin_ticks;
             while (morns_audio_loop_frames() < due && mach_absolute_time() < until &&
                    !atomic_load(&g_stop))
-                sched_yield();
+                spin_hint();
             if (morns_audio_loop_frames() >= due)
                 return true;
         }
@@ -280,6 +351,7 @@ static void* deliver_thread(void* input) {
             return NULL;
         mach_timespec_t ts = {0, 10000000};
         semaphore_timedwait(g_sem, ts);
+        note_wake('0');
     }
     const int64_t f0 = atomic_load(&g_frame0);
     for (size_t k = 0; k < g_in->count; k++) {
@@ -290,6 +362,9 @@ static void* deliver_thread(void* input) {
         set_rt(false);
         if (!ok)
             break;
+        const int64_t at = morns_audio_loop_frames();
+        if (at - due >= MORNS_AUDIO_BLOCK)
+            log_late(due, at);
         deliver(e);
     }
     set_rt(false);

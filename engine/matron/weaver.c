@@ -656,6 +656,13 @@ void w_init(void) {
 void w_startup(void) {
     lua_getglobal(lvm, "_startup");
     l_report(lvm, l_docall(lvm, 0, 0));
+    // morns (#117): norns' startup is done; overlay/lua/morns.lua applies the
+    // morns-wide overrides (norns.is_morns, battery, reset/restart, state).
+    w_run_code("local ok, err = xpcall(require, debug.traceback, 'morns')\n"
+               "if not ok then\n"
+               "  io.stderr:write('morns: overlay failed to load: ', tostring(err), '\\n')\n"
+               "  _morns.compat_log('overlay-load-failed', tostring(err))\n"
+               "end");
 }
 
 void w_post_startup(void) {
@@ -2601,14 +2608,23 @@ void w_handle_engine_report(const char** arr, const int n) {
     l_report(lvm, l_docall(lvm, 2, 0));
 }
 
+// morns: main.c waits for one of these before it loads --script (#113).
+static int morns_startup_ready; // 0 waiting, 1 ok, 2 timeout
+
 void w_handle_startup_ready_ok() {
     _push_norns_func("startup_status", "ok");
     l_report(lvm, l_docall(lvm, 0, 0));
+    morns_startup_ready = 1;
 }
 
 void w_handle_startup_ready_timeout() {
     _push_norns_func("startup_status", "timeout");
     l_report(lvm, l_docall(lvm, 0, 0));
+    morns_startup_ready = 2;
+}
+
+int w_morns_startup_ready(void) {
+    return morns_startup_ready;
 }
 
 // helper: push table of commands
@@ -3516,6 +3532,18 @@ static int _morns_sample_time(lua_State* l) {
     return 1;
 }
 
+/***
+ * morns: seconds on the pacer's monotonic clock since counter 0 (debug
+ * binding for the counter-vs-clock tests, #113)
+ * @function _morns.mono_time
+ * @treturn number seconds
+ */
+static int _morns_mono_time(lua_State* l) {
+    lua_check_num_args(0);
+    lua_pushnumber(l, morns_mono_time());
+    return 1;
+}
+
 // --- virtual home (ticket #115)
 
 // _morns.real_root: the instance root behind the virtual home (the real
@@ -3539,6 +3567,8 @@ void w_morns_init(void) {
     lua_setfield(lvm, -2, "compat_log");
     lua_pushcfunction(lvm, _morns_sample_time);
     lua_setfield(lvm, -2, "sample_time");
+    lua_pushcfunction(lvm, _morns_mono_time);
+    lua_setfield(lvm, -2, "mono_time");
     lua_setglobal(lvm, "_morns");
 }
 

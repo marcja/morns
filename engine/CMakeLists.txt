@@ -51,7 +51,10 @@ endif()
 # morns-engine (ticket #110): headless matron (copied from norns v2.9.4
 # matron/src, ADR 0006) with stubs for every backend it does not have yet.
 # Sources are listed explicitly; tickets that add one list this file.
-if(MORNS_DEPS_BASE_FOUND)
+# The screen (ticket #113) draws with the `cairo` set (cairo, pixman,
+# FreeType, libpng).
+morns_deps(cairo)
+if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
   add_executable(morns-engine
     matron/main.c
     matron/clock.c
@@ -64,8 +67,12 @@ if(MORNS_DEPS_BASE_FOUND)
     matron/args.c
     matron/config.c
     matron/hello.c
+    matron/screen_events.c
+    matron/screen_results.c
+    matron/hardware/screen.c
     matron/hardware/io.c
     matron/hardware/input.c
+    matron/hardware/platform.c
     matron/device/device.c
     matron/device/device_list.c
     matron/device/device_monome.c
@@ -78,6 +85,8 @@ if(MORNS_DEPS_BASE_FOUND)
     platform/compat_log.c
     platform/inputs.c
     platform/input_morns.c
+    platform/oracle_stub.c
+    platform/screen_morns.c
     platform/stubs.c
     platform/time_source.c
     platform/wav_writer.cpp
@@ -93,7 +102,7 @@ if(MORNS_DEPS_BASE_FOUND)
     HAVE_ABLETON_LINK=1 VERSION_MAJOR=2 VERSION_MINOR=9 VERSION_PATCH=4 VERSION_HASH="v2.9.4-morns"
     MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}"
     MORNS_OVERLAY_LUA_DIR="${PROJECT_SOURCE_DIR}/overlay/lua")
-  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile morns_home)
+  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile morns::cairo morns_home)
   # The audio loop (ticket #111) and the input hook (#114) are RT code: clang
   # checks their nonblocking annotations transitively.
   set_source_files_properties(rt/audio_loop.cpp rt/input_hook.c PROPERTIES

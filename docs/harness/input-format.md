@@ -102,3 +102,37 @@ enc event is delivered at the first 64-frame block boundary at or after its fram
 - `lua` records have the same fields as `trace.lua` writes, and their frames come from the
   sample counter.
 - Without `--out`, no trace is written and `screen` events are skipped.
+
+### Screen outputs (ticket #113)
+
+| Flag | Output | Contents |
+|---|---|---|
+| `--out DIR` | `<out>/screen-final.png` | The framebuffer at exit: the screen as of the last `screen.update()`. Always written with `--out`. |
+| `--png-every <ms>` (needs `--out`) | `<out>/png/<frame>.png` | The framebuffer every `<ms>` of sample-counter time. `<frame>` is 9 digits, zero-padded, counted from the start of the audio loop (not frame 0 above), so the k-th file is frame `k * ms * 48`, k >= 1. |
+
+PNGs are 128x64 RGBA, transparent where nothing was drawn, as reference norns' are. Unlike
+reference norns' `screen-final.png`, morns does not call `redraw()` first. With `--fast`
+the counter outruns the PNG thread, so a file shows the screen when it was written; at exit
+every due frame up to the final counter has a file.
+
+The script loads once startup is ready, as on norns: the boot animation fades out, then
+`--script` loads. On an idle Mac, `init()` starts about 0.84-0.91 s of sample-counter time
+after the audio loop starts; the fade-out is 64-128 ticks of a 5 ms sleep plus drawing, so
+it is longer on a loaded machine (about 2 s on the CI runner). Without `--inputs`,
+`--duration` still counts from the start of the audio loop, boot included (#111), so a run
+meant to exercise the script needs a `--duration` well past the boot (tests use 6 s); with
+`--inputs` it counts from init done, as above. `startup_status.ok` does not resume a saved script
+(`overlay/lua/core/startup.lua`). A run that ends before startup is ready (a signal, or a
+`--duration` shorter than the boot) does not load the script: exit 3, "script not run"
+(or 128 + the signal), and `screen-final.png` is the blank screen the boot animation ends on. At exit the
+screen thread draws everything queued before `screen-final.png` is written. `--fast` with
+`--png-every` prints a warning (see above).
+
+### Which clock frames are compared against
+
+The paced loop schedules blocks on mach time (`mach_absolute_time`, from counter 0).
+Tests that check the counter against "real" time compare it with that clock, exposed to Lua
+as `_morns.mono_time()` (seconds since counter 0), not with the wall clock (`util.time`,
+`gettimeofday`): on a VM, NTP slews the wall clock against mach time, so a wall-clock offset
+grows with the time since the loop started and measures the VM instead of the counter
+(#113). `tests/engine_audio` still reports the wall clock's drift against mach time, in ppm.

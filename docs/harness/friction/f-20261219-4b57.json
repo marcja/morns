@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-4b57",
+  "ticket": 113,
+  "time": "2026-12-19T09:53:16Z",
+  "kind": "wrong-assumption",
+  "what": "Ticket #113 assumes the screen shows the script's drawing; matron's boot hello animation (hello.c, started by _norns.start_audio in startup.lua) keeps drawing directly on the cairo context from its own thread until crone answers /ready or 12 s pass. o_query_startup is a stub, so every run's screen is the hello sparkle for ~12 s, and its timeout (or an immediate ready) runs startup_status -> state.resume, which clears the script on a fresh root (NO SCRIPT).",
+  "cost": "~40 min diagnosing garbage golden PNGs; ticket blocked on a decision",
+  "cause": "M1 decomposition did not cover the norns boot sequence (hello + startup_status ok/timeout + state.resume) for a script loaded by --script with no crone",
+  "fix": "Decide the headless boot sequence (decision request from #113 report); assign to #117 or a new ticket"
+}
