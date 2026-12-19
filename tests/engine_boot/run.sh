@@ -62,9 +62,10 @@ case $errout in *"unknown io type"*) err "(d) matronrc io type not registered: $
 [ -L "$tmp/ra/norns/resources" ] || err "(a) root setup did not link norns/resources"
 [ -f "$tmp/ra/norns/matronrc.lua" ] || err "(a) root setup did not copy norns/matronrc.lua"
 # Without --out nothing new appears in the root except norns/, dust/data/ and
-# what home_init adds (#115): dust/audio/tape/ and version.txt.
+# what home_init adds (#115): dust/audio/tape/ and version.txt, plus the
+# instance's system.state (#117).
 extra=$(tree "$tmp/ra" | /usr/bin/grep -vxF -f "$tmp/ra.before" | /usr/bin/grep -v -e '^\./norns' -e '^\./dust/data/' \
-  -e '^\./dust/audio/tape$' -e '^\./version\.txt$')
+  -e '^\./dust/audio/tape$' -e '^\./version\.txt$' -e '^\./system\.state$')
 [ -z "$extra" ] || err "(a) unexpected new paths in the root: $extra"
 
 # (b): a syntax error exits nonzero with the Lua error on stderr.
