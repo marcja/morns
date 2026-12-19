@@ -301,6 +301,56 @@ EOF
   [ $rc = 1 ] || err "rt against a wrong golden exited $rc, want 1: $out"
   printf '%s\n' "$out" | /usr/bin/grep -q 'softcut6' || err "wrong-golden detail does not name softcut6: $out"
   unset BENCH_GOLDEN_DIR MORNS_BENCH_ENGINE
+
+  # morns-engine --timing (ticket #127): needs --out; not a --bench-rt flag.
+  "$engine" --headless --root "$tmp" --script x --timing >/dev/null 2>&1; rc=$?
+  [ $rc = 2 ] || err "--timing without --out exited $rc, want 2"
+  "$engine" --bench-rt idle --timing --out "$tmp/t" >/dev/null 2>&1; rc=$?
+  [ $rc = 2 ] || err "--bench-rt with --timing exited $rc, want 2"
+  # The lua suite (#127) on its two committed fixtures, short (48 clock.sync
+  # wakes), against goldens it records; --keep keeps each run's --out.
+  export BENCH_GOLDEN_DIR="$tmp/luagolden" MORNS_BENCH_ENGINE="$engine"
+  echo '{"suite_args": ["--wakes", "48", "--scenarios", "softcut_heavy,grid_heavy", "--keep", "'"$tmp/luakeep"'"]}' > "$tmp/lua.json"
+  out=$(bench lua --target "$tmp/lua.json" --runs 2 --record-golden 2>&1); rc=$?
+  [ $rc = 0 ] || err "lua --record-golden exited $rc: $out"
+  for s in softcut_heavy grid_heavy; do
+    [ -f "$tmp/luagolden/lua/$s.png" ] || err "lua --record-golden wrote no $s golden"
+    for m in dispatch.p99_ms redraw.p99_ms clock_sync_jitter.p99_ms; do
+      printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH lua\\.$s\\.$m = [0-9.e+-]+ +no target" || err "no lua.$s.$m line: $out"
+    done
+  done
+  # Each kept run: run.json, screen-final.png, timing.jsonl with dispatch
+  # records (grid_heavy: grid keys) and redraw spans after init, and the
+  # probe's 48 sync lines on stdout.
+  python3 -I - "$tmp/luakeep" <<'PY' || err "lua suite outputs wrong (see above)"
+import json, os, sys
+keep = sys.argv[1]
+for s in ("softcut_heavy", "grid_heavy"):
+    d = os.path.join(keep, "0", s)
+    init = json.load(open(os.path.join(d, "run.json")))["init_frame"]
+    assert os.path.getsize(os.path.join(d, "screen-final.png")) > 0, s
+    recs = [json.loads(l) for l in open(os.path.join(d, "timing.jsonl"))]
+    for r in recs:
+        assert r["k"] in ("dispatch", "redraw"), r
+        assert isinstance(r["f"], int) and r["us"] >= 0, r
+        assert r["k"] != "dispatch" or isinstance(r["type"], int), r
+    after = [r for r in recs if r["f"] >= init]
+    nd = sum(r["k"] == "dispatch" for r in after)
+    nr = sum(r["k"] == "redraw" for r in after)
+    assert nd > 50 and nr >= 3, (s, nd, nr)
+    sync = [l for l in open(os.path.join(d, "stdout.txt")) if l.startswith("bench-lua: sync ")]
+    assert len(sync) == 48, (s, len(sync))
+    assert all(abs(float(l.split()[2])) < 48000 for l in sync), s
+PY
+  out=$(bench lua --target "$tmp/lua.json" --runs 1 2>&1); rc=$?
+  [ $rc = 0 ] || err "lua against its goldens exited $rc: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = lua: 2 scenarios match golden .* PASS$' || err "lua correctness line wrong: $out"
+  # A golden with a different screen fails correctness.
+  cp "$tmp/luagolden/lua/grid_heavy.png" "$tmp/luagolden/lua/softcut_heavy.png"
+  out=$(bench lua --target "$tmp/lua.json" --runs 1 2>&1); rc=$?
+  [ $rc = 1 ] || err "lua against a wrong golden exited $rc, want 1: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -q 'softcut_heavy' || err "wrong-golden detail does not name softcut_heavy: $out"
+  unset BENCH_GOLDEN_DIR MORNS_BENCH_ENGINE
 fi
 
 [ $fail = 0 ] && echo "bench: ok"

@@ -6,6 +6,12 @@
 // every queued draw lands before the screen io is destroyed (ticket #113).
 // A flag rather than a queued sentinel: a full queue's emergency clear would
 // wipe a sentinel and leave the join hanging.
+// With --timing (ticket #127) each update records its redraw span in
+// timing.jsonl (matron/events.h): from the first screen command pushed after
+// the previous update (the start of a script's redraw(), which begins with a
+// screen call such as screen.clear) to the end of screen_update(), the
+// framebuffer copy on this thread. Lua work in redraw() before its first
+// screen call is not counted.
 #include <assert.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -13,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "events.h"
+#include "platform/cancellable_sleep.h"
 #include "screen.h"
 #include "screen_events.h"
 #include "screen_events_pr.h"
@@ -27,7 +35,7 @@ static int screen_q_rd = 0;
 static void* screen_event_loop(void*);
 
 static void screen_event_data_push(struct screen_event_data* src);
-static void screen_event_data_pop(struct screen_event_data* dst);
+static void screen_event_data_pop(struct screen_event_data* dst, uint64_t* start_ns);
 static void screen_event_data_init(struct screen_event_data* ev);
 static void screen_event_data_free(struct screen_event_data* ev);
 static void screen_event_data_move(struct screen_event_data* dst, struct screen_event_data* src);
@@ -38,6 +46,11 @@ static pthread_mutex_t screen_q_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t screen_q_nonempty = PTHREAD_COND_INITIALIZER;
 static bool screen_event_thread_started; // morns
 static bool screen_q_stop;               // morns: under screen_q_lock
+// morns: --timing (ticket #127), under screen_q_lock. The monotonic time of
+// the first command pushed since the last update, or 0; per queue slot, the
+// redraw start of an update (0 for other events).
+static uint64_t screen_frame_start_ns;
+static uint64_t screen_q_start_ns[SCREEN_Q_SIZE];
 
 // clear out the Q, then populate it with a visible white flash
 // call with the Q locked
@@ -84,7 +97,20 @@ static void screen_event_data_move(struct screen_event_data* dst, struct screen_
 
 // call from any thread; locks Q (blocking)
 void screen_event_data_push(struct screen_event_data* src) {
+    // morns: --timing, the redraw span's start.
+    uint64_t now_ns = event_timing_enabled() ? morns_monotonic_ns() : 0;
     pthread_mutex_lock(&screen_q_lock);
+    uint64_t start_ns = 0;
+    if (now_ns) {
+        if (screen_frame_start_ns == 0) {
+            screen_frame_start_ns = now_ns;
+        }
+        if (src->type == SCREEN_EVENT_UPDATE) {
+            start_ns = screen_frame_start_ns;
+            screen_frame_start_ns = 0;
+        }
+    }
+    screen_q_start_ns[screen_q_wr] = start_ns;
     struct screen_event_data* dst = &(screen_q[screen_q_wr]);
     screen_event_data_move(dst, src);
     screen_q_wr = (screen_q_wr + 1) & SCREEN_Q_MASK;
@@ -99,7 +125,8 @@ void screen_event_data_push(struct screen_event_data* src) {
 }
 
 // call with Q locked from screen handler thread
-void screen_event_data_pop(struct screen_event_data* dst) {
+void screen_event_data_pop(struct screen_event_data* dst, uint64_t* start_ns) {
+    *start_ns = screen_q_start_ns[screen_q_rd]; // morns: --timing
     struct screen_event_data* src = &screen_q[screen_q_rd];
     screen_event_data_move(dst, src);
     screen_q_rd = (screen_q_rd + 1) & SCREEN_Q_MASK;
@@ -120,9 +147,14 @@ void* screen_event_loop(void* x) {
             pthread_cond_wait(&screen_q_nonempty, &screen_q_lock);
         }
         assert(screen_q_rd != screen_q_wr);
-        screen_event_data_pop(&ev);
+        uint64_t start_ns = 0;
+        screen_event_data_pop(&ev, &start_ns);
         pthread_mutex_unlock(&screen_q_lock);
         handle_screen_event(&ev);
+        // morns: --timing, the redraw span ends with the framebuffer copy.
+        if (start_ns) {
+            event_timing_record("redraw", -1, start_ns, morns_monotonic_ns());
+        }
     }
 }
 
@@ -736,6 +768,8 @@ void screen_event_invert(int i) {
 // assumption: Q is locked
 void screen_events_emergency_clear() {
     struct screen_event_data* ev;
+    memset(screen_q_start_ns, 0, sizeof screen_q_start_ns); // morns: --timing
+    screen_frame_start_ns = 0;
     for (int i = 0; i < SCREEN_Q_SIZE; ++i) {
         ev = &screen_q[i];
         screen_event_data_free(ev);

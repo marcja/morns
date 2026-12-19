@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""lua suite (DESIGN 9.5, ticket #127): event dispatch, redraw time, clock.sync jitter.
+
+Usage: run [--wakes N] [--bpm B] [--scenarios awake,softcut_heavy,grid_heavy]
+           [--keep DIR]
+
+Each scenario runs one paced (real-time, not --fast) headless morns-engine
+with --timing, --inputs (generated here) and --out, on a temporary root:
+  awake          awake (pinned in tools/reference-norns/sources.lock, cached
+                 as tests/awake_headless does) through fixtures/bench_awake.lua,
+                 which adds the probe after awake's init(); with --grid; E2
+                 +1/-1 every 250 ms.
+  softcut_heavy  fixtures/softcut_heavy: 6 voices, phase polls at 0.05 s,
+                 30 fps redraw of the phases.
+  grid_heavy     fixtures/grid_heavy: full 16x8 g:led + g:refresh() at 60 Hz,
+                 with --grid; a grid key press every 50 ms.
+Every scenario includes fixtures/lib/bench_probe.lua, which sets the
+internal clock to --bpm (default 240) and times --wakes (default 1000)
+clock.sync(1/16) wakes, so a run lasts about wakes/16 beats plus 1 s
+(16.6 s at the defaults).
+
+Metrics (lua.<scenario>.<metric>), nearest-rank p99 over the spans that
+began after init() returned (<out>/run.json init_frame; boot and script
+load are left out):
+  dispatch.p99_ms           event_post to the start of the Lua handler, every
+                            event type (timing.jsonl "dispatch", events.c)
+  redraw.p99_ms             first screen command after the previous update to
+                            the end of the framebuffer copy (timing.jsonl
+                            "redraw", screen_events.c)
+  clock_sync_jitter.p99_ms  |wake frame - target frame| / 48 kHz, where the
+                            wake frame is the sample counter clock.get_beats()
+                            reads when the coroutine runs again (not the value
+                            the scheduler resumes it with), so it includes up
+                            to one 64-frame block of counter quantization
+                            (1.33 ms) and the Lua queue wait
+                            (fixtures/lib/bench_probe.lua)
+
+Correctness: each scenario's screen-final.png must match
+$BENCH_SUITE_GOLDEN_DIR/<scenario>.png (tests/golden/lua/) at #113's
+tolerance (tests/screen/compare_png.py: level diff <= 1 on all but 0.5% of
+pixels), and the probe must report every wake. With BENCH_RECORD_GOLDEN=1
+(`just bench lua --record-golden`, run 0) it writes the goldens instead.
+awake is printed as skipped when its source is not cached and cannot be
+fetched. --keep DIR copies each run's --out (plus stdout.txt) to
+DIR/<BENCH_RUN>/<scenario>/.
+
+The engine: $MORNS_BENCH_ENGINE if set (the tests use the debug build), else
+a Release build of morns-engine in out/build-bench (as the rt suite; log
+out/logs/bench-lua-build.log). Python 3 standard library only.
+"""
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+FIXTURES = os.path.join(HERE, "fixtures")
+SCENARIOS = ["awake", "softcut_heavy", "grid_heavy"]
+RATE = 48000
+SYNC_BEATS = 1.0 / 16
+
+
+def die(msg):
+    print("lua: " + msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def engine_path():
+    env = os.environ.get("MORNS_BENCH_ENGINE")
+    if env:
+        return env
+    bdir = os.path.join(ROOT, "out", "build-bench")
+    os.makedirs(os.path.join(ROOT, "out", "logs"), exist_ok=True)
+    log = os.path.join(ROOT, "out", "logs", "bench-lua-build.log")
+    with open(log, "w") as f:
+        if not os.path.exists(os.path.join(bdir, "build.ninja")):
+            if subprocess.call(["cmake", "-S", ROOT, "-B", bdir, "-G", "Ninja",
+                                "-DCMAKE_BUILD_TYPE=Release"], stdout=f, stderr=f):
+                die("configure failed, see out/logs/bench-lua-build.log")
+        if subprocess.call(["cmake", "--build", bdir, "--target", "morns-engine"], stdout=f, stderr=f):
+            die("build failed, see out/logs/bench-lua-build.log")
+    return os.path.join(bdir, "engine", "morns-engine")
+
+
+def awake_source():
+    """awake's cached source dir (fetched once, as tests/awake_headless), or None."""
+    lock = os.path.join(ROOT, "tools", "reference-norns", "sources.lock")
+    url = sha = None
+    with open(lock) as f:
+        for line in f:
+            p = line.split()
+            if len(p) >= 3 and p[0] == "awake":
+                url, sha = p[1], p[2]
+    if not url or len(sha) != 40:
+        return None
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+                         "morns", "sources")
+    src = os.path.join(cache, "awake-" + sha)
+    if os.path.isfile(os.path.join(src, "awake.lua")):
+        return src
+    os.makedirs(cache, exist_ok=True)
+    part = tempfile.mkdtemp(prefix=".awake-%s." % sha, dir=cache)
+    ok = all(subprocess.call(c, cwd=part, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+             for c in (["git", "init", "-q"], ["git", "fetch", "-q", "--depth", "1", url, sha],
+                       ["git", "checkout", "-q", "FETCH_HEAD"]))
+    if not ok or not os.path.isfile(os.path.join(part, "awake.lua")):
+        shutil.rmtree(part, ignore_errors=True)
+        return None
+    shutil.rmtree(os.path.join(part, ".git"), ignore_errors=True)
+    try:
+        os.rename(part, src)
+    except OSError:
+        shutil.rmtree(part, ignore_errors=True)  # another run won the race
+    return src
+
+
+def inputs(scenario, frames, stop):
+    """The morns-inputs/1 events for a run of `frames` frames after init, all
+    before frame `stop` (before the probe parks the screen)."""
+    ev = []
+    if scenario == "awake":
+        f, d = RATE // 4, 2  # enc sensitivity 2: d=2 is one step
+        while f < stop:
+            ev.append({"frame": f, "type": "enc", "n": 2, "d": d})
+            f, d = f + RATE // 4, -d
+        if ev and ev[-1]["d"] > 0:
+            ev.pop()  # pairs: the edit cursor ends where it started
+    elif scenario == "grid_heavy":
+        f, k = RATE // 4, 0
+        while f < stop:
+            x, y = k % 16 + 1, (k // 16) % 8 + 1
+            ev.append({"frame": f, "type": "grid", "x": x, "y": y, "z": 1})
+            ev.append({"frame": f + RATE // 40, "type": "grid", "x": x, "y": y, "z": 0})
+            f, k = f + RATE // 20, k + 1
+    return {"format": "morns-inputs/1", "sample_rate": RATE, "duration_frames": frames, "events": ev}
+
+
+def p99(xs):
+    s = sorted(xs)
+    return s[max(0, int(math.ceil(0.99 * len(s))) - 1)]
+
+
+def setup_root(root, scenario, awake_src):
+    """Lays out dust/ under root; returns the script path."""
+    code = os.path.join(root, "dust", "code")
+    for d in ("code", "data", "audio"):
+        os.makedirs(os.path.join(root, "dust", d), exist_ok=True)
+    if scenario == "awake":
+        sdir = os.path.join(code, "awake")
+        shutil.copytree(awake_src, sdir)
+        shutil.copyfile(os.path.join(FIXTURES, "bench_awake.lua"), os.path.join(sdir, "bench_awake.lua"))
+        script = os.path.join(sdir, "bench_awake.lua")
+    else:
+        sdir = os.path.join(code, scenario)
+        shutil.copytree(os.path.join(FIXTURES, scenario), sdir)
+        script = os.path.join(sdir, scenario + ".lua")
+    os.makedirs(os.path.join(sdir, "lib"), exist_ok=True)
+    shutil.copyfile(os.path.join(FIXTURES, "lib", "bench_probe.lua"),
+                    os.path.join(sdir, "lib", "bench_probe.lua"))
+    return script
+
+
+def run_scenario(engine, tmp, scenario, wakes, bpm, awake_src):
+    """(metrics dict, failure or None, out dir, stdout)."""
+    base = os.path.join(tmp, scenario)
+    root, out = os.path.join(base, "root"), os.path.join(base, "out")
+    script = setup_root(root, scenario, awake_src)
+    beat_frames = 60.0 / bpm * RATE
+    probe = (wakes + 1) * SYNC_BEATS * beat_frames  # frames until the probe is done
+    frames = int(math.ceil(probe)) + RATE
+    inp = os.path.join(base, "inputs.json")
+    with open(inp, "w") as f:
+        json.dump(inputs(scenario, frames, probe - RATE // 4), f)
+    cmd = [engine, "--headless", "--root", root, "--script", script, "--out", out,
+           "--inputs", inp, "--timing"]
+    if scenario in ("awake", "grid_heavy"):
+        cmd.append("--grid")
+    env = dict(os.environ, MORNS_BENCH_WAKES=str(wakes), MORNS_BENCH_BPM=str(bpm))
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL,
+                           timeout=frames / RATE + 120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        die("%s: %s" % (scenario, e))
+    if p.returncode != 0:
+        die("%s: morns-engine exited %d: %s" % (scenario, p.returncode, p.stderr.strip()[-300:]))
+    try:
+        with open(os.path.join(out, "run.json")) as f:
+            init = json.load(f)["init_frame"]
+        with open(os.path.join(out, "timing.jsonl")) as f:
+            recs = [json.loads(l) for l in f if l.strip()]
+    except (OSError, ValueError, KeyError) as e:
+        die("%s: bad engine output: %s" % (scenario, e))
+    # Spans that began after init() returned: f is the counter when the record
+    # was written, so the start is about us earlier (to within a block).
+    recs = [r for r in recs if r.get("f", -1) - r.get("us", 0) * RATE / 1e6 >= init]
+    disp = [r["us"] for r in recs if r.get("k") == "dispatch"]
+    redraw = [r["us"] for r in recs if r.get("k") == "redraw"]
+    sync = [abs(float(l.split()[2])) for l in p.stdout.splitlines() if l.startswith("bench-lua: sync ")]
+    m, fail = {}, None
+    if disp:
+        m["dispatch.p99_ms"] = p99(disp) / 1000.0
+    if redraw:
+        m["redraw.p99_ms"] = p99(redraw) / 1000.0
+    if sync:
+        m["clock_sync_jitter.p99_ms"] = p99(sync) / RATE * 1000.0
+    if len(sync) != wakes or "bench-lua: done" not in p.stdout:
+        fail = "%s: probe reported %d of %d clock.sync wakes" % (scenario, len(sync), wakes)
+    elif not disp or not redraw:
+        fail = "%s: no dispatch or redraw records after init" % scenario
+    return m, fail, out, p.stdout
+
+
+def compare_png(a, b):
+    """(ok, summary) from tests/screen/compare_png.py at its default tolerance."""
+    p = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tests", "screen", "compare_png.py"), a, b],
+                       capture_output=True, text=True)
+    return p.returncode == 0, p.stdout.strip()
+
+
+def main(argv):
+    wakes, bpm, scenarios, keep = 1000, 240.0, list(SCENARIOS), None
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--wakes", "--bpm", "--scenarios", "--keep") and i + 1 < len(argv):
+            v = argv[i + 1]
+            try:
+                if a == "--wakes":
+                    wakes = int(v)
+                    if wakes < 1:
+                        raise ValueError
+                elif a == "--bpm":
+                    bpm = float(v)
+                    if not 20 <= bpm <= 300:
+                        raise ValueError
+            except ValueError:
+                die("bad %s %s" % (a, v))
+            if a == "--scenarios":
+                scenarios = [s for s in v.split(",") if s]
+                bad = [s for s in scenarios if s not in SCENARIOS]
+                if bad or not scenarios:
+                    die("unknown scenario(s): %s" % ",".join(bad))
+            elif a == "--keep":
+                keep = v
+            i += 2
+            continue
+        die("unknown argument %s" % a)
+
+    engine = engine_path()
+    golden_dir = os.environ.get("BENCH_SUITE_GOLDEN_DIR") or os.path.join(ROOT, "tests", "golden", "lua")
+    record = os.environ.get("BENCH_RECORD_GOLDEN") == "1"
+    run_idx = os.environ.get("BENCH_RUN", "0")
+    awake_src = awake_source() if "awake" in scenarios else None
+    failures, ran = [], []
+    tmp = tempfile.mkdtemp(prefix="bench-lua.")
+    try:
+        for s in scenarios:
+            if s == "awake" and awake_src is None:
+                print(json.dumps({"skip": s, "detail": "awake source not cached and fetch failed"}))
+                continue
+            m, fail, out, stdout = run_scenario(engine, tmp, s, wakes, bpm, awake_src)
+            for k in sorted(m):
+                print(json.dumps({"metric": "%s.%s" % (s, k), "value": round(m[k], 4)}))
+            if keep:
+                kd = os.path.join(keep, run_idx, s)
+                shutil.rmtree(kd, ignore_errors=True)
+                shutil.copytree(out, kd)
+                with open(os.path.join(kd, "stdout.txt"), "w") as f:
+                    f.write(stdout)
+            if fail:
+                failures.append(fail)
+                continue
+            ran.append(s)
+            final = os.path.join(out, "screen-final.png")
+            gold = os.path.join(golden_dir, s + ".png")
+            if record:
+                os.makedirs(golden_dir, exist_ok=True)
+                shutil.copyfile(final, gold)
+                continue
+            if not os.path.exists(gold):
+                failures.append("%s: no golden (run just bench lua --record-golden)" % s)
+                continue
+            ok, summary = compare_png(final, gold)
+            if not ok:
+                failures.append("%s: screen differs from golden: %s" % (s, summary))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    if failures:
+        detail = "lua: " + "; ".join(failures)
+    elif record:
+        detail = "lua: recorded %d goldens in %s" % (len(ran), os.path.relpath(golden_dir, ROOT))
+    else:
+        detail = "lua: %d scenarios match golden (screen-final.png, level diff <= 1 on >= 99.5%% of pixels)" % len(ran)
+    print(json.dumps({"correctness": not failures, "detail": detail}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
