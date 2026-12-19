@@ -209,9 +209,10 @@ static void deliver(const struct morns_input_event* e) {
 // signal at once); further away it waits for the hook's signal, with a 10 ms
 // backstop. A run that ends before due (the last block can be short) leaves
 // it waiting at that rate until morns_destroy stops it.
-static uint64_t g_spin_ticks; // 120 us in mach ticks, set by setup
-static uint32_t g_period;     // one block in mach ticks, set by setup
-static bool g_rt;             // the delivery thread runs time-constraint
+static uint64_t g_spin_ticks;                // 120 us in mach ticks, set by setup
+static uint32_t g_period;                    // one block in mach ticks, set by setup
+static bool g_rt;                            // the delivery thread runs time-constraint
+static kern_return_t g_rt_kr = KERN_SUCCESS; // last time-constraint request (#151)
 
 // Time-constraint scheduling (like the audio thread) only for the timing
 // wait: QoS user-interactive was not enough on the CI runner (a 3-vCPU VM),
@@ -231,8 +232,8 @@ static void set_rt(bool on) {
             .constraint = g_period,
             .preemptible = 1,
         };
-        thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p,
-                          THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+        g_rt_kr = thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p,
+                                    THREAD_TIME_CONSTRAINT_POLICY_COUNT);
     } else {
         thread_standard_policy_data_t p = {0};
         thread_policy_set(self, THREAD_STANDARD_POLICY, (thread_policy_t)&p,
@@ -240,10 +241,50 @@ static void set_rt(bool on) {
     }
 }
 
+// Diagnostics (#151): the delivery thread's last wakes, as (wall, counter)
+// pairs, printed when an event is posted a block or more late, so a late post
+// shows whether the thread slept through the boundary or the counter jumped.
+#define WAKE_LOG 24
+static struct {
+    uint64_t t;
+    int64_t frames;
+    char tag;
+} g_wakes[WAKE_LOG];
+static unsigned g_nwakes;
+static unsigned g_late_logged;
+
+static void note_wake(char tag) {
+    g_wakes[g_nwakes % WAKE_LOG].t = mach_absolute_time();
+    g_wakes[g_nwakes % WAKE_LOG].frames = morns_audio_loop_frames();
+    g_wakes[g_nwakes % WAKE_LOG].tag = tag;
+    g_nwakes++;
+}
+
+static void log_late(int64_t due, int64_t at) {
+    if (g_late_logged++ >= 4)
+        return;
+    mach_timebase_info_data_t tb;
+    mach_timebase_info(&tb);
+    const uint64_t now = mach_absolute_time();
+    char buf[1024];
+    int len = snprintf(buf, sizeof buf,
+                       "input:morns: late post: due %lld, posted at %lld (+%lld frames); rt kr %d;"
+                       " wakes (ms before post, counter - due, tag):",
+                       (long long)due, (long long)at, (long long)(at - due), (int)g_rt_kr);
+    const unsigned first = g_nwakes > WAKE_LOG ? g_nwakes - WAKE_LOG : 0;
+    for (unsigned i = first; i < g_nwakes && len < (int)sizeof buf - 40; i++) {
+        const double ms = (double)(now - g_wakes[i % WAKE_LOG].t) * tb.numer / tb.denom / 1e6;
+        len += snprintf(buf + len, sizeof buf - (size_t)len, " %.2f/%+lld/%c", ms,
+                        (long long)(g_wakes[i % WAKE_LOG].frames - due), g_wakes[i % WAKE_LOG].tag);
+    }
+    fprintf(stderr, "%s\n", buf);
+}
+
 static bool wait_for(int64_t due) {
     int64_t last = -1;
     while (!atomic_load(&g_stop)) {
         const int64_t now = morns_audio_loop_frames();
+        note_wake('w');
         if (now >= due)
             return true;
         // The counter stood still for a whole backstop wait: the run ended
@@ -280,6 +321,7 @@ static void* deliver_thread(void* input) {
             return NULL;
         mach_timespec_t ts = {0, 10000000};
         semaphore_timedwait(g_sem, ts);
+        note_wake('0');
     }
     const int64_t f0 = atomic_load(&g_frame0);
     for (size_t k = 0; k < g_in->count; k++) {
@@ -290,6 +332,9 @@ static void* deliver_thread(void* input) {
         set_rt(false);
         if (!ok)
             break;
+        const int64_t at = morns_audio_loop_frames();
+        if (at - due >= MORNS_AUDIO_BLOCK)
+            log_late(due, at);
         deliver(e);
     }
     set_rt(false);

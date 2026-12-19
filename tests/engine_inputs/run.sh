@@ -126,7 +126,9 @@ trace_ok() {
   res=$(check_trace "$2" "$3")
   case "$res" in
     OK*) echo "engine_inputs: $1: worst latency ${res#OK } frames" ;;
-    *) err "$1: $res" ;;
+    *) err "$1: $res"
+      # Diagnostics (#151): the late-post wake history and the driver's xruns.
+      [ -n "${4:-}" ] && /usr/bin/grep -h '^input:morns: late\|audio stop' "$4" | sed 's/^/engine_inputs:   /' ;;
   esac
 }
 
@@ -179,18 +181,18 @@ trace_ok "dense.json --fast" "$tmp/f" "$tmp/dense.json"
 # is delivered; same-frame events run in file order.
 run edge --out "$tmp/e" --inputs "$fx/edge.json"
 [ "$rc" = 0 ] || err "edge.json exit $rc, want 0; stderr: $(tail -5 "$tmp/edge.err")"
-trace_ok "edge.json paced" "$tmp/e" "$fx/edge.json"
+trace_ok "edge.json paced" "$tmp/e" "$fx/edge.json" "$tmp/edge.err"
 run edgef --out "$tmp/ef" --fast --inputs "$fx/edge.json"
 trace_ok "edge.json --fast" "$tmp/ef" "$fx/edge.json"
 # A slow init() (0.5 s) does not eat the run: its frame-0 key still arrives.
 runs slow "$tmp/slow.lua" --out "$tmp/sl" --inputs "$fx/short.json"
 [ "$rc" = 0 ] || err "slow init exit $rc, want 0; stderr: $(tail -5 "$tmp/slow.err")"
-trace_ok "short.json, slow init()" "$tmp/sl" "$fx/short.json"
+trace_ok "short.json, slow init()" "$tmp/sl" "$fx/short.json" "$tmp/slow.err"
 
 # duration_frames sets the run length (from init done); --duration wins.
 run short --out "$tmp/short" --inputs "$fx/short.json"
 [ "$rc" = 0 ] || err "short.json exit $rc, want 0; stderr: $(tail -5 "$tmp/short.err")"
-trace_ok "short.json paced" "$tmp/short" "$fx/short.json"
+trace_ok "short.json paced" "$tmp/short" "$fx/short.json" "$tmp/short.err"
 run shortd --out "$tmp/shortd" --inputs "$fx/short.json" --duration 0.1
 [ "$rc" = 0 ] || err "short.json --duration 0.1 exit $rc, want 0"
 end=$(tail -1 "$tmp/shortd/trace.jsonl")
