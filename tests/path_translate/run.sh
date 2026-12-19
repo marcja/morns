@@ -28,20 +28,29 @@ ctest --test-dir "$build" -L '^path_translate$' --output-on-failure --no-tests=e
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/path_translate.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 root="$tmp/root"
-"$bin" --headless --root "$root" --script "$here/fixtures/home.lua" \
-  >"$tmp/out" 2>"$tmp/err" </dev/null
-rc=$?
-[ "$rc" = 0 ] || err "engine exit $rc, want 0; stderr: $(tail -5 "$tmp/err")"
-/usr/bin/grep -q '^HOME-CHECK done$' "$tmp/out" || err "fixture did not finish; stdout: $(cat "$tmp/out")"
-bad=$(/usr/bin/grep '^HOME-CHECK .* FAIL' "$tmp/out")
-[ -z "$bad" ] || err "fixture checks failed: $bad"
-for c in getenv version norns_home real_root path_home io_open io_read os_rename os_remove \
-  child_home child_path; do
-  /usr/bin/grep -q "^HOME-CHECK $c ok\$" "$tmp/out" || err "check $c did not pass"
-done
+mkdir -p "$root/dust/code/foo"
+cp "$here/fixtures/home.lua" "$root/dust/code/foo/foo.lua"
 real=$(cd "$root" && pwd -P)
-[ "$(cat "$real/dust/data/x" 2>/dev/null)" = written-by-lua ] ||
-  err "io.open on the virtual home did not write $real/dust/data/x"
+
+# check_run <label> <--script value>: run the fixture and check its lines.
+check_run() {
+  rm -f "$real/dust/data/x"
+  "$bin" --headless --root "$root" --script "$2" >"$tmp/out" 2>"$tmp/err" </dev/null
+  rc=$?
+  [ "$rc" = 0 ] || err "$1: engine exit $rc, want 0; stderr: $(tail -5 "$tmp/err")"
+  /usr/bin/grep -q '^HOME-CHECK done$' "$tmp/out" || err "$1: fixture did not finish; stdout: $(cat "$tmp/out")"
+  bad=$(/usr/bin/grep '^HOME-CHECK .* FAIL' "$tmp/out")
+  [ -z "$bad" ] || err "$1: fixture checks failed: $bad"
+  for c in getenv version norns_home real_root path_home state_script state_name state_data \
+    io_open io_read os_rename os_remove child_home child_path; do
+    /usr/bin/grep -q "^HOME-CHECK $c ok\$" "$tmp/out" || err "$1: check $c did not pass"
+  done
+  [ "$(cat "$real/dust/data/x" 2>/dev/null)" = written-by-lua ] ||
+    err "$1: io.open on the virtual home did not write $real/dust/data/x"
+}
+# A bare name, and an explicit path through the non-canonical root spelling.
+check_run bare foo
+check_run path "$root/dust/code/foo/foo.lua"
 [ "$(cat "$real/version.txt" 2>/dev/null)" = 260102 ] || err "version.txt missing or wrong"
 [ -d "$real/dust/audio/tape" ] || err "dust/audio/tape not created"
 

@@ -13,8 +13,6 @@
 
 #include "platform/path_translate.h"
 
-static char real_root[PATH_MAX];
-
 static int ensure_dir(const char* path) {
     if (mkdir(path, 0755) == 0 || errno == EEXIST)
         return 0;
@@ -116,15 +114,18 @@ static int set_path(void) {
 }
 
 int home_init(const char* root) {
-    // The calls below take real paths; with a root already mapped, the
-    // interposed realpath would reverse-translate it.
-    morns_path_set_root(NULL);
-    real_root[0] = '\0';
     if (ensure_dirs(root))
         return -1;
-    char r[PATH_MAX];
-    if (!realpath(root, r)) {
+    // Canonical real root. With a root already mapped, the interposed
+    // realpath returns the virtual home, which translates back.
+    char c[PATH_MAX], r[PATH_MAX];
+    if (!realpath(root, c) || morns_path_translate(c, r, sizeof r) < 0) {
         perror(root);
+        return -1;
+    }
+    const char* active = morns_path_root();
+    if (active && strcmp(active, r) != 0) {
+        fprintf(stderr, "%s: the virtual home is already mapped to %s\n", r, active);
         return -1;
     }
     struct {
@@ -167,10 +168,35 @@ int home_init(const char* root) {
         perror(r);
         return -1;
     }
-    memcpy(real_root, r, sizeof real_root);
     return 0;
 }
 
 const char* home_real_root(void) {
-    return real_root[0] ? real_root : NULL;
+    return morns_path_root();
+}
+
+static int ends_with(const char* s, const char* suffix) {
+    size_t n = strlen(s), m = strlen(suffix);
+    return n >= m && strcmp(s + n - m, suffix) == 0;
+}
+
+int home_script_path(const char* arg, const char* resolved, char* out, size_t out_size) {
+    char tmp[PATH_MAX];
+    int n;
+    if (!ends_with(arg, ".lua")) {
+        // A bare name (platform/cli.c rejects anything else without .lua).
+        n = snprintf(tmp, sizeof tmp, "%s/dust/code/%s/%s.lua", morns_path_norns_home(), arg, arg);
+    } else {
+        char real[PATH_MAX];
+        if (realpath(resolved, real) && morns_path_reverse(real, tmp, sizeof tmp) >= 0)
+            n = (int)strlen(tmp);
+        else // missing: keep the path, so the load reports it
+            n = snprintf(tmp, sizeof tmp, "%s", resolved);
+    }
+    if (n < 0 || (size_t)n >= out_size || (size_t)n >= sizeof tmp) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    memcpy(out, tmp, (size_t)n + 1);
+    return 0;
 }

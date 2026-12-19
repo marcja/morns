@@ -183,6 +183,11 @@ int main(int argc, char** argv) {
         return 1;
     }
     cli.root = home_real_root();
+    // Lua loads the script by its virtual path, so norns.state is as on norns.
+    if (home_script_path(cli.script_arg, cli.script, cli.script, sizeof cli.script)) {
+        fprintf(stderr, "morns-engine: script path too long: %s\n", cli.script_arg);
+        return 1;
+    }
 
     char compat_path[1024];
     const char* compat = cli.compat_log;

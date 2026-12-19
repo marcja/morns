@@ -3,6 +3,8 @@
 // environment and turns path translation on (platform/path_translate.h).
 #pragma once
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -22,8 +24,16 @@ extern "C" {
 // other threads run. Returns 0, or -1 after printing the error to stderr.
 int home_init(const char* root);
 
-// The canonical real root, or NULL before home_init() succeeds.
+// The canonical real root, or NULL before home_init() succeeds. The pointer
+// is stable: the root is write-once (a home_init with another root fails).
 const char* home_real_root(void);
+
+// The script path Lua should load, as norns has it, so norns.state.name and
+// .data come out right: for a bare name (arg without .lua),
+// <virtual home>/dust/code/<arg>/<arg>.lua; else the canonical path of
+// resolved, reverse-translated (unchanged if it does not exist). out may be
+// resolved. Call after home_init. Returns 0, or -1 (ENAMETOOLONG).
+int home_script_path(const char* arg, const char* resolved, char* out, size_t out_size);
 
 #ifdef __cplusplus
 }
