@@ -78,6 +78,7 @@ if(MORNS_DEPS_BASE_FOUND)
     platform/compat_log.c
     platform/inputs.c
     platform/input_morns.c
+    platform/oracle_stub.c
     platform/stubs.c
     platform/time_source.c
     platform/wav_writer.cpp

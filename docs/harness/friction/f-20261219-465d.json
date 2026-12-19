@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-465d",
+  "ticket": 118,
+  "time": "2026-12-19T10:57:35Z",
+  "kind": "docs",
+  "what": "ticket names EVENT_COMMAND_REPORT; matron has no such event: the end of the command and poll reports posts EVENT_ENGINE_LOADED (oracle.c test_engine_load_done); also 'reply to the engine report with the requested name' cannot hold, since /report/engines comes before any load",
+  "cost": "5m",
+  "cause": "ticket written from memory of oracle.c",
+  "fix": "none needed; oracle_stub.c reports 0 engines (upstream Engine.load accepts any name then) and posts EVENT_ENGINE_LOADED on load"
+}
