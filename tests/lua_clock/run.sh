@@ -142,6 +142,7 @@ read -r verdict late_max lua_max detail <<<"$res"
 echo "lua_clock: $1: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max frames)"
 }
 check_sync paced
+for _diag160 in 1 2 3 4 5 6; do check_sync paced; done # TEMP-160: repeat for CI data
 check_sync fast
 
 # (c) metro:stop() mid-period: no tick after the stop (the ticket allows one
@@ -220,7 +221,7 @@ n=$(/usr/bin/grep -c '"category":"fast-metro-unsupported"' "$tmp/nfast/compat.js
 # (f) A clock.sleep(0) spinner cannot hold the --fast driver: each block waits
 # only for events due when its wait began. The run stays fast and a
 # clock.sleep(0.5) beside the spinner wakes on its deadline frame, as paced.
-for mode in paced fast; do
+for mode in paced paced paced paced paced paced paced paced paced paced fast; do # TEMP-160
   t0=$(python3 -I -c 'import time; print(time.time())')
   if [ "$mode" = fast ]; then run "spin_$mode" spin 1 --fast; else run "spin_$mode" spin 1; fi
   secs=$(python3 -I -c "import time; print('%.1f' % (time.time() - $t0))")
@@ -229,7 +230,11 @@ for mode in paced fast; do
 import sys
 _, before, woke = sys.stdin.read().split()
 print('%.1f' % abs((float(woke) - float(before) - 0.5) * 48000))")
-  [ -n "$line" ] && [ "$late" = 0.0 ] || err "$mode spinner: clock.sleep(0.5) woke ${late} frames late, want 0"
+  if [ -z "$line" ] || [ "$late" != 0.0 ]; then
+    err "$mode spinner: clock.sleep(0.5) woke ${late} frames late, want 0"
+    # Diagnostics (#160): late scheduler wakes with its poll history, xruns.
+    /usr/bin/grep -E '^clock_scheduler:|audio stop' "$tmp/spin_$mode.err" | sed "s/^/lua_clock: $mode spinner: /"
+  fi
   if [ "$mode" = fast ]; then
     # Paced through the boot (up to $boot s), then fast.
     python3 -I -c "import sys; sys.exit(0 if float('$secs') < 5 + $boot else 1)" ||

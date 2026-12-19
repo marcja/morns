@@ -195,6 +195,50 @@ void clock_scheduler_resume_handled(void) {
 // how long the poll waited for locks. An event scheduled after its due time
 // (a coroutine Lua resumed too late for its next quantum) is caught up at
 // once and not reported.
+// morns: diagnostics (#160): the scheduler's recent polls, dumped with a late
+// wake: wall ms before the late poll, counter frames relative to it, how the
+// wait before that poll ended (b: block signal, B: block wait timed out, t:
+// timer or cancel, -: none), and its lock wait in us.
+#define CLOCK_SCHEDULER_POLL_LOG 20
+static struct {
+    uint64_t ns;
+    double time;
+    char how;
+    uint32_t lock_us;
+} clock_scheduler_polls[CLOCK_SCHEDULER_POLL_LOG];
+static unsigned clock_scheduler_npolls;
+static unsigned clock_scheduler_late_dumps;
+
+static void clock_scheduler_note_poll(uint64_t ns, double time, char how, uint64_t lock_ns) {
+    unsigned i = clock_scheduler_npolls++ % CLOCK_SCHEDULER_POLL_LOG;
+    clock_scheduler_polls[i].ns = ns;
+    clock_scheduler_polls[i].time = time;
+    clock_scheduler_polls[i].how = how;
+    clock_scheduler_polls[i].lock_us = (uint32_t)(lock_ns / 1000);
+}
+
+static void clock_scheduler_dump_polls(void) {
+    if (clock_scheduler_late_dumps++ >= 3 || clock_scheduler_npolls == 0) {
+        return;
+    }
+    unsigned last = (clock_scheduler_npolls - 1) % CLOCK_SCHEDULER_POLL_LOG;
+    unsigned first = clock_scheduler_npolls > CLOCK_SCHEDULER_POLL_LOG
+                         ? clock_scheduler_npolls - CLOCK_SCHEDULER_POLL_LOG
+                         : 0;
+    char buf[1400];
+    int len = snprintf(buf, sizeof buf,
+                       "clock_scheduler: polls (ms before, frames before, how, lock us):");
+    for (unsigned k = first; k < clock_scheduler_npolls && len < (int)sizeof buf - 48; k++) {
+        unsigned i = k % CLOCK_SCHEDULER_POLL_LOG;
+        len +=
+            snprintf(buf + len, sizeof buf - (size_t)len, " %.2f/%.0f/%c/%u",
+                     (double)(clock_scheduler_polls[last].ns - clock_scheduler_polls[i].ns) * 1e-6,
+                     (clock_scheduler_polls[last].time - clock_scheduler_polls[i].time) * 48000.0,
+                     clock_scheduler_polls[i].how, clock_scheduler_polls[i].lock_us);
+    }
+    fprintf(stderr, "%s\n", buf);
+}
+
 static void clock_scheduler_note_late(const clock_scheduler_event_t* event, double due_time,
                                       double clock_time, double prev_time, uint64_t now_ns,
                                       uint64_t prev_ns, uint64_t asked, uint64_t lock_ns) {
@@ -209,6 +253,7 @@ static void clock_scheduler_note_late(const clock_scheduler_event_t* event, doub
             "lock wait %.3f ms, counter +%.0f frames since the previous poll\n",
             late, (double)(now_ns - prev_ns) * 1e-6, ((double)now_ns - (double)asked) * 1e-6,
             (double)lock_ns * 1e-6, (clock_time - prev_time) * 48000.0);
+    clock_scheduler_dump_polls();
 }
 
 static void* clock_scheduler_tick_thread_run(void* p) {
@@ -224,6 +269,7 @@ static void* clock_scheduler_tick_thread_run(void* p) {
     // morns: diagnostics for wakes after the block their target falls in.
     double prev_time = 0;            // counter seconds at the previous poll
     uint64_t prev_ns = 0, asked = 0; // monotonic ns: previous poll, its planned wake
+    char how = '-';                  // how the previous wait ended (diagnostics)
 
     while (true) {
         if (clock_scheduler_thread_stop) {
@@ -243,6 +289,7 @@ static void* clock_scheduler_tick_thread_run(void* p) {
         double beat_duration = tempo > 0 ? 60.0 / tempo : INFINITY;
         uint64_t now_ns = morns_monotonic_ns();
         uint64_t lock_ns = now_ns - wake_ns; // lock waits (diagnostics)
+        clock_scheduler_note_poll(now_ns, clock_time, how, lock_ns);
 
         for (int i = 0; i < NUM_CLOCK_SCHEDULER_EVENTS; i++) {
             event = &clock_scheduler_events[i];
@@ -285,7 +332,7 @@ static void* clock_scheduler_tick_thread_run(void* p) {
         if (pending && wait <= CLOCK_SCHEDULER_APPROACH_S) {
             morns_time_source_block_waiting(true);
             asked = morns_monotonic_ns(); // diagnostics: no planned wake time
-            morns_time_source_wait_block(CLOCK_SCHEDULER_MAX_WAIT_S);
+            how = morns_time_source_wait_block(CLOCK_SCHEDULER_MAX_WAIT_S) ? 'b' : 'B';
             continue;
         }
         morns_time_source_block_waiting(false);
@@ -293,6 +340,7 @@ static void* clock_scheduler_tick_thread_run(void* p) {
                        : CLOCK_SCHEDULER_IDLE_WAIT_S;
         asked = morns_monotonic_ns() + (uint64_t)(wait * 1e9);
         morns_sleep_until(&clock_scheduler_sleeper, gen, asked);
+        how = 't';
     }
 
     return NULL;
