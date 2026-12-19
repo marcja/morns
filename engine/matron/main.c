@@ -13,6 +13,10 @@
 // through device_list once startup has run, where upstream scans for devices
 // (udev's device_monitor is a no-op stand-in), and frame 0 goes to it for
 // grid.jsonl; there is no virtual MIDI device until M4 (ticket #122).
+// The screen:morns io type is the display: it goes on the io queue before
+// config_init, writes <out>/png/<frame>.png every --png-every ms and
+// <out>/screen-final.png at exit (ticket #113, platform/screen_morns.h); the
+// screen event thread draws with cairo (screen_events_init, as upstream).
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -64,6 +68,7 @@
 #include "platform/compat_log.h"
 #include "platform/home.h"
 #include "platform/inputs.h"
+#include "platform/screen_morns.h"
 #include "platform/time_source.h"
 #include "platform/wav_writer.h"
 #include "rt/audio_loop.h"
@@ -216,6 +221,11 @@ int main(int argc, char** argv) {
             fprintf(stderr, "morns-engine: cannot create input:morns\n");
             return 1;
         }
+    }
+    // The display: screen.c binds and paints it (screen_init in config_init).
+    if (morns_screen_morns_register(cli.out, cli.png_every_ms)) {
+        fprintf(stderr, "morns-engine: cannot create screen:morns\n");
+        return 1;
     }
     if (config_init()) {
         fprintf(stderr, "configuration failed\n");

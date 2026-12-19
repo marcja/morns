@@ -19,7 +19,7 @@ static int usage(const char* msg, const char* arg) {
         stderr,
         "usage: morns-engine --headless --root <dir> --script <name|path> [--out <dir>]\n"
         "                    [--exit-after <s>] [--compat-log <path>] [--duration <s>] [--fast]\n"
-        "                    [--inputs <file>] [--grid]\n");
+        "                    [--inputs <file>] [--grid] [--png-every <ms>]\n");
     return 2;
 }
 
@@ -49,6 +49,16 @@ static int resolve_script(struct morns_cli* c) {
         return usage("--script path too long", s);
     }
     return 0;
+}
+
+// --png-every: whole milliseconds in [1, 3600000] (one hour).
+static bool parse_ms(const char* v, int* out) {
+    char* end = NULL;
+    long ms = strtol(v, &end, 10);
+    if (end == v || *end != '\0' || ms < 1 || ms > 3600000)
+        return false;
+    *out = (int)ms;
+    return true;
 }
 
 // Seconds for --exit-after and --duration: finite and in [0, 1e9] (~31
@@ -93,7 +103,13 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
             secs = &c->exit_after;
         else if (strcmp(a, "--duration") == 0)
             secs = &c->duration;
-        else
+        else if (strcmp(a, "--png-every") == 0) {
+            if (i + 1 >= argc)
+                return usage("missing value for", a);
+            if (!parse_ms(argv[++i], &c->png_every_ms))
+                return usage("--png-every needs whole milliseconds in [1, 3600000]", argv[i]);
+            continue;
+        } else
             return usage("unknown argument", a);
         if (i + 1 >= argc)
             return usage("missing value for", a);
@@ -113,6 +129,8 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
         return usage("--root is required with --headless", NULL);
     if (!c->script_arg)
         return usage("--script is required", NULL);
+    if (c->png_every_ms > 0 && !c->out)
+        return usage("--png-every needs --out", NULL);
     if (resolve_script(c))
         return 2;
     if (c != &g_cli)

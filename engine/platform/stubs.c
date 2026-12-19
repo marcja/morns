@@ -18,7 +18,6 @@
 #include "event_types.h"
 #include "events.h"
 #include "hardware/input/inputs.h"
-#include "hardware/screen.h"
 #include "hardware/screen/ssd1322.h"
 #include "i2c.h"
 #include "input.h"
@@ -27,8 +26,6 @@
 #include "oracle.h"
 #include "osc.h"
 #include "platform.h"
-#include "screen_events.h"
-#include "screen_results.h"
 #include "snd_file.h"
 #include "stat.h"
 #include "system_cmd.h"
@@ -98,14 +95,6 @@ void o_load_engine(const char* name) {
     (void)name;
     STUB("o_load_engine");
     event_post(event_data_new(EVENT_ENGINE_LOADED));
-}
-
-// --- screen_results.h (special case): callers dereference the result.
-static union screen_results_data g_screen_results;
-union screen_results_data* screen_results_get(void) {
-    STUB("screen_results_get");
-    memset(&g_screen_results, 0, sizeof g_screen_results);
-    return &g_screen_results;
 }
 
 // --- snd_file.h
@@ -241,52 +230,26 @@ void i2c_init(void) {
     STUB("i2c_init");
 }
 
-// --- hardware/screen.h
-void screen_aa(int s) {
-    STUB("screen_aa");
-}
-void screen_clear(void) {
-    STUB("screen_clear");
-}
-void screen_export_screenshot(const char* s) {
-    STUB("screen_export_screenshot");
-}
-void screen_init(void) {
-    STUB("screen_init");
-}
-void screen_level(int z) {
-    STUB("screen_level");
-}
-void screen_line_width(double w) {
-    STUB("screen_line_width");
-}
-void screen_rect(double x, double y, double w, double h) {
-    STUB("screen_rect");
-}
-void screen_stroke(void) {
-    STUB("screen_stroke");
-}
-void screen_surface_free(screen_surface_t* s) {
-    STUB("screen_surface_free");
-}
-screen_surface_t* screen_surface_load_png(const char* filename) {
-    STUB("screen_surface_load_png");
-    return NULL;
-}
-screen_surface_t* screen_surface_new(double width, double height) {
-    STUB("screen_surface_new");
-    return NULL;
-}
-void screen_update(void) {
-    STUB("screen_update");
-}
-
 // --- hardware/screen/ssd1322.h
 void ssd1322_deinit(void) {
     STUB("ssd1322_deinit");
 }
 void ssd1322_init(void) {
     STUB("ssd1322_init");
+}
+// Display brightness, contrast, gamma and invert act on the OLED, not on the
+// drawing surface, so screen:morns PNGs do not show them (ticket #113).
+void ssd1322_set_brightness(uint8_t b) {
+    STUB("ssd1322_set_brightness");
+}
+void ssd1322_set_contrast(uint8_t c) {
+    STUB("ssd1322_set_contrast");
+}
+void ssd1322_set_display_mode(ssd1322_display_mode_t mode) {
+    STUB("ssd1322_set_display_mode");
+}
+void ssd1322_set_gamma(double g) {
+    STUB("ssd1322_set_gamma");
 }
 
 // --- hardware/stat.h
@@ -604,171 +567,6 @@ void osc_send(const char* host, const char* port, const char* path, lo_message m
 }
 void osc_send_crone(const char* path, lo_message msg) {
     STUB("osc_send_crone");
-}
-
-// --- screen_events.h
-void screen_event_aa(int s) {
-    STUB("screen_event_aa");
-}
-void screen_event_arc(double x, double y, double r, double a1, double a2) {
-    STUB("screen_event_arc");
-}
-void screen_event_brightness(int b) {
-    STUB("screen_event_brightness");
-}
-void screen_event_clear(void) {
-    STUB("screen_event_clear");
-}
-void screen_event_close_path(void) {
-    STUB("screen_event_close_path");
-}
-void screen_event_context_free(void* context) {
-    STUB("screen_event_context_free");
-}
-void screen_event_context_get_current(void) {
-    STUB("screen_event_context_get_current");
-}
-void screen_event_context_new(void* target) {
-    STUB("screen_event_context_new");
-}
-void screen_event_context_set(void* context) {
-    STUB("screen_event_context_set");
-}
-void screen_event_context_set_primary(void) {
-    STUB("screen_event_context_set_primary");
-}
-void screen_event_contrast(int c) {
-    STUB("screen_event_contrast");
-}
-void screen_event_current_point(void) {
-    STUB("screen_event_current_point");
-}
-void screen_event_curve(double x1, double y1, double x2, double y2, double x3, double y3) {
-    STUB("screen_event_curve");
-}
-void screen_event_curve_rel(double dx1, double dy1, double dx2, double dy2, double dx3,
-                            double dy3) {
-    STUB("screen_event_curve_rel");
-}
-void screen_event_display_png(const char* filename, double x, double y) {
-    STUB("screen_event_display_png");
-}
-void screen_event_display_surface(void* surface, double x, double y) {
-    STUB("screen_event_display_surface");
-}
-void screen_event_display_surface_region(void* surface, double left, double top, double width,
-                                         double height, double x, double y) {
-    STUB("screen_event_display_surface_region");
-}
-void screen_event_export_png(const char* s) {
-    STUB("screen_event_export_png");
-}
-void screen_event_fill(void) {
-    STUB("screen_event_fill");
-}
-void screen_event_font_face(int i) {
-    STUB("screen_event_font_face");
-}
-void screen_event_font_size(double z) {
-    STUB("screen_event_font_size");
-}
-void screen_event_gamma(double g) {
-    STUB("screen_event_gamma");
-}
-void screen_event_invert(int i) {
-    STUB("screen_event_invert");
-}
-void screen_event_level(int z) {
-    STUB("screen_event_level");
-}
-void screen_event_line(double x, double y) {
-    STUB("screen_event_line");
-}
-void screen_event_line_cap(const char* style) {
-    STUB("screen_event_line_cap");
-}
-void screen_event_line_join(const char* style) {
-    STUB("screen_event_line_join");
-}
-void screen_event_line_rel(double x, double y) {
-    STUB("screen_event_line_rel");
-}
-void screen_event_line_width(double w) {
-    STUB("screen_event_line_width");
-}
-void screen_event_miter_limit(double limit) {
-    STUB("screen_event_miter_limit");
-}
-void screen_event_move(double x, double y) {
-    STUB("screen_event_move");
-}
-void screen_event_move_rel(double x, double y) {
-    STUB("screen_event_move_rel");
-}
-void screen_event_peek(int x, int y, int w, int h) {
-    STUB("screen_event_peek");
-}
-void screen_event_poke(int x, int y, int w, int h, unsigned char* buf) {
-    STUB("screen_event_poke");
-}
-void screen_event_rect(double x, double y, double w, double h) {
-    STUB("screen_event_rect");
-}
-void screen_event_restore(void) {
-    STUB("screen_event_restore");
-}
-void screen_event_rotate(double r) {
-    STUB("screen_event_rotate");
-}
-void screen_event_save(void) {
-    STUB("screen_event_save");
-}
-void screen_event_set_operator(int i) {
-    STUB("screen_event_set_operator");
-}
-void screen_event_stroke(void) {
-    STUB("screen_event_stroke");
-}
-void screen_event_surface_get_extents(void* surface) {
-    STUB("screen_event_surface_get_extents");
-}
-void screen_event_text(const char* s) {
-    STUB("screen_event_text");
-}
-void screen_event_text_center(const char* s) {
-    STUB("screen_event_text_center");
-}
-void screen_event_text_extents(const char* s) {
-    STUB("screen_event_text_extents");
-}
-void screen_event_text_right(const char* s) {
-    STUB("screen_event_text_right");
-}
-void screen_event_text_trim(const char* s, double w) {
-    STUB("screen_event_text_trim");
-}
-void screen_event_translate(double x, double y) {
-    STUB("screen_event_translate");
-}
-void screen_event_update(void) {
-    STUB("screen_event_update");
-}
-void screen_events_init(void) {
-    STUB("screen_events_init");
-}
-
-// --- screen_results.h
-void screen_results_deinit(void) {
-    STUB("screen_results_deinit");
-}
-void screen_results_free(void) {
-    STUB("screen_results_free");
-}
-void screen_results_init(void) {
-    STUB("screen_results_init");
-}
-void screen_results_wait(void) {
-    STUB("screen_results_wait");
 }
 
 // --- system_cmd.h
