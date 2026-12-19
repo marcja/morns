@@ -6,9 +6,10 @@
 //          the expected level (within 1 dB) and frequency (within 1 Hz).
 //   [polyperc] (ticket #70, M0 exit a) runs the harness's --sclang mode on
 //          polyperc.scd: an isolated sclang child sends norns' PolyPerc
-//          SynthDef and four notes (220, 330, 440, 660 Hz, 0.5 s apart) to
-//          the World, which runs paced to wall time. The WAV has four onsets
-//          (10 ms RMS envelope) 0.5 s apart, at those pitches, unclipped.
+//          SynthDef and eight notes 0.5 s apart to the World, which runs
+//          paced to wall time (the last one untimestamped). The WAV has eight
+//          onsets (10 ms RMS envelope) at those pitches, unclipped; the
+//          median gap of the timestamped ones is 375 blocks (0.5 s).
 //   [cli]  parses the harness command line.
 // One World per process: scsynth leaks its UDP port object at World_Cleanup,
 // so [sine] and [polyperc] each need their own process. [polyperc] is hidden
@@ -107,7 +108,8 @@ double yin_hz(const std::vector<float>& x, size_t start, size_t n, double rate) 
 TEST_CASE("sclang child plays PolyPerc through the embedded World", "[.][polyperc]") {
     namespace fs = std::filesystem;
     constexpr double kRate = 48000.0;
-    const std::vector<double> sent_hz = {220, 330, 440, 660}; // as in polyperc.scd
+    constexpr long kGapBlocks = 375; // 0.5 s / 64 frames
+    const std::vector<double> sent_hz = {220, 330, 440, 660, 330, 440, 220, 660}; // polyperc.scd
     fs::path wav =
         fs::temp_directory_path() / ("morns-sc-polyperc-" + std::to_string(getpid()) + ".wav");
     SpikeOptions opts;
@@ -189,7 +191,7 @@ TEST_CASE("sclang child plays PolyPerc through the embedded World", "[.][polyper
         }
     }
     std::printf("onsets: %zu\n", onsets.size());
-    std::vector<double> gap_errors_ms; // |gap - 0.5 s| per note pair
+    std::vector<long> gap_blocks; // gaps of the timestamped notes, in 64-frame blocks
     for (size_t k = 0; k < onsets.size(); ++k) {
         double t = (double)onsets[k] / kRate;
         double hz = yin_hz(ch[0], onsets[k] + 960, 2400, kRate); // 20..70 ms after onset
@@ -203,23 +205,41 @@ TEST_CASE("sclang child plays PolyPerc through the embedded World", "[.][polyper
         }
         if (k > 0) {
             INFO("note " << k + 1 << " gap " << gap << " s");
-            gap_errors_ms.push_back(std::fabs(gap - 0.5) * 1000.0);
+            // Notes 1..7 are timestamped bundles; note 8 is sent plain, so it
+            // lands whenever sclang wakes and the datagram arrives.
+            const bool plain = k == sent_hz.size() - 1;
+            if (!plain)
+                gap_blocks.push_back(std::lround(gap * kRate / 64.0));
             // Outlier bound: a dropped, doubled or reordered note is off by
-            // hundreds of ms. 100 ms is ~3x the worst gap error measured under
-            // `yes` x 2*ncpu (36 ms); #142.
-            CHECK(std::fabs(gap - 0.5) < 0.100);
+            // hundreds of ms. 100 ms is ~3x the worst timestamped gap error
+            // measured under `yes` x 2*ncpu (36 ms; #142). The plain note can
+            // only be late, and sclang woke it 0.1-0.26 s late in 3 of 8 runs
+            // under load plus other agents' work, so it is checked for presence,
+            // not early (>100 ms), and not more than 0.5 s late.
+            if (plain)
+                CHECK((gap - 0.5 > -0.100 && gap - 0.5 < 0.500));
+            else
+                CHECK(std::fabs(gap - 0.5) < 0.100);
         }
     }
     REQUIRE(onsets.size() == sent_hz.size());
-    // The timing check proper is the median, which load outliers do not move.
-    // The notes are timestamped bundles (polyperc.scd), so the onset error is
-    // the World's block quantum: 0 or 1 block (1.33 ms) idle and under load
-    // (60 + 90 gaps; per-run medians never above 1.4 ms). A median over 2 ms
-    // (1.5 blocks) means every note is consistently late or early (#142).
-    std::sort(gap_errors_ms.begin(), gap_errors_ms.end());
-    const double median_ms = gap_errors_ms[gap_errors_ms.size() / 2];
-    std::printf("median |gap error|: %.2f ms\n", median_ms);
-    CHECK(median_ms <= 2.0);
+    // The timing check proper is the signed median of the six timestamped
+    // gaps, in whole blocks: 0.5 s is exactly 375 blocks. The median is 375
+    // or 375.5 in every idle and loaded run (the World places a bundle on a
+    // block, so single gaps are 374..377). A consistent gap error of a block
+    // or more, or a clock rate off by 0.2% (0.75 block per gap), moves it
+    // past 375.5; load outliers do not. A constant onset offset cannot show
+    // in gaps, only rate or drift errors can.
+    std::sort(gap_blocks.begin(), gap_blocks.end());
+    const size_t n = gap_blocks.size();
+    std::printf("gap blocks (want 375), sorted:");
+    for (long g : gap_blocks)
+        std::printf(" %ld", g);
+    std::printf("\n");
+    REQUIRE(n == 6);
+    // Median of an even count: the mean of the middle two, within half a block.
+    const double median_blocks = 0.5 * (double)(gap_blocks[n / 2 - 1] + gap_blocks[n / 2]);
+    CHECK(std::fabs(median_blocks - (double)kGapBlocks) <= 0.5);
 }
 
 TEST_CASE("harness renders a SynthDef received over UDP into a WAV", "[sine]") {

@@ -7,19 +7,28 @@
 #
 # sclang and the World are separate processes paced by the wall clock, so a
 # starved machine can stall one for a second, which no tolerance can absorb
-# (2 of 25 runs under `yes` x 2*ncpu: a note 0.3 s late). A real timing
-# regression fails every attempt, so it still fails here.
+# (2 of 25 runs under `yes` x 2*ncpu: a note 0.3 s late). The test passes when
+# 2 of up to 3 attempts pass, so a real timing regression, which fails nearly
+# every attempt, still fails. A run that needed a retry prints
+# `RETRIED sc_host_polyperc` so it can be found with grep.
 if(NOT ATTEMPTS)
   set(ATTEMPTS 3)
 endif()
+set(passes 0)
+set(fails 0)
 foreach(attempt RANGE 1 ${ATTEMPTS})
   execute_process(COMMAND ${CMD} RESULT_VARIABLE rc)
   if(rc EQUAL 0)
-    if(attempt GREATER 1)
-      message(STATUS "passed on attempt ${attempt} of ${ATTEMPTS}")
-    endif()
+    math(EXPR passes "${passes} + 1")
+  else()
+    math(EXPR fails "${fails} + 1")
+    message(STATUS "RETRIED sc_host_polyperc: attempt ${attempt} of ${ATTEMPTS} failed (exit ${rc})")
+  endif()
+  if(passes EQUAL 2)
     return()
   endif()
-  message(STATUS "attempt ${attempt} of ${ATTEMPTS} failed (exit ${rc})")
+  if(fails GREATER 1)
+    break()
+  endif()
 endforeach()
-message(FATAL_ERROR "failed all ${ATTEMPTS} attempts")
+message(FATAL_ERROR "sc_host_polyperc: ${passes} passes, ${fails} failures; need 2 of ${ATTEMPTS}")
