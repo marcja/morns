@@ -152,10 +152,12 @@ uint64_t morns_audio_ring_dropped(void) noexcept [[clang::nonblocking]] {
 bool morns_audio_loop_add_hook(morns_block_hook_c hook, void* ctx) noexcept [[clang::nonblocking]] {
     if (!hook || g_c_hook_count >= morns::rt::kMaxBlockHooks)
         return false;
+    // No driver runs while hooks are added, so the slot can be filled after
+    // add_block_hook has accepted it, and stays untouched when it refuses.
     CHook* slot = &g_c_hooks[g_c_hook_count];
-    *slot = CHook{hook, ctx};
     if (!morns::rt::add_block_hook(c_hook, slot))
         return false;
+    *slot = CHook{hook, ctx};
     g_c_hook_count++;
     return true;
 }

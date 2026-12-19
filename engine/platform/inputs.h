@@ -14,8 +14,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "hardware/io.h"
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -53,14 +51,16 @@ int morns_inputs_parse(const char* text, size_t len, struct morns_inputs* in, ch
 void morns_inputs_free(struct morns_inputs* in);
 
 // --- input:morns (input_morns.c)
-extern input_ops_t input_morns_ops;
 
-// Hands the events (kept until exit) and the --out dir (NULL: no trace and no
-// screen files) to input:morns. Call before io_create for input_morns_ops.
-void morns_input_morns_configure(const struct morns_inputs* in, const char* out_dir);
+// Puts input:morns on matron's io queue with the events (kept until exit) and
+// the --out dir (NULL: no trace and no screen files); config_init's
+// io_setup_all then starts it. Call after events_init, before config_init.
+// Returns 0, or -1 when out of memory.
+int morns_input_morns_register(const struct morns_inputs* in, const char* out_dir);
 
 // init() has returned at sample-counter frame frame0: write the start record
-// and begin delivering events relative to it.
+// and begin delivering events relative to it. Call before
+// morns_time_source_init_done, so --fast never runs ahead of the first event.
 void morns_input_morns_start(int64_t frame0);
 
 // weaver.c: the key or enc handler is being called with (n, v); writes the

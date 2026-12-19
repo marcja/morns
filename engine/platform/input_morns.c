@@ -1,13 +1,16 @@
 // engine/platform/input_morns.c: the input:morns io type (ticket #114); see
 // inputs.h. It plays a morns-inputs/1 file against the sample counter:
 //
-// - A block hook on the audio thread (rt/audio_loop.h) wakes the delivery
-//   thread when the next event falls due by the end of the current block.
-//   The hook only reads an atomic and signals a Mach semaphore.
-// - The delivery thread (input_setup's poll thread, hardware/input.c) waits
-//   until the counter reaches init_frame + the event's frame, so an event is
-//   delivered at the first 64-frame block boundary at or after its frame, and
-//   posts it to the matron event queue. Events run in file order.
+// - A block hook on the audio thread (rt/input_hook.c) wakes the delivery
+//   thread once per event when it falls due by the end of the current block.
+// - The delivery thread (input_setup's poll thread, hardware/input.c; QoS
+//   user-interactive) waits until the counter reaches init_frame + the
+//   event's frame, so an event is delivered at the first 64-frame block
+//   boundary at or after its frame, and posts it to the matron event queue.
+//   Events run in file order.
+// - Each handled event moves the handled mark (input_hook.h) to the next
+//   posted event's due frame; the --fast driver waits on it, and the end of a
+//   bounded run waits for events due by then (platform/time_source.c).
 // - key and enc call _norns.key/_norns.enc through weaver's w_handle_key and
 //   w_handle_enc (as /remote/key and /remote/enc do on norns, with the full
 //   integer delta); screen redraws and calls _norns.screen_export_png with
@@ -24,9 +27,11 @@
 #include <mach/mach.h>
 #include <mach/semaphore.h>
 #include <pthread.h>
+#include <pthread/qos.h>
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "event_custom.h"
@@ -35,6 +40,7 @@
 #include "platform/compat_log.h"
 #include "platform/inputs.h"
 #include "rt/audio_loop.h"
+#include "rt/input_hook.h"
 #include "weaver.h"
 
 static const struct morns_inputs* g_in;
@@ -44,18 +50,26 @@ static semaphore_t g_sem;
 static atomic_bool g_sem_made;
 static atomic_bool g_stop;
 static atomic_bool g_thread_running;
-static _Atomic int64_t g_frame0 = -1;          // counter when init() returned
-static _Atomic int64_t g_next_due = INT64_MAX; // counter frame of the next event
-static atomic_bool g_signalled;                // the hook has woken the thread for g_next_due
+static _Atomic int64_t g_frame0 = -1; // counter when init() returned
 
 static pthread_mutex_t g_trace_lock = PTHREAD_MUTEX_INITIALIZER;
 static FILE* g_trace;
 static int g_screens_posted; // delivery thread
 static int g_screens_run;    // main thread
 
-void morns_input_morns_configure(const struct morns_inputs* in, const char* out_dir) {
-    g_in = in;
-    g_out_dir = out_dir;
+// Posted to the event queue (and so handled by weave()): key, enc, and
+// screen when there is an --out dir.
+static bool posted(const struct morns_input_event* e) {
+    return e->type == MORNS_INPUT_KEY || e->type == MORNS_INPUT_ENC ||
+           (e->type == MORNS_INPUT_SCREEN && g_out_dir);
+}
+
+// Counter frame of the first posted event at index >= k, or INT64_MAX.
+static int64_t posted_due_from(size_t k) {
+    for (; k < g_in->count; k++)
+        if (posted(&g_in->events[k]))
+            return atomic_load(&g_frame0) + g_in->events[k].frame;
+    return INT64_MAX;
 }
 
 static int64_t now_frame(void) {
@@ -84,20 +98,6 @@ void morns_input_trace_lua(const char* type, int n, int v) {
     const bool key = strcmp(type, "key") == 0;
     trace("\"frame\":%lld,\"src\":\"lua\",\"type\":\"%s\",\"n\":%d,\"%s\":%d",
           (long long)now_frame(), type, n, key ? "z" : "d", v);
-}
-
-// --- audio thread
-
-static void block_hook(void* ctx, int64_t frame) __attribute__((nonblocking));
-static void block_hook(void* ctx, int64_t frame) {
-    (void)ctx;
-    // Due by the end of this block: wake the delivery thread once per event;
-    // it waits for the counter to pass the block boundary. semaphore_signal
-    // is a Mach trap that never allocates or waits on a user-space lock, the
-    // usual way to wake a worker from a Core Audio thread.
-    if (atomic_load_explicit(&g_next_due, memory_order_acquire) <= frame + MORNS_AUDIO_BLOCK &&
-        !atomic_exchange_explicit(&g_signalled, true, memory_order_relaxed))
-        semaphore_signal(g_sem);
 }
 
 // --- main thread: the event handler
@@ -135,6 +135,8 @@ static void weave(lua_State* l, void* value, void* context) {
     default:
         break;
     }
+    // Handled: the --fast driver may now run past this event's block.
+    morns_input_hook_set_unhandled_due(posted_due_from((size_t)(e - g_in->events) + 1));
 }
 
 static struct event_custom_ops g_event_ops = {
@@ -182,7 +184,7 @@ static void deliver(const struct morns_input_event* e) {
 
 // Waits until the counter reaches due; false if stopped first. Within one
 // block of due it rechecks every 100 us (the hook's counter store follows its
-// signal at once); further away it waits for the hook's signal, with a 1 ms
+// signal at once); further away it waits for the hook's signal, with a 10 ms
 // backstop. A run that ends before due (the last block can be short) leaves
 // it waiting at that rate until morns_destroy stops it.
 static bool wait_for(int64_t due) {
@@ -190,7 +192,7 @@ static bool wait_for(int64_t due) {
         const int64_t now = morns_audio_loop_frames();
         if (now >= due)
             return true;
-        mach_timespec_t ts = {0, due - now <= MORNS_AUDIO_BLOCK ? 100000 : 1000000};
+        mach_timespec_t ts = {0, due - now <= MORNS_AUDIO_BLOCK ? 100000 : 10000000};
         semaphore_timedwait(g_sem, ts);
     }
     return false;
@@ -198,24 +200,26 @@ static bool wait_for(int64_t due) {
 
 static void* deliver_thread(void* input) {
     (void)input;
+    // Delivery latency is bounded by this thread's wake-up: ask for the
+    // highest non-real-time QoS.
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     // Until init() has returned (morns_input_morns_start signals).
     while (atomic_load(&g_frame0) < 0) {
         if (atomic_load(&g_stop))
             return NULL;
-        mach_timespec_t ts = {0, 2000000};
+        mach_timespec_t ts = {0, 10000000};
         semaphore_timedwait(g_sem, ts);
     }
     const int64_t f0 = atomic_load(&g_frame0);
     for (size_t k = 0; k < g_in->count; k++) {
         const struct morns_input_event* e = &g_in->events[k];
         const int64_t due = f0 + e->frame;
-        atomic_store_explicit(&g_signalled, false, memory_order_relaxed);
-        atomic_store_explicit(&g_next_due, due, memory_order_release);
+        morns_input_hook_set_next_due(due);
         if (!wait_for(due))
             break;
         deliver(e);
     }
-    atomic_store_explicit(&g_next_due, INT64_MAX, memory_order_release);
+    morns_input_hook_set_next_due(INT64_MAX);
     return NULL;
 }
 
@@ -233,7 +237,8 @@ static int morns_setup(matron_io_t* io) {
         return -1;
     }
     atomic_store(&g_sem_made, true);
-    if (!morns_audio_loop_add_hook(block_hook, NULL)) {
+    morns_input_hook_set_semaphore(g_sem);
+    if (!morns_audio_loop_add_hook(morns_input_hook_block, NULL)) {
         fprintf(stderr, "input:morns: cannot add the block hook\n");
         return -1;
     }
@@ -253,10 +258,14 @@ static int morns_setup(matron_io_t* io) {
 }
 
 void morns_input_morns_start(int64_t frame0) {
+    // Called on the main thread, which runs the handlers: it gets the same
+    // QoS as the delivery thread, or under load the handler lags the boundary.
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
     trace("\"duration_frames\":%lld,\"frame\":0,\"sample_rate\":%d,\"src\":\"driver\","
           "\"type\":\"start\"",
           (long long)g_in->duration_frames, g_in->sample_rate);
     atomic_store(&g_frame0, frame0);
+    morns_input_hook_set_unhandled_due(posted_due_from(0));
     if (atomic_load(&g_sem_made))
         semaphore_signal(g_sem);
 }
@@ -278,7 +287,7 @@ static void morns_destroy(matron_io_t* io) {
     pthread_mutex_unlock(&g_trace_lock);
 }
 
-input_ops_t input_morns_ops = {
+static input_ops_t input_morns_ops = {
     .io_ops.name = "input:morns",
     .io_ops.type = IO_INPUT,
     .io_ops.data_size = 1,
@@ -287,3 +296,21 @@ input_ops_t input_morns_ops = {
     .io_ops.destroy = morns_destroy,
     .poll = deliver_thread,
 };
+
+// As io_create (hardware/io.c) does for matronrc's devices, without a Lua
+// state: config cannot fail here, and io_destroy_all frees both blocks.
+int morns_input_morns_register(const struct morns_inputs* in, const char* out_dir) {
+    g_in = in;
+    g_out_dir = out_dir;
+    matron_input_t* input = calloc(1, sizeof *input);
+    void* data = calloc(1, input_morns_ops.io_ops.data_size);
+    if (!input || !data) {
+        free(input);
+        free(data);
+        return -1;
+    }
+    input->io.ops = (io_ops_t*)&input_morns_ops;
+    input->io.data = data;
+    TAILQ_INSERT_TAIL(&io_queue, &input->io, entries);
+    return 0;
+}

@@ -68,3 +68,25 @@ jitter; the canonical reference is linux/amd64 (CI).
   traffic is not recorded or compared.
 - A `screen` event calls `redraw()` immediately before exporting the PNG, so a script that
   redraws lazily still shows current state; this is one extra redraw a real run would not do.
+
+## morns-engine (`--inputs`, ticket #114)
+
+`morns-engine --inputs FILE --out DIR` plays the same files. Code: `engine/platform/inputs.h`.
+Validation follows drive.py rule for rule. Three M1 rules are added: `sample_rate` must be
+48000, and `frame` and `duration_frames` must be at most 2^53. Strings must not contain
+`\u0000`. An invalid file exits 2.
+
+Frames come from the engine's sample counter, not wall time. Frame 0 is the counter when
+`init()` returns. The run lasts `duration_frames` (or `--duration`) from that moment. A key or
+enc event is delivered at the first 64-frame block boundary at or after its frame. With
+`--fast`, the driver waits for each handler, so the `lua` frame stays in the delivery block.
+
+`trace.jsonl` differs from reference norns as follows:
+
+- `midi` and `grid` events are not delivered in M1 and have no `driver` or `lua` record. Each
+  one writes an `input-unsupported` line to `compat.jsonl` (grid #122, MIDI M4).
+- A `screen` event also writes a `lua` record, `{"frame","src":"lua","type":"screen","file"}`,
+  when `screen_export_png` has been called.
+- `lua` records have the same fields as `trace.lua` writes, and their frames come from the
+  sample counter.
+- Without `--out`, no trace is written and `screen` events are skipped.

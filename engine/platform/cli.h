@@ -5,7 +5,9 @@
 // --duration (ticket #111) bounds the run in sample-counter seconds; with
 // --exit-after too, the run ends at whichever comes first. --fast runs the
 // audio blocks back to back instead of paced to the wall clock. --inputs
-// (ticket #114) plays a morns-inputs/1 file (docs/harness/input-format.md).
+// (ticket #114) plays a morns-inputs/1 file (docs/harness/input-format.md);
+// with it, --duration (default: the file's duration_frames) counts from the
+// moment init() returns, frame 0 of the file.
 #pragma once
 
 #include <stdbool.h>

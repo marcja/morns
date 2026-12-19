@@ -12,6 +12,9 @@
 #include <string.h>
 
 #define FORMAT "morns-inputs/1"
+// Frames and durations above 2^53 are refused (exit 2): they would overflow
+// init_frame + frame in the int64 counter arithmetic (drive.py has no limit).
+#define MAX_FRAME ((int64_t)1 << 53)
 
 // --- JSON tree
 
@@ -171,6 +174,12 @@ static bool read_string(struct reader* r, char** out) {
                         c = 0x10000 + ((c - 0xD800) << 10) + (lo - 0xDC00);
                     else
                         r->p = save;
+                }
+                // Strings are NUL-terminated here; drive.py never accepts a
+                // NUL in a key, type or format either.
+                if (c == 0) {
+                    free(buf);
+                    return syntax(r, "\\u0000 in a string");
                 }
                 break;
             }
@@ -468,6 +477,8 @@ static int validate(const struct jv* doc, struct morns_inputs* in, char* err, si
         int64_t fr;
         if (!int_in(get(e, "frame"), 0, INT64_MAX, &fr))
             return fail(err, errlen, "events[%zu].frame must be an integer >= 0", k);
+        if (fr > MAX_FRAME)
+            return fail(err, errlen, "events[%zu].frame must be <= 2^53", k);
         if (fr < last)
             return fail(err, errlen, "events[%zu].frame goes backwards", k);
         last = fr;
@@ -527,6 +538,8 @@ static int validate(const struct jv* doc, struct morns_inputs* in, char* err, si
     if (dur) {
         if ((dur->t != J_INT && dur->t != J_BOOL) || dur->big || dur->i < last)
             return fail(err, errlen, "duration_frames must be an integer >= the last event frame");
+        if (dur->i > MAX_FRAME)
+            return fail(err, errlen, "duration_frames must be <= 2^53");
         in->duration_frames = dur->i;
     }
     return 0;

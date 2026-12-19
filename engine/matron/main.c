@@ -8,7 +8,8 @@
 // --duration bounds the run (ticket #111). SIGINT/SIGTERM end the run
 // cleanly through EVENT_QUIT, and cleanup() stops the audio loop first.
 // --inputs registers the input:morns io type with the file's events and
-// starts it once init() has returned (ticket #114, platform/inputs.h).
+// starts it once init() has returned; the run's duration then counts from
+// that moment (ticket #114, platform/inputs.h).
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -54,8 +55,6 @@
 
 #include "oracle.h"
 #include "weaver.h"
-
-#include <lauxlib.h>
 
 #include "platform/cli.h"
 #include "platform/compat_log.h"
@@ -207,12 +206,7 @@ int main(int argc, char** argv) {
     if (cli.inputs) {
         // input:morns goes on the io queue ahead of matronrc's devices;
         // config_init sets it up (its thread waits for init() to return).
-        morns_input_morns_configure(&inputs, cli.out);
-        lua_State* l = luaL_newstate();
-        int err = l ? io_create(l, (io_ops_t*)&input_morns_ops) : -1;
-        if (l)
-            lua_close(l);
-        if (err) {
+        if (morns_input_morns_register(&inputs, cli.out)) {
             fprintf(stderr, "morns-engine: cannot create input:morns\n");
             return 1;
         }
@@ -243,6 +237,9 @@ int main(int argc, char** argv) {
         if (morns_wav_writer_start(wav_path))
             return 1;
     }
+    // --inputs: the duration counts from init done, frame 0 of the file.
+    if (cli.inputs)
+        morns_time_source_limit_from_init();
     if (morns_time_source_start(cli.duration, cli.fast)) {
         morns_wav_writer_stop();
         fprintf(stderr, "audio system fail.\n");
@@ -307,7 +304,11 @@ int main(int argc, char** argv) {
         return 1;
     event_handle_pending();
     const int64_t init_frame = morns_audio_loop_frames(); // frame 0 of --inputs
-    morns_time_source_init_done();                        // --fast: unpaced from here on
+    // Inputs first: --fast must see the first event's due frame before it
+    // runs unpaced.
+    if (cli.inputs)
+        morns_input_morns_start(init_frame);
+    morns_time_source_init_done(init_frame); // --fast: unpaced from here on
     int status = w_morns_init_status();
     if (status != 1) {
         fprintf(stderr, "morns-engine: %s: %s\n", cli.script,
@@ -316,8 +317,6 @@ int main(int argc, char** argv) {
     }
     printf("morns-engine: init done %s\n", cli.script);
     fflush(stdout);
-    if (cli.inputs)
-        morns_input_morns_start(init_frame);
 
     // --duration alone runs until the audio loop has run that long (it posts
     // EVENT_QUIT); with --exit-after too, whichever comes first ends the run.
