@@ -58,6 +58,22 @@ endif()
 # The screen (ticket #113) draws with the `cairo` set (cairo, pixman,
 # FreeType, libpng); scripts' shell commands need the `gnutools` set.
 morns_deps(cairo)
+# The crone mixer (ticket #119): copied from norns v2.9.4 crone/src, with its
+# Faust-generated effects (plain headers; the Faust architecture headers and
+# moodycamel's queue are read from third_party/norns/crone). -ffast-math as
+# norns release builds of crone.
+add_library(morns_crone STATIC
+  crone/Commands.cpp
+  crone/MixerClient.cpp
+  crone/Taper.cpp
+  crone/crone_mixer.cpp)
+target_include_directories(morns_crone PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${CMAKE_CURRENT_SOURCE_DIR}/crone
+  ${PROJECT_SOURCE_DIR}/third_party/norns/crone
+  ${PROJECT_SOURCE_DIR}/third_party/norns/crone/lib/readerwriterqueue)
+target_compile_options(morns_crone PRIVATE -ffast-math)
+
 if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUND)
   add_executable(morns-engine
     matron/main.c
@@ -90,6 +106,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUN
     platform/compat_log.c
     platform/inputs.c
     platform/input_morns.c
+    platform/oracle_mixer.c
     platform/oracle_stub.c
     platform/screen_morns.c
     platform/shell.c
@@ -97,7 +114,8 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUN
     platform/time_source.c
     platform/wav_writer.cpp
     rt/audio_loop.cpp
-    rt/input_hook.c)
+    rt/input_hook.c
+    rt/mixer_process.cpp)
   target_include_directories(morns-engine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     matron
@@ -108,10 +126,11 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUN
     HAVE_ABLETON_LINK=1 VERSION_MAJOR=2 VERSION_MINOR=9 VERSION_PATCH=4 VERSION_HASH="v2.9.4-morns"
     MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}"
     MORNS_OVERLAY_LUA_DIR="${PROJECT_SOURCE_DIR}/overlay/lua")
-  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile morns::cairo morns_home)
-  # The audio loop (ticket #111) and the input hook (#114) are RT code: clang
+  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile morns::cairo morns_home morns_crone)
+  # The audio loop (ticket #111), the input hook (#114) and the mixer call
+  # (#119) are RT code: clang
   # checks their nonblocking annotations transitively.
-  set_source_files_properties(rt/audio_loop.cpp rt/input_hook.c PROPERTIES
+  set_source_files_properties(rt/audio_loop.cpp rt/input_hook.c rt/mixer_process.cpp PROPERTIES
     COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 else()
   morns_deps_skip(morns-engine)

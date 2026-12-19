@@ -229,7 +229,8 @@ const char** jack_client_get_port_connections(const char* port_name) {
     return NULL;
 }
 
-// --- oracle.h (engine paths, o_init and o_deinit: platform/oracle_stub.c)
+// --- oracle.h (engine paths, o_init and o_deinit: platform/oracle_stub.c;
+// mixer paths: platform/oracle_mixer.c, #119)
 void o_cut_buffer_clear(void) {
     STUB("o_cut_buffer_clear");
 }
@@ -313,18 +314,6 @@ void o_set_audio_pitch_off(void) {
 void o_set_audio_pitch_on(void) {
     STUB("o_set_audio_pitch_on");
 }
-void o_set_comp_mix(float level) {
-    STUB("o_set_comp_mix");
-}
-void o_set_comp_off(void) {
-    STUB("o_set_comp_off");
-}
-void o_set_comp_on(void) {
-    STUB("o_set_comp_on");
-}
-void o_set_comp_param(const char* name, float value) {
-    STUB("o_set_comp_param");
-}
 void o_set_cut_param(const char* name, int voice, float value) {
     STUB("o_set_cut_param");
 }
@@ -334,62 +323,14 @@ void o_set_cut_param_ii(const char* name, int voice, int value) {
 void o_set_cut_param_iif(const char* name, int a, int b, float v) {
     STUB("o_set_cut_param_iif");
 }
-void o_set_level_adc(float level) {
-    STUB("o_set_level_adc");
-}
-void o_set_level_adc_cut(float value) {
-    STUB("o_set_level_adc_cut");
-}
 void o_set_level_cut(int index, float value) {
     STUB("o_set_level_cut");
 }
 void o_set_level_cut_cut(int src, int dest, float value) {
     STUB("o_set_level_cut_cut");
 }
-void o_set_level_cut_master(float value) {
-    STUB("o_set_level_cut_master");
-}
-void o_set_level_cut_rev(float value) {
-    STUB("o_set_level_cut_rev");
-}
-void o_set_level_dac(float level) {
-    STUB("o_set_level_dac");
-}
-void o_set_level_ext(float level) {
-    STUB("o_set_level_ext");
-}
-void o_set_level_ext_cut(float value) {
-    STUB("o_set_level_ext_cut");
-}
-void o_set_level_ext_rev(float value) {
-    STUB("o_set_level_ext_rev");
-}
 void o_set_level_input_cut(int src, int dst, float level) {
     STUB("o_set_level_input_cut");
-}
-void o_set_level_monitor(float level) {
-    STUB("o_set_level_monitor");
-}
-void o_set_level_monitor_rev(float value) {
-    STUB("o_set_level_monitor_rev");
-}
-void o_set_level_rev_dac(float value) {
-    STUB("o_set_level_rev_dac");
-}
-void o_set_level_tape(float level) {
-    STUB("o_set_level_tape");
-}
-void o_set_level_tape_cut(float value) {
-    STUB("o_set_level_tape_cut");
-}
-void o_set_level_tape_rev(float value) {
-    STUB("o_set_level_tape_rev");
-}
-void o_set_monitor_mix_mono(void) {
-    STUB("o_set_monitor_mix_mono");
-}
-void o_set_monitor_mix_stereo(void) {
-    STUB("o_set_monitor_mix_stereo");
 }
 void o_set_pan_cut(int index, float value) {
     STUB("o_set_pan_cut");
@@ -399,15 +340,6 @@ void o_set_poll_state(int idx, bool state) {
 }
 void o_set_poll_time(int idx, float dt) {
     STUB("o_set_poll_time");
-}
-void o_set_rev_off(void) {
-    STUB("o_set_rev_off");
-}
-void o_set_rev_on(void) {
-    STUB("o_set_rev_on");
-}
-void o_set_rev_param(const char* name, float value) {
-    STUB("o_set_rev_param");
 }
 void o_tape_play_loop(int enabled) {
     STUB("o_tape_play_loop");

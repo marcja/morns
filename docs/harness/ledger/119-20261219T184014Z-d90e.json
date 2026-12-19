@@ -1,0 +1,12 @@
+{
+  "ticket": 119,
+  "time": "2026-12-19T18:40:14Z",
+  "outcome": "pr-open",
+  "pr": 164,
+  "rework": 1,
+  "friction": [
+    "f-20261219-194a",
+    "f-20261219-9695"
+  ],
+  "notes": "crone mixer ported; --in-wav; engine_audio silence threshold relaxed to -120 dBFS (reverb anti-denormal offset); main.c touched for --in-wav origin"
+}
