@@ -1,0 +1,318 @@
+#!/usr/bin/env python3
+"""morns performance benchmark runner (DESIGN 9.5, ADR 0020); run via `just bench`.
+
+Usage: just bench [suite] [--target <targets.json>] [--runs N] [--machine-id]
+                  [--record-baseline]
+  suite   a directory name under bench/suites/ ("all" = every suite except
+          selftest); default "all".
+  --runs  repeats per suite (default 7; each metric is the median).
+  --record-baseline  after the run, write every metric's median to this
+          machine's baseline file (below), keeping metrics already there that
+          from suites this run did not cover (a covered suite's metrics it no
+          longer emits are dropped), with the chip, core count, OS version, git
+          commit and whether the tree was dirty, date and the load average taken
+          before the run (record only
+          on a quiet machine, DESIGN 9.5; at a 1-minute load of 1.0 or more the
+          file says "provisional": true). Nothing is written if correctness
+          FAILs. Target verdicts still use the baseline from before the run.
+
+Suite protocol: bench/suites/<suite>/run is an executable that prints one JSON
+object per line on stdout and exits 0:
+  {"metric": "<scenario>.<stat>", "value": <number>}   zero or more samples
+  {"correctness": true|false, "detail": "<text>"}      exactly one
+The runner exports BENCH_RUN (0-based run index), passes the targets file's
+"suite_args" as arguments, and reports metrics as <suite>.<scenario>.<stat>.
+A metric's value is the median over runs; its spread is max - min; it is NOISY
+only when the target limit lies within [min, max] of the runs (the verdict could
+flip between runs) and spread / |median| exceeds the target's "noise" (default
+0.10). When all runs are on one side of the limit it is PASS or FAIL as usual,
+however large the spread (#77).
+
+Targets file (bench/targets/*.json):
+  {"suite": "...", "suite_args": [...],
+   "metrics": {"<suite>.<scenario>.<stat>":
+       {"op": "<=" | ">=", "limit": N, "noise": F,
+        "lower_than_baseline_pct": P}}}
+Use "limit" for an absolute target, or "lower_than_baseline_pct" (op "<=": at
+least P% below baseline) / "higher_than_baseline_pct" (op ">=") for a relative
+one. Baselines: bench/baselines/<machine-id>.json = {"metrics": {name: N}}.
+A relative target without a baseline, or a target the suite did not produce,
+FAILs.
+
+Output (the only thing printed besides errors), ending with RESULT:
+  BENCH <name> = <value>   target <op> <limit>   PASS|FAIL|NOISY   (baseline <b>|no baseline, spread <s>)
+  BENCH correctness = <detail>   PASS|FAIL
+  BENCH RESULT: PASS|FAIL (<n> of <m> targets failed; <k> noisy; correctness PASS|FAIL)
+Exit 0 only on PASS; 1 on FAIL; 2 on usage or suite errors (including a
+suite run that takes over 600 s). NOISY metrics are
+counted but are not failures. Full results go to
+bench/results/<git-sha>-<machine-id>.json (override dir: BENCH_RESULTS_DIR;
+baselines dir: BENCH_BASELINES_DIR). Python 3 standard library only.
+"""
+import json
+import math
+import os
+import platform
+import re
+import statistics
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_NOISE = 0.10
+QUIET_LOADAVG = 1.0  # a baseline recorded at or above this 1-minute load is provisional
+SUITE_TIMEOUT = 600  # seconds per suite run; a hung suite exits 2
+
+
+def die(msg):
+    print("bench: error: " + msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def run_cmd(args):
+    try:
+        return subprocess.run(args, capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
+def machine_info():
+    """(chip, cores, os) of this machine; the parts of its id."""
+    if platform.system() == "Darwin":
+        chip = run_cmd(["sysctl", "-n", "machdep.cpu.brand_string"])
+        cores = run_cmd(["sysctl", "-n", "hw.ncpu"])
+        osv = "macos-" + run_cmd(["sw_vers", "-productVersion"])
+    else:
+        chip = ""
+        try:
+            with open("/proc/cpuinfo") as f:
+                for line in f:
+                    if line.startswith("model name"):
+                        chip = line.split(":", 1)[1].strip()
+                        break
+        except OSError:
+            pass
+        cores = str(os.cpu_count() or 0)
+        osv = platform.system().lower() + "-" + platform.release()
+    return chip or platform.machine() or "unknown", int(cores) if cores.isdigit() else 0, osv
+
+
+def machine_id():
+    chip, cores, osv = machine_info()
+    parts = [chip, "%dc" % cores, osv]
+    slug = ".".join(re.sub(r"[^a-z0-9.]+", "-", p.lower()).strip("-.") for p in parts)
+    return re.sub(r"-{2,}", "-", slug)
+
+
+def load_json(path, what):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError) as e:
+        die("cannot read %s %s: %s" % (what, path, e))
+
+
+def run_suite(suite, args, runs):
+    exe = os.path.join(ROOT, "bench", "suites", suite, "run")
+    if not os.access(exe, os.X_OK):
+        die("unknown suite %r (no executable %s)" % (suite, os.path.relpath(exe, ROOT)))
+    samples, correct, detail = {}, True, "no correctness line"
+    seen_correct = False
+    for i in range(runs):
+        env = dict(os.environ, BENCH_RUN=str(i))
+        try:
+            p = subprocess.run([exe] + args, capture_output=True, text=True, env=env, cwd=ROOT,
+                               timeout=SUITE_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            die("suite %s run %d timed out after %ds" % (suite, i, SUITE_TIMEOUT))
+        if p.returncode != 0:
+            die("suite %s run %d exited %d: %s" % (suite, i, p.returncode, p.stderr.strip()[:300]))
+        for line in p.stdout.splitlines():
+            if not line.strip():
+                continue
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                die("suite %s printed non-JSON line: %s" % (suite, line[:200]))
+            if not isinstance(obj, dict):
+                die("suite %s printed a non-object line: %s" % (suite, line[:200]))
+            if "metric" in obj:
+                v = obj.get("value")
+                if not isinstance(obj["metric"], str) or isinstance(v, bool) or not isinstance(v, (int, float)):
+                    die("suite %s printed a malformed metric line: %s" % (suite, line[:200]))
+                if not math.isfinite(v):
+                    die("suite %s printed a non-finite value: %s" % (suite, line[:200]))
+                samples.setdefault("%s.%s" % (suite, obj["metric"]), []).append(float(v))
+            elif isinstance(obj.get("correctness"), bool):
+                seen_correct = True
+                correct = correct and obj["correctness"]
+                detail = str(obj.get("detail", ""))
+            else:
+                die("suite %s printed an unrecognized line: %s" % (suite, line[:200]))
+    if not seen_correct:
+        correct = False
+    return samples, correct, detail
+
+
+def fmt(x):
+    return "%.4g" % x
+
+
+def effective_limit(spec, baseline):
+    """Return the numeric limit for a target spec, or None if it can't be computed."""
+    if "limit" in spec:
+        return float(spec["limit"])
+    if baseline is None:
+        return None
+    if "lower_than_baseline_pct" in spec:
+        return baseline * (1 - float(spec["lower_than_baseline_pct"]) / 100.0)
+    if "higher_than_baseline_pct" in spec:
+        return baseline * (1 + float(spec["higher_than_baseline_pct"]) / 100.0)
+    return None
+
+
+def record_baseline(path, mid, sha, loadavg, medians, suites):
+    """Merge medians into the baseline file at path, with the machine's details.
+    Metrics of the suites just run that they no longer emit are dropped."""
+    old = load_json(path, "baseline") if os.path.exists(path) else {}
+    metrics = {k: v for k, v in old.get("metrics", {}).items()
+               if not any(k.startswith(s + ".") for s in suites)}
+    metrics.update(medians)
+    dirty = run_cmd(["git", "-C", ROOT, "status", "--porcelain"]) != ""
+    chip, cores, osv = machine_info()
+    doc = {"machine_id": mid, "chip": chip, "cores": cores, "os": osv,
+           "loadavg": [round(x, 2) for x in loadavg],
+           "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "git": sha, "dirty": dirty,
+           # Not quiet (DESIGN 9.5): 1-minute load average at the start of 1.0 or more.
+           "provisional": loadavg[0] >= QUIET_LOADAVG,
+           "metrics": {k: round(metrics[k], 3) for k in sorted(metrics)}}
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            json.dump(doc, f, indent=2)
+            f.write("\n")
+    except OSError as e:
+        die("cannot write baseline %s: %s" % (path, e))
+    print("bench: baseline recorded in %s" % os.path.relpath(path, ROOT), file=sys.stderr)
+
+
+def main(argv):
+    runs, target_path, suite, want_id, record = 7, None, None, False, False
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--machine-id":
+            want_id = True
+        elif a == "--record-baseline":
+            record = True
+        elif a in ("--target", "--runs"):
+            i += 1
+            if i >= len(argv):
+                die(a + " needs a value")
+            if a == "--target":
+                target_path = argv[i]
+            else:
+                if not argv[i].isdigit() or int(argv[i]) < 1:
+                    die("--runs needs a positive integer")
+                runs = int(argv[i])
+        elif a.startswith("-") or suite is not None:
+            die("unexpected argument: " + a)
+        else:
+            suite = a
+        i += 1
+    mid = machine_id()
+    if want_id:
+        print(mid)
+        return 0
+
+    suite = suite or "all"
+    targets = load_json(target_path, "target") if target_path else {}
+    tmetrics = targets.get("metrics", {})
+    sargs = [str(x) for x in targets.get("suite_args", [])]
+    if suite == "all":
+        sdir = os.path.join(ROOT, "bench", "suites")
+        names = sorted(d for d in os.listdir(sdir) if d != "selftest" and os.path.isdir(os.path.join(sdir, d)))
+        if not names:
+            die("no suites to run")
+    else:
+        names = [suite]
+
+    loadavg = list(os.getloadavg()) if hasattr(os, "getloadavg") else [0.0, 0.0, 0.0]
+    samples, correct, details = {}, True, []
+    for s in names:
+        sm, ok, detail = run_suite(s, sargs, runs)
+        samples.update(sm)
+        correct = correct and ok
+        details.append(detail)
+
+    base_path = os.path.join(os.environ.get("BENCH_BASELINES_DIR") or os.path.join(ROOT, "bench", "baselines"), mid + ".json")
+    baselines = load_json(base_path, "baseline").get("metrics", {}) if os.path.exists(base_path) else {}
+
+    lines, results, failed, noisy = [], {}, 0, 0
+    for name in sorted(set(samples) | set(tmetrics)):
+        spec = tmetrics.get(name)
+        vals = samples.get(name)
+        base = baselines.get(name)
+        if vals is None:
+            op = spec.get("op", "<=")
+            if op not in ("<=", ">="):
+                die("bad op %r for %s" % (op, name))
+            lim = effective_limit(spec, base)
+            lines.append("BENCH %s = missing   target %s %s   FAIL   (metric not produced by suite)" % (name, op, fmt(lim) if lim is not None else "?"))
+            failed += 1
+            continue
+        med = statistics.median(vals)
+        spread = max(vals) - min(vals)
+        rel = spread / abs(med) if med else (0.0 if spread == 0 else float("inf"))
+        bdesc = "baseline %s" % fmt(base) if base is not None else "no baseline"
+        status, tdesc = "", "no target"
+        if spec is not None:
+            op = spec.get("op", "<=")
+            if op not in ("<=", ">="):
+                die("bad op %r for %s" % (op, name))
+            status = "PASS"
+            limit = effective_limit(spec, base)
+            tdesc = "%s %s" % (op, fmt(limit) if limit is not None else "?")
+            if limit is None:
+                status = "FAIL"
+            elif min(vals) <= limit <= max(vals) and rel > float(spec.get("noise", DEFAULT_NOISE)):
+                status = "NOISY"
+            elif (op == "<=" and med > limit) or (op == ">=" and med < limit):
+                status = "FAIL"
+        if status == "FAIL":
+            failed += 1
+        elif status == "NOISY":
+            noisy += 1
+        results[name] = {"median": med, "spread": spread, "runs": vals, "status": status}
+        lines.append("BENCH %s = %s   %s   %s(%s, spread %s)" % (name, fmt(med), ("target " + tdesc) if spec is not None else tdesc, (status + "   ") if status else "", bdesc, fmt(spread)))
+
+    cstat = "PASS" if correct else "FAIL"
+    lines.append("BENCH correctness = %s   %s" % ("; ".join(d for d in details if d) or "no detail", cstat))
+    total = len(tmetrics)
+    verdict = "PASS" if failed == 0 and correct else "FAIL"
+    lines.append("BENCH RESULT: %s (%d of %d targets failed; %d noisy; correctness %s)" % (verdict, failed, total, noisy, cstat))
+
+    sha = run_cmd(["git", "-C", ROOT, "rev-parse", "--short", "HEAD"]) or "nogit"
+    rdir = os.environ.get("BENCH_RESULTS_DIR") or os.path.join(ROOT, "bench", "results")
+    try:
+        os.makedirs(rdir, exist_ok=True)
+        with open(os.path.join(rdir, "%s-%s.json" % (sha, mid)), "w") as f:
+            json.dump({"suite": suite, "machine_id": mid, "runs": runs, "loadavg": os.getloadavg(),
+                       "metrics": results, "correctness": correct, "lines": lines}, f, indent=2)
+    except OSError as e:
+        print("bench: warning: cannot write results: %s" % e, file=sys.stderr)
+
+    if record:
+        if not correct:
+            print("bench: warning: correctness FAIL, baseline not recorded", file=sys.stderr)
+        else:
+            record_baseline(base_path, mid, sha, loadavg,
+                            {n: statistics.median(v) for n, v in samples.items()}, names)
+
+    print("\n".join(lines))
+    return 0 if verdict == "PASS" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

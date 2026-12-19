@@ -1,0 +1,11 @@
+{
+  "suite": "bridge",
+  "suite_args": ["--mechanism", "os_sync,mach_sem,spin", "--host-block", "32,64,128,512",
+                 "--work-interval", "on,join,off", "--seconds", "1", "--min-timed", "1000",
+                 "--load-host-block", "128"],
+  "metrics": {
+    "bridge.wake.os_sync.h128.join.p99_us": {"op": "<=", "limit": 100},
+    "bridge.wake.mach_sem.h128.join.p99_us": {"op": "<=", "limit": 100},
+    "bridge.wake.spin.h128.join.p99_us": {"op": "<=", "limit": 100}
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "ticket": 70,
+  "time": "2026-12-18T01:49:08Z",
+  "start": "2026-12-18T01:28:54Z",
+  "end": "2026-12-18T01:49:08Z",
+  "outcome": "merged",
+  "pr": 85,
+  "rework": 0,
+  "friction": [
+    "f-20261218-2f20"
+  ],
+  "notes": "Merge commit 8d0e1a7. Review clean, no fix rounds. Follow-up #86. Merge held for a while by an owner-requested merge pause while ADR PR #79 landed."
+}
