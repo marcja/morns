@@ -1,0 +1,10 @@
+{
+  "suite": "rt",
+  "suite_args": ["--seconds", "10"],
+  "metrics": {
+    "rt.idle.p99_pct": {"op": "<=", "limit": 5},
+    "rt.softcut6.median_pct": {"op": "<=", "limit": 15},
+    "rt.mixfx.median_pct": {"op": "<=", "limit": 15},
+    "rt.all.p99_pct": {"op": "<=", "limit": 50}
+  }
+}

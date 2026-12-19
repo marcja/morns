@@ -126,6 +126,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUN
     devices/monome_backend.c
     devices/virtual_grid.c
     platform/device_monitor_stub.c
+    platform/bench_rt.cpp
     platform/cancellable_sleep.c
     platform/cli.c
     platform/log.c

@@ -2,7 +2,7 @@
 """morns performance benchmark runner (DESIGN 9.5, ADR 0020); run via `just bench`.
 
 Usage: just bench [suite] [--target <targets.json>] [--runs N] [--machine-id]
-                  [--record-baseline]
+                  [--record-baseline] [--record-golden]
   suite   a directory name under bench/suites/ ("all" = every suite except
           selftest); default "all".
   --runs  repeats per suite (default 7; each metric is the median).
@@ -15,13 +15,21 @@ Usage: just bench [suite] [--target <targets.json>] [--runs N] [--machine-id]
           on a quiet machine, DESIGN 9.5; at a 1-minute load of 1.0 or more the
           file says "provisional": true). Nothing is written if correctness
           FAILs. Target verdicts still use the baseline from before the run.
+  --record-golden  the first run of each suite records its golden output
+          instead of comparing against it (BENCH_RECORD_GOLDEN=1); the other
+          runs compare against what it recorded. The only way goldens change
+          (tests/golden/<suite>/, DESIGN 9.5).
 
 Suite protocol: bench/suites/<suite>/run is an executable that prints one JSON
 object per line on stdout and exits 0:
   {"metric": "<scenario>.<stat>", "value": <number>}   zero or more samples
   {"correctness": true|false, "detail": "<text>"}      exactly one
-The runner exports BENCH_RUN (0-based run index), passes the targets file's
-"suite_args" as arguments, and reports metrics as <suite>.<scenario>.<stat>.
+  {"skip": "<scenario>", "detail": "<why>"}           zero or more (not built yet)
+The runner exports BENCH_RUN (0-based run index), BENCH_SUITE_GOLDEN_DIR
+(<golden root>/<suite>, where the suite keeps its golden output) and
+BENCH_RECORD_GOLDEN (1: record the goldens, 0: compare), passes the targets
+file's "suite_args" as arguments, and reports metrics as
+<suite>.<scenario>.<stat>.
 A metric's value is the median over runs; its spread is max - min; it is NOISY
 only when the target limit lies within [min, max] of the runs (the verdict could
 flip between runs) and spread / |median| exceeds the target's "noise" (default
@@ -41,13 +49,15 @@ FAILs.
 
 Output (the only thing printed besides errors), ending with RESULT:
   BENCH <name> = <value>   target <op> <limit>   PASS|FAIL|NOISY   (baseline <b>|no baseline, spread <s>)
+  BENCH <suite>.<scenario> = SKIP   (<why>)   once per skipped scenario
   BENCH correctness = <detail>   PASS|FAIL
   BENCH RESULT: PASS|FAIL (<n> of <m> targets failed; <k> noisy; correctness PASS|FAIL)
 Exit 0 only on PASS; 1 on FAIL; 2 on usage or suite errors (including a
 suite run that takes over 600 s). NOISY metrics are
 counted but are not failures. Full results go to
 bench/results/<git-sha>-<machine-id>.json (override dir: BENCH_RESULTS_DIR;
-baselines dir: BENCH_BASELINES_DIR). Python 3 standard library only.
+baselines dir: BENCH_BASELINES_DIR; golden root, default tests/golden:
+BENCH_GOLDEN_DIR). Python 3 standard library only.
 """
 import json
 import math
@@ -113,14 +123,16 @@ def load_json(path, what):
         die("cannot read %s %s: %s" % (what, path, e))
 
 
-def run_suite(suite, args, runs):
+def run_suite(suite, args, runs, record_golden=False):
     exe = os.path.join(ROOT, "bench", "suites", suite, "run")
     if not os.access(exe, os.X_OK):
         die("unknown suite %r (no executable %s)" % (suite, os.path.relpath(exe, ROOT)))
-    samples, correct, detail = {}, True, "no correctness line"
+    samples, skips, correct, detail = {}, {}, True, "no correctness line"
     seen_correct = False
+    golden = os.path.join(os.environ.get("BENCH_GOLDEN_DIR") or os.path.join(ROOT, "tests", "golden"), suite)
     for i in range(runs):
-        env = dict(os.environ, BENCH_RUN=str(i))
+        env = dict(os.environ, BENCH_RUN=str(i), BENCH_SUITE_GOLDEN_DIR=golden,
+                   BENCH_RECORD_GOLDEN="1" if record_golden and i == 0 else "0")
         try:
             p = subprocess.run([exe] + args, capture_output=True, text=True, env=env, cwd=ROOT,
                                timeout=SUITE_TIMEOUT)
@@ -144,6 +156,10 @@ def run_suite(suite, args, runs):
                 if not math.isfinite(v):
                     die("suite %s printed a non-finite value: %s" % (suite, line[:200]))
                 samples.setdefault("%s.%s" % (suite, obj["metric"]), []).append(float(v))
+            elif "skip" in obj:
+                if not isinstance(obj["skip"], str) or not obj["skip"]:
+                    die("suite %s printed a malformed skip line: %s" % (suite, line[:200]))
+                skips["%s.%s" % (suite, obj["skip"])] = str(obj.get("detail", ""))
             elif isinstance(obj.get("correctness"), bool):
                 seen_correct = True
                 correct = correct and obj["correctness"]
@@ -152,7 +168,7 @@ def run_suite(suite, args, runs):
                 die("suite %s printed an unrecognized line: %s" % (suite, line[:200]))
     if not seen_correct:
         correct = False
-    return samples, correct, detail
+    return samples, skips, correct, detail
 
 
 def fmt(x):
@@ -198,7 +214,7 @@ def record_baseline(path, mid, sha, loadavg, medians, suites):
 
 
 def main(argv):
-    runs, target_path, suite, want_id, record = 7, None, None, False, False
+    runs, target_path, suite, want_id, record, record_golden = 7, None, None, False, False, False
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -206,6 +222,8 @@ def main(argv):
             want_id = True
         elif a == "--record-baseline":
             record = True
+        elif a == "--record-golden":
+            record_golden = True
         elif a in ("--target", "--runs"):
             i += 1
             if i >= len(argv):
@@ -239,10 +257,11 @@ def main(argv):
         names = [suite]
 
     loadavg = list(os.getloadavg()) if hasattr(os, "getloadavg") else [0.0, 0.0, 0.0]
-    samples, correct, details = {}, True, []
+    samples, skips, correct, details = {}, {}, True, []
     for s in names:
-        sm, ok, detail = run_suite(s, sargs, runs)
+        sm, sk, ok, detail = run_suite(s, sargs, runs, record_golden)
         samples.update(sm)
+        skips.update(sk)
         correct = correct and ok
         details.append(detail)
 
@@ -287,6 +306,8 @@ def main(argv):
         results[name] = {"median": med, "spread": spread, "runs": vals, "status": status}
         lines.append("BENCH %s = %s   %s   %s(%s, spread %s)" % (name, fmt(med), ("target " + tdesc) if spec is not None else tdesc, (status + "   ") if status else "", bdesc, fmt(spread)))
 
+    for name in sorted(skips):
+        lines.append("BENCH %s = SKIP   (%s)" % (name, skips[name]))
     cstat = "PASS" if correct else "FAIL"
     lines.append("BENCH correctness = %s   %s" % ("; ".join(d for d in details if d) or "no detail", cstat))
     total = len(tmetrics)
