@@ -1,0 +1,8 @@
+{
+  "ticket": 139,
+  "time": "2026-12-19T13:05:28Z",
+  "outcome": "pr-open",
+  "pr": 158,
+  "rework": 0,
+  "notes": "stub-backed registrations detected via calls into engine/platform/stubs.c and oracle_stub.c"
+}
