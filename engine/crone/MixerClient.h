@@ -133,6 +133,10 @@ class MixerClient {
     float getInputPeakPos(int ch) { return inPeak[ch].getPos(); }
 
     float getOutputPeakPos(int ch) { return outPeak[ch].getPos(); }
+
+    // morns (#121): the linear peaks, for the amp_* system polls.
+    float getInputPeak(int ch) { return inPeak[ch].get(); }
+    float getOutputPeak(int ch) { return outPeak[ch].get(); }
 };
 } // namespace crone
 

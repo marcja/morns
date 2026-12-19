@@ -7,12 +7,17 @@
 // EVENT_ENGINE_LOADED (test_engine_load_done). Here the replies are made at
 // once, with the same events: the engine report lists no engines (so
 // Engine.load accepts any name, lua/core/engine.lua), and every load reports
-// 0 commands and 0 polls, so Engine.load still calls init(). Undefined
-// engine.<cmd> calls are no-ops logged by overlay/lua/core/engine.lua.
+// 0 commands and the 8 system polls (#121), so Engine.load still calls
+// init(). On norns every engine, None included, reports CroneAudioContext's
+// system polls (amp_in_l, ...: sc/core/CroneAudioContext.sc initPolls) ahead
+// of its own, so poll.set('amp_in_l') works with no engine; platform/polls.c
+// serves them. Undefined engine.<cmd> calls are no-ops logged by
+// overlay/lua/core/engine.lua.
 //
-// This file owns o_init, o_deinit and the engine paths. The mixer, softcut,
-// tape and poll paths stay in stubs.c until their tickets replace them (#119
-// adds oracle_mixer.c). Real engine loading is M2.
+// This file owns o_init, o_deinit, the engine paths and the poll
+// descriptors. The mixer, softcut and poll paths are in oracle_mixer.c,
+// oracle_softcut.c and polls.c; tape stays in stubs.c. Real engine loading
+// is M2.
 //
 // No engine ever loads, so the coverage report counts these as stubs (none
 // calls STUB(: they do what M1 needs on purpose, without logging "stub:").
@@ -29,8 +34,9 @@
 #include "oracle.h"
 
 #include "platform/compat_log.h"
+#include "platform/polls.h"
 
-// Upstream's descriptor capacity. The counts stay 0, but weaver's
+// Upstream's descriptor capacity. The command count stays 0, but weaver's
 // _send_command indexes o_get_commands() without a bounds check, so the
 // arrays exist (all NULL) and an index below this reads a NULL command
 // ("null format/command string") rather than a wild pointer.
@@ -43,6 +49,16 @@ static int num_engines = 0;
 static int num_commands = 0;
 static int num_polls = 0;
 static pthread_mutex_t desc_lock = PTHREAD_MUTEX_INITIALIZER;
+
+// The poll report every load sends: the system polls, all values, at the
+// indices polls.c serves them under. Caller holds the descriptor lock.
+static void set_system_polls(void) {
+    for (int i = 0; i < MORNS_NUM_SYSTEM_POLLS; ++i) {
+        polls[i].name = (char*)morns_system_poll_names[i];
+        polls[i].type = POLL_TYPE_VALUE;
+    }
+    num_polls = MORNS_NUM_SYSTEM_POLLS;
+}
 
 //--- init
 void o_init(void) {
@@ -57,7 +73,10 @@ void o_init(void) {
 }
 
 // Upstream sends /engine/kill and stops its OSC server; there is neither.
-void o_deinit(void) {}
+// The poll thread stops here, before matron's event loop goes away.
+void o_deinit(void) {
+    morns_polls_deinit();
+}
 
 //--- descriptors
 int o_get_num_engines(void) {
@@ -99,13 +118,16 @@ void o_request_engine_report(void) {
     event_post(event_data_new(EVENT_ENGINE_REPORT));
 }
 
-// The /engine/load/name reply: 0 commands and 0 polls, then loaded. Asking
+// The /engine/load/name reply: 0 commands and the system polls, then loaded. Asking
 // for a real engine (anything but "None", which Script.run loads for a
 // script without engine.name) is logged once per load as engine-unavailable.
 void o_load_engine(const char* name) {
     if (name != NULL && strcmp(name, "None") != 0) {
         morns_compat_log("engine-unavailable", name);
     }
+    o_lock_descriptors();
+    set_system_polls();
+    o_unlock_descriptors();
     event_post(event_data_new(EVENT_ENGINE_LOADED));
 }
 

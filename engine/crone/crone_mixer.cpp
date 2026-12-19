@@ -96,3 +96,15 @@ extern "C" bool crone_mixer_send(const char* path, int idx, float value) {
     }
     return false;
 }
+
+extern "C" float crone_mixer_peak(bool out, int ch) {
+    if (ch != 1)
+        ch = 0;
+    return out ? g_mixer.getOutputPeak(ch) : g_mixer.getInputPeak(ch);
+}
+
+extern "C" float crone_mixer_peak_pos(bool out, int ch) {
+    if (ch != 1)
+        ch = 0;
+    return out ? g_mixer.getOutputPeakPos(ch) : g_mixer.getInputPeakPos(ch);
+}
