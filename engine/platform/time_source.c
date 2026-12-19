@@ -36,6 +36,7 @@ static mach_timebase_info_data_t g_tb;
 static uint64_t g_t0, g_t_end; // mach ticks: driver start, driver end
 static atomic_uint g_xruns;    // since the last jack_client_get_xrun_count()
 static atomic_uint g_xruns_total;
+static unsigned g_input_stalls;  // --fast waits on an input handler cut off at 2 s
 static _Atomic float g_cpu_load; // percent of the block period, smoothed
 // Results of the driver's thread_policy_set calls, logged by stop (the
 // driver itself never logs).
@@ -129,9 +130,17 @@ static void* driver(void* arg) {
             // --inputs: an event due by this block's start was delivered at
             // that boundary; run on only once its handler has (the lua frame
             // then stays in the block it was due in).
+            // At most 2 s of wall time per block: a stuck handler stalls
+            // the run, not hangs it (counted, logged at stop).
+            const uint64_t give_up = mach_absolute_time() + frames_to_ticks(2 * MORNS_AUDIO_RATE);
             while (morns_input_hook_unhandled_due() <= frames &&
-                   !atomic_load_explicit(&g_stop, memory_order_relaxed))
+                   !atomic_load_explicit(&g_stop, memory_order_relaxed)) {
+                if (mach_absolute_time() >= give_up) {
+                    g_input_stalls++;
+                    break;
+                }
                 sleep_us(20);
+            }
         }
         const uint64_t a = mach_absolute_time();
         morns_audio_loop_process(n);
@@ -151,7 +160,9 @@ static void* driver(void* arg) {
                 thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_STANDARD_POLICY,
                                   (thread_policy_t)&sp, THREAD_STANDARD_POLICY_COUNT);
         }
-        wait_for_due_inputs();
+        // Still real-time if the policy could not be dropped: don't sleep.
+        if (g_std_kr == KERN_SUCCESS)
+            wait_for_due_inputs();
         event_post(event_data_new(EVENT_QUIT));
     }
     return NULL;
@@ -166,6 +177,7 @@ int morns_time_source_start(double duration_s, bool fast) {
     g_fast = fast;
     g_went_fast = false;
     g_rt_kr = g_std_kr = KERN_SUCCESS;
+    g_input_stalls = 0;
     atomic_store(&g_fast_on, false);
     atomic_store(&g_stop, false);
     // The wall time of counter 0, for tests that compare util.time() with
@@ -210,6 +222,9 @@ void morns_time_source_stop(void) {
                   (int)g_rt_kr);
     if (g_std_kr != KERN_SUCCESS)
         morns_log("audio: could not drop real-time policy before quitting (%d)", (int)g_std_kr);
+    if (g_input_stalls)
+        morns_log("audio: --fast gave up waiting for an input handler %u time(s) (2 s each)",
+                  g_input_stalls);
     const int64_t frames = morns_audio_loop_frames();
     const double wall = ticks_to_seconds(g_t_end - g_t0);
     char drift[32] = "n/a"; // unpaced blocks: counter and wall clock part ways

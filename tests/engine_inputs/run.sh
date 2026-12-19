@@ -130,12 +130,25 @@ trace_ok() {
   esac
 }
 
-# smoke.json, paced (real time).
+# smoke.json, paced (real time). A busy Mac can delay a handler past one
+# block (about 1 in 300 events under full CPU load, accepted for M1 on #114),
+# so a result of only late records (BAD ... outside 0..63) gets one retry,
+# logged; any other failure fails at once.
 run smoke --out "$tmp/s" --inputs "$repo/tests/inputs/smoke.json"
+if [ "$rc" = 0 ]; then
+  res=$(check_trace "$tmp/s" "$repo/tests/inputs/smoke.json")
+  case "$res" in
+    *"outside 0..63"*)
+      echo "engine_inputs: RETRY smoke.json paced once: $res"
+      run smoke --out "$tmp/s2" --inputs "$repo/tests/inputs/smoke.json"
+      s_out="$tmp/s2" ;;
+    *) s_out="$tmp/s" ;;
+  esac
+fi
 if [ "$rc" != 0 ]; then
   err "smoke.json exit $rc, want 0; stderr: $(tail -5 "$tmp/smoke.err")"
 else
-  trace_ok "smoke.json paced" "$tmp/s" "$repo/tests/inputs/smoke.json"
+  trace_ok "smoke.json paced" "$s_out" "$repo/tests/inputs/smoke.json"
   # The script's key() saw the key events. Its enc() sees none: norns'
   # encoders module (sensitivity 2 for scripts) swallows single steps,
   # upstream behavior; the lua trace records show _norns.enc got them.
