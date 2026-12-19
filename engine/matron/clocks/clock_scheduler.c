@@ -11,8 +11,8 @@
 //   runs with timer (time-constraint) priority. Every wait is on the
 //   driver's block semaphore (platform/time_source.h); scheduling an event
 //   wakes a timer wait.
-// - An event is never due in the block it was scheduled in (#160), so a
-//   clock.sleep(0) loop resumes once per block.
+// - A sleep with no time to wait is due at the next block, not the one it was
+//   scheduled in (#160), so a clock.sleep(0) loop resumes once per block.
 // - The paced hold (#160): the driver does not run past a block at which an
 //   event is due until it has been posted, so a driver catching up after a
 //   stall cannot outrun the scheduler.
@@ -71,7 +71,7 @@ typedef struct {
     double sleep_clock_time;
 
     bool fast_hold;        // morns: the --fast gate waits for this event's resume
-    double scheduled_time; // morns: system time of the schedule call (diagnostics)
+    double scheduled_time; // morns: system time of the schedule call (#160 rule, diagnostics)
 } clock_scheduler_event_t;
 
 static pthread_t clock_scheduler_tick_thread;
@@ -159,14 +159,22 @@ static void clock_scheduler_release_hold(clock_scheduler_event_t* event) {
     }
 }
 
-// morns: whether an event is due at this clock time and beat. Never in the
-// block it was scheduled in (#160): an event due at once (clock.sleep(0), or
-// a target already passed) is due at the next block, so a clock.sleep(0) loop
-// resumes once per block, as upstream's 1 ms poll bounds it, rather than
-// keeping this timer-priority thread and the Lua thread in a busy ping-pong.
+// morns: a sleep with no time to wait (clock.sleep(0) or less) (#160).
+static bool clock_scheduler_event_immediate(const clock_scheduler_event_t* event) {
+    return event->type == CLOCK_SCHEDULER_EVENT_SLEEP &&
+           event->sleep_clock_time <= event->scheduled_time + CLOCK_SCHEDULER_TIME_EPSILON;
+}
+
+// morns: whether an event is due at this clock time and beat. A sleep with no
+// time to wait is due at the next block, not the one it was scheduled in
+// (#160), so a clock.sleep(0) loop resumes once per block, as upstream's 1 ms
+// poll bounds it, rather than keeping this timer-priority thread and the Lua
+// thread in a busy ping-pong. A sync whose boundary the counter has just
+// reached stays due at once: it lands on that block.
 static bool clock_scheduler_event_due(const clock_scheduler_event_t* event, double clock_time,
                                       double clock_beat) {
-    if (clock_time <= event->scheduled_time + CLOCK_SCHEDULER_TIME_EPSILON) {
+    if (clock_scheduler_event_immediate(event) &&
+        clock_time <= event->scheduled_time + CLOCK_SCHEDULER_TIME_EPSILON) {
         return false;
     }
     if (event->type == CLOCK_SCHEDULER_EVENT_SYNC) {
@@ -177,8 +185,8 @@ static bool clock_scheduler_event_due(const clock_scheduler_event_t* event, doub
 
 // morns: recomputes clock_scheduler_next_due_frame at this clock time and
 // beat (a poll or a schedule call), with clock_scheduler_events_lock held.
-// Not due before the block after the one it was scheduled in, nor at a frame
-// this poll found it not due at. A sync's frame comes from the tempo now; an
+// A sleep with no time to wait is not due before the next block, and no event
+// at a frame this poll found it not due at. A sync's frame comes from the tempo now; an
 // early estimate only costs the driver one more poll.
 static void clock_scheduler_update_next_due(double clock_time, double clock_beat) {
     const double tempo = clock_get_tempo();
@@ -197,9 +205,11 @@ static void clock_scheduler_update_next_due(double clock_time, double clock_beat
             continue;
         }
         int64_t frame = (int64_t)ceil(due * 48000.0 - 1e-3);
-        const int64_t after = llround(event->scheduled_time * 48000.0) + 1;
-        if (frame < after) {
-            frame = after;
+        if (clock_scheduler_event_immediate(event)) {
+            const int64_t after = llround(event->scheduled_time * 48000.0) + 1;
+            if (frame < after) {
+                frame = after; // the next block
+            }
         }
         if (frame <= now) {
             frame = now + 1; // not due at this poll's frame
