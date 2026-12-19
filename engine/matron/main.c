@@ -13,6 +13,8 @@
 // through device_list once startup has run, where upstream scans for devices
 // (udev's device_monitor is a no-op stand-in), and frame 0 goes to it for
 // grid.jsonl; there is no virtual MIDI device until M4 (ticket #122).
+// After post-startup, --script loads only once startup is ready
+// (EVENT_STARTUP_READY_OK; ticket #113), as norns loads its last script then.
 // The screen:morns io type is the display: it goes on the io queue before
 // config_init, writes <out>/png/<frame>.png every --png-every ms and
 // <out>/screen-final.png at exit (ticket #113, platform/screen_morns.h); the
@@ -152,6 +154,34 @@ static int start_signal_thread(void) {
     }
     pthread_detach(t);
     return 0;
+}
+
+// events.c: set when EVENT_QUIT has been handled.
+extern bool quit;
+
+// Cut off by a signal: 128 + the signal, once cleanup() (atexit) has run.
+static int quit_status(void) {
+    int sig = atomic_load(&g_quit_signal);
+    return sig ? 128 + sig : 0;
+}
+
+// Handles events until startup_status ok or timeout has run, or the run has
+// been ended (EVENT_QUIT: a signal or a --duration shorter than the boot);
+// the script still loads then and init() runs, as before #113.
+static void wait_startup_ready(void) {
+    for (;;) {
+        event_handle_pending();
+        if (quit)
+            return;
+        int ready = w_morns_startup_ready();
+        if (ready) {
+            if (ready == 2)
+                fprintf(stderr, "morns-engine: startup timed out\n");
+            return;
+        }
+        struct timespec ts = {0, 1000000}; // 1 ms
+        nanosleep(&ts, NULL);
+    }
 }
 
 static int make_dir(const char* path) {
@@ -319,6 +349,12 @@ int main(int argc, char** argv) {
     printf("morns-engine: ready\n");
     fflush(stdout);
 
+    // As on norns, the script loads once startup is ready: the oracle stub
+    // answers /ready at once, the boot animation (hello.c) fades out and
+    // posts EVENT_STARTUP_READY_OK; the overlay's startup_status.ok does not
+    // resume a saved script (#113). hello.c's 12 s timeout bounds the wait.
+    wait_startup_ready();
+
     // Load the script; the engine-loaded event it triggers runs init().
     if (w_morns_load_script(cli.script))
         return 1;
@@ -360,8 +396,7 @@ int main(int argc, char** argv) {
         event_loop();
     }
     // Cut off by a signal: report it once cleanup() (atexit) has finished.
-    int sig = atomic_load(&g_quit_signal);
-    return sig ? 128 + sig : 0;
+    return quit_status();
 }
 
 void print_version(void) {

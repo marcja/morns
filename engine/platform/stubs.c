@@ -19,6 +19,7 @@
 #include "events.h"
 #include "hardware/input/inputs.h"
 #include "hardware/screen/ssd1322.h"
+#include "hello.h"
 #include "i2c.h"
 #include "input.h"
 #include "jack_client.h"
@@ -407,8 +408,11 @@ void o_poll_stop_tape(void) {
 void o_poll_stop_vu(void) {
     STUB("o_poll_stop_vu");
 }
+// No crone yet: it answers /ready at once, as crone's handle_crone_ready
+// does (oracle.c), so the boot animation (hello.c) fades out and posts
+// EVENT_STARTUP_READY_OK (#113).
 void o_query_startup(void) {
-    STUB("o_query_startup");
+    norns_hello_ok();
 }
 void o_request_engine_report(void) {
     STUB("o_request_engine_report");

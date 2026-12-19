@@ -154,9 +154,9 @@ else
   # upstream behavior; the lua trace records show _norns.enc got them.
   got=$(/usr/bin/grep -E '^(KEY|ENC) ' "$tmp/smoke.out" | tr '\n' ',')
   [ "$got" = "KEY 2 1,KEY 2 0," ] || err "handlers saw '$got'"
-  # The screen event called _norns.screen_export_png (a stub until #113).
-  /usr/bin/grep -q 'stub: screen_event_export_png' "$tmp/smoke.err" ||
-    err "screen event: screen_export_png never called"
+  # The screen event called _norns.screen_export_png (screen:morns, #113).
+  [ -s "$s_out/screen-001.png" ] ||
+    err "screen event: screen_export_png did not write screen-001.png"
 fi
 
 # --fast is deterministic: the driver waits for each due event's handler

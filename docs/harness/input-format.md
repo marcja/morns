@@ -102,3 +102,19 @@ enc event is delivered at the first 64-frame block boundary at or after its fram
 - `lua` records have the same fields as `trace.lua` writes, and their frames come from the
   sample counter.
 - Without `--out`, no trace is written and `screen` events are skipped.
+
+### Screen outputs (ticket #113)
+
+| Flag | Output | Contents |
+|---|---|---|
+| `--out DIR` | `<out>/screen-final.png` | The framebuffer at exit: the screen as of the last `screen.update()`. Always written with `--out`. |
+| `--png-every <ms>` (needs `--out`) | `<out>/png/<frame>.png` | The framebuffer every `<ms>` of sample-counter time. `<frame>` is 9 digits, zero-padded, counted from the start of the audio loop (not frame 0 above), so the k-th file is frame `k * ms * 48`, k >= 1. |
+
+PNGs are 128x64 RGBA, transparent where nothing was drawn, as reference norns' are. Unlike
+reference norns' `screen-final.png`, morns does not call `redraw()` first. With `--fast`
+the counter outruns the PNG thread, so a file shows the screen when it was written; at exit
+every due frame up to the final counter has a file.
+
+The script loads once startup is ready, as on norns: the boot animation fades out (up to
+about 0.6 s after the audio loop starts), then `--script` loads. `startup_status.ok` does
+not resume a saved script (`overlay/lua/core/startup.lua`).
