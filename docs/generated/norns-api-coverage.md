@@ -8,7 +8,7 @@ Line numbers point into `third_party/norns/matron/src/weaver.c` unless a path is
 (its `test/` directories are left out).
 
 Status: **ported** (engine/ registers or invokes it), **shimmed** (overlay/lua replaces it),
-**stubbed** (present but does nothing useful), **missing**. A marker comment
+**stubbed** (registered, but its C backend is a stub in `engine/platform/stubs.c`), **missing**. A marker comment
 `@morns <status> _norns.<name>` or `@morns <status> core/<module>` in overlay/ or engine/
 overrides the inferred status. Rules: `tools/gen/README.md`.
 
@@ -16,7 +16,7 @@ overrides the inferred status. Rules: `tools/gen/README.md`.
 
 | Kind | Count | Status |
 |---|---|---|
-| `_norns.*` functions | 173 | ported 173 · shimmed 0 · stubbed 0 · missing 0 |
+| `_norns.*` functions | 173 | ported 78 · shimmed 0 · stubbed 95 · missing 0 |
 | `_norns.*` callbacks | 43 | ported 43 · shimmed 0 · stubbed 0 · missing 0 |
 | Lua core modules | 94 | ported 0 · shimmed 1 · stubbed 0 · missing 93 |
 
@@ -31,68 +31,68 @@ C function line is its definition in `weaver.c`.
 
 | Function | Status | Section | Registered | C function | Lua callers | Survey |
 |---|---|---|---|---|---|---|
-| `_norns.level_adc` | ported | levels | :391 | `_set_level_adc` :2918 | `core/audio.lua` | 0 |
-| `_norns.level_dac` | ported | levels | :392 | `_set_level_dac` :2926 | `core/audio.lua` | 0 |
-| `_norns.level_ext` | ported | levels | :393 | `_set_level_ext` :2934 | `core/audio.lua` | 0 |
-| `_norns.level_tape` | ported | levels | :394 | `_set_level_tape` :2970 | `core/audio.lua` | 0 |
-| `_norns.level_monitor` | ported | levels | :395 | `_set_level_monitor` :2942 | `core/audio.lua` | 0 |
-| `_norns.monitor_mix_mono` | ported | levels | :397 | `_set_monitor_mix_mono` :2950 | `core/audio.lua` | 0 |
-| `_norns.monitor_mix_stereo` | ported | levels | :398 | `_set_monitor_mix_stereo` :2955 | `core/audio.lua` | 0 |
-| `_norns.rev_on` | ported | fx | :401 | `_set_rev_on` :3314 | `core/audio.lua` | 0 |
-| `_norns.rev_off` | ported | fx | :402 | `_set_rev_off` :3319 | `core/audio.lua` | 0 |
-| `_norns.rev_param` | ported | fx | :403 | `_set_rev_param` :3352 | `core/audio.lua` | 0 |
-| `_norns.level_ext_rev` | ported | fx | :404 | `_set_level_ext_rev` :3331 | `core/audio.lua` | 0 |
-| `_norns.level_rev_dac` | ported | fx | :405 | `_set_level_rev_dac` :3345 | `core/audio.lua` | 0 |
-| `_norns.level_monitor_rev` | ported | fx | :406 | `_set_level_monitor_rev` :3324 | `core/audio.lua` | 0 |
-| `_norns.level_tape_rev` | ported | fx | :407 | `_set_level_tape_rev` :3338 | `core/audio.lua` | 0 |
-| `_norns.comp_on` | ported | fx | :408 | `_set_comp_on` :3361 | `core/audio.lua` | 0 |
-| `_norns.comp_off` | ported | fx | :409 | `_set_comp_off` :3366 | `core/audio.lua` | 0 |
-| `_norns.comp_param` | ported | fx | :410 | `_set_comp_param` :3378 | `core/audio.lua` | 0 |
-| `_norns.comp_mix` | ported | fx | :411 | `_set_comp_mix` :3371 | `core/audio.lua` | 0 |
-| `_norns.tape_record_open` | ported | tape controls | :414 | `_tape_rec_open` :2978 | `core/audio.lua` | 0 |
-| `_norns.tape_record_start` | ported | tape controls | :415 | `_tape_rec_start` :2986 | `core/audio.lua` | 0 |
-| `_norns.tape_record_pause` | ported | tape controls | :416 | `_tape_rec_pause` :2991 | `core/audio.lua` | 0 |
-| `_norns.tape_record_stop` | ported | tape controls | :417 | `_tape_rec_stop` :3003 | `core/audio.lua` | 0 |
-| `_norns.tape_play_open` | ported | tape controls | :418 | `_tape_play_open` :3008 | `core/audio.lua` | 0 |
-| `_norns.tape_play_start` | ported | tape controls | :419 | `_tape_play_start` :3016 | `core/audio.lua` | 0 |
-| `_norns.tape_play_pause` | ported | tape controls | :420 | `_tape_play_pause` :3021 | `core/audio.lua` | 0 |
-| `_norns.tape_play_stop` | ported | tape controls | :421 | `_tape_play_stop` :3033 | `core/audio.lua` | 0 |
-| `_norns.tape_play_loop` | ported | tape controls | :422 | `_tape_play_loop` :3038 | `core/audio.lua` | 0 |
-| `_norns.poll_start_vu` | ported | polls | :425 | `_poll_start_vu` :3050 | `core/startup.lua` | 0 |
-| `_norns.poll_stop_vu` | ported | polls | :426 | `_poll_stop_vu` :3055 | — | 0 |
-| `_norns.poll_start_cut_phase` | ported | polls | :427 | `_poll_start_cut_phase` :3060 | `core/softcut.lua` | 0 |
-| `_norns.poll_stop_cut_phase` | ported | polls | :428 | `_poll_stop_cut_phase` :3065 | `core/softcut.lua` | 0 |
-| `_norns.poll_start_tape` | ported | polls | :429 | `_poll_start_tape` :3070 | `core/startup.lua` | 0 |
-| `_norns.poll_stop_tape` | ported | polls | :430 | `_poll_stop_tape` :3076 | — | 0 |
-| `_norns.level_adc_cut` | ported | cut | :433 | `_set_level_adc_cut` :3090 | `core/audio.lua` | 0 |
-| `_norns.level_ext_cut` | ported | cut | :434 | `_set_level_ext_cut` :3097 | `core/audio.lua` | 0 |
-| `_norns.level_tape_cut` | ported | cut | :435 | `_set_level_tape_cut` :3104 | `core/audio.lua` | 0 |
-| `_norns.level_cut_rev` | ported | cut | :436 | `_set_level_cut_rev` :3111 | `core/audio.lua` | 0 |
-| `_norns.level_cut_master` | ported | cut | :437 | `_set_level_cut_master` :3118 | `core/audio.lua` | 0 |
-| `_norns.level_cut` | ported | cut | :438 | `_set_level_cut` :3125 | `core/softcut.lua` | 0 |
-| `_norns.level_cut_cut` | ported | cut | :439 | `_set_level_cut_cut` :3133 | `core/softcut.lua` | 0 |
-| `_norns.pan_cut` | ported | cut | :440 | `_set_pan_cut` :3142 | `core/softcut.lua` | 0 |
-| `_norns.cut_enable` | ported | cut | :441 | `_cut_enable` :3082 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_clear` | ported | cut | :442 | `_cut_buffer_clear` :3150 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_clear_channel` | ported | cut | :443 | `_cut_buffer_clear_channel` :3155 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_clear_region` | ported | cut | :444 | `_cut_buffer_clear_region` :3162 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_clear_region_channel` | ported | cut | :445 | `_cut_buffer_clear_region_channel` :3172 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_copy_mono` | ported | cut | :446 | `_cut_buffer_copy_mono` :3183 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_copy_stereo` | ported | cut | :447 | `_cut_buffer_copy_stereo` :3197 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_read_mono` | ported | cut | :448 | `_cut_buffer_read_mono` :3209 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_read_stereo` | ported | cut | :449 | `_cut_buffer_read_stereo` :3223 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_write_mono` | ported | cut | :450 | `_cut_buffer_write_mono` :3235 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_write_stereo` | ported | cut | :451 | `_cut_buffer_write_stereo` :3245 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_render` | ported | cut | :452 | `_cut_buffer_render` :3254 | `core/softcut.lua` | 0 |
-| `_norns.cut_query_position` | ported | cut | :453 | `_cut_query_position` :3264 | `core/softcut.lua` | 0 |
-| `_norns.cut_reset` | ported | cut | :454 | `_cut_reset` :3271 | `core/softcut.lua` | 0 |
-| `_norns.cut_param` | ported | cut | :455 | `_set_cut_param` :3276 | `core/softcut.lua` | 0 |
-| `_norns.cut_param_ii` | ported | cut | :456 | `_set_cut_param_ii` :3285 | `core/softcut.lua` | 0 |
-| `_norns.cut_param_iif` | ported | cut | :457 | `_set_cut_param_iif` :3294 | `core/softcut.lua` | 0 |
-| `_norns.level_input_cut` | ported | cut | :458 | `_set_level_input_cut` :3304 | `core/softcut.lua` | 0 |
-| `_norns.crow_send` | ported | crow | :461 | `_crow_send` :1673 | `core/crow.lua` | 0 |
-| `_norns.serial_send` | ported | serial | :464 | `_serial_send` :1691 | `core/serial.lua` | 0 |
-| `_norns.system_cmd` | ported | util | :467 | `_system_cmd` :3407 | `core/norns.lua` | 0 |
+| `_norns.level_adc` | stubbed | levels | :391 | `_set_level_adc` :2918 | `core/audio.lua` | 0 |
+| `_norns.level_dac` | stubbed | levels | :392 | `_set_level_dac` :2926 | `core/audio.lua` | 0 |
+| `_norns.level_ext` | stubbed | levels | :393 | `_set_level_ext` :2934 | `core/audio.lua` | 0 |
+| `_norns.level_tape` | stubbed | levels | :394 | `_set_level_tape` :2970 | `core/audio.lua` | 0 |
+| `_norns.level_monitor` | stubbed | levels | :395 | `_set_level_monitor` :2942 | `core/audio.lua` | 0 |
+| `_norns.monitor_mix_mono` | stubbed | levels | :397 | `_set_monitor_mix_mono` :2950 | `core/audio.lua` | 0 |
+| `_norns.monitor_mix_stereo` | stubbed | levels | :398 | `_set_monitor_mix_stereo` :2955 | `core/audio.lua` | 0 |
+| `_norns.rev_on` | stubbed | fx | :401 | `_set_rev_on` :3314 | `core/audio.lua` | 0 |
+| `_norns.rev_off` | stubbed | fx | :402 | `_set_rev_off` :3319 | `core/audio.lua` | 0 |
+| `_norns.rev_param` | stubbed | fx | :403 | `_set_rev_param` :3352 | `core/audio.lua` | 0 |
+| `_norns.level_ext_rev` | stubbed | fx | :404 | `_set_level_ext_rev` :3331 | `core/audio.lua` | 0 |
+| `_norns.level_rev_dac` | stubbed | fx | :405 | `_set_level_rev_dac` :3345 | `core/audio.lua` | 0 |
+| `_norns.level_monitor_rev` | stubbed | fx | :406 | `_set_level_monitor_rev` :3324 | `core/audio.lua` | 0 |
+| `_norns.level_tape_rev` | stubbed | fx | :407 | `_set_level_tape_rev` :3338 | `core/audio.lua` | 0 |
+| `_norns.comp_on` | stubbed | fx | :408 | `_set_comp_on` :3361 | `core/audio.lua` | 0 |
+| `_norns.comp_off` | stubbed | fx | :409 | `_set_comp_off` :3366 | `core/audio.lua` | 0 |
+| `_norns.comp_param` | stubbed | fx | :410 | `_set_comp_param` :3378 | `core/audio.lua` | 0 |
+| `_norns.comp_mix` | stubbed | fx | :411 | `_set_comp_mix` :3371 | `core/audio.lua` | 0 |
+| `_norns.tape_record_open` | stubbed | tape controls | :414 | `_tape_rec_open` :2978 | `core/audio.lua` | 0 |
+| `_norns.tape_record_start` | stubbed | tape controls | :415 | `_tape_rec_start` :2986 | `core/audio.lua` | 0 |
+| `_norns.tape_record_pause` | stubbed | tape controls | :416 | `_tape_rec_pause` :2991 | `core/audio.lua` | 0 |
+| `_norns.tape_record_stop` | stubbed | tape controls | :417 | `_tape_rec_stop` :3003 | `core/audio.lua` | 0 |
+| `_norns.tape_play_open` | stubbed | tape controls | :418 | `_tape_play_open` :3008 | `core/audio.lua` | 0 |
+| `_norns.tape_play_start` | stubbed | tape controls | :419 | `_tape_play_start` :3016 | `core/audio.lua` | 0 |
+| `_norns.tape_play_pause` | stubbed | tape controls | :420 | `_tape_play_pause` :3021 | `core/audio.lua` | 0 |
+| `_norns.tape_play_stop` | stubbed | tape controls | :421 | `_tape_play_stop` :3033 | `core/audio.lua` | 0 |
+| `_norns.tape_play_loop` | stubbed | tape controls | :422 | `_tape_play_loop` :3038 | `core/audio.lua` | 0 |
+| `_norns.poll_start_vu` | stubbed | polls | :425 | `_poll_start_vu` :3050 | `core/startup.lua` | 0 |
+| `_norns.poll_stop_vu` | stubbed | polls | :426 | `_poll_stop_vu` :3055 | — | 0 |
+| `_norns.poll_start_cut_phase` | stubbed | polls | :427 | `_poll_start_cut_phase` :3060 | `core/softcut.lua` | 0 |
+| `_norns.poll_stop_cut_phase` | stubbed | polls | :428 | `_poll_stop_cut_phase` :3065 | `core/softcut.lua` | 0 |
+| `_norns.poll_start_tape` | stubbed | polls | :429 | `_poll_start_tape` :3070 | `core/startup.lua` | 0 |
+| `_norns.poll_stop_tape` | stubbed | polls | :430 | `_poll_stop_tape` :3076 | — | 0 |
+| `_norns.level_adc_cut` | stubbed | cut | :433 | `_set_level_adc_cut` :3090 | `core/audio.lua` | 0 |
+| `_norns.level_ext_cut` | stubbed | cut | :434 | `_set_level_ext_cut` :3097 | `core/audio.lua` | 0 |
+| `_norns.level_tape_cut` | stubbed | cut | :435 | `_set_level_tape_cut` :3104 | `core/audio.lua` | 0 |
+| `_norns.level_cut_rev` | stubbed | cut | :436 | `_set_level_cut_rev` :3111 | `core/audio.lua` | 0 |
+| `_norns.level_cut_master` | stubbed | cut | :437 | `_set_level_cut_master` :3118 | `core/audio.lua` | 0 |
+| `_norns.level_cut` | stubbed | cut | :438 | `_set_level_cut` :3125 | `core/softcut.lua` | 0 |
+| `_norns.level_cut_cut` | stubbed | cut | :439 | `_set_level_cut_cut` :3133 | `core/softcut.lua` | 0 |
+| `_norns.pan_cut` | stubbed | cut | :440 | `_set_pan_cut` :3142 | `core/softcut.lua` | 0 |
+| `_norns.cut_enable` | stubbed | cut | :441 | `_cut_enable` :3082 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear` | stubbed | cut | :442 | `_cut_buffer_clear` :3150 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_channel` | stubbed | cut | :443 | `_cut_buffer_clear_channel` :3155 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_region` | stubbed | cut | :444 | `_cut_buffer_clear_region` :3162 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_region_channel` | stubbed | cut | :445 | `_cut_buffer_clear_region_channel` :3172 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_copy_mono` | stubbed | cut | :446 | `_cut_buffer_copy_mono` :3183 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_copy_stereo` | stubbed | cut | :447 | `_cut_buffer_copy_stereo` :3197 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_read_mono` | stubbed | cut | :448 | `_cut_buffer_read_mono` :3209 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_read_stereo` | stubbed | cut | :449 | `_cut_buffer_read_stereo` :3223 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_write_mono` | stubbed | cut | :450 | `_cut_buffer_write_mono` :3235 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_write_stereo` | stubbed | cut | :451 | `_cut_buffer_write_stereo` :3245 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_render` | stubbed | cut | :452 | `_cut_buffer_render` :3254 | `core/softcut.lua` | 0 |
+| `_norns.cut_query_position` | stubbed | cut | :453 | `_cut_query_position` :3264 | `core/softcut.lua` | 0 |
+| `_norns.cut_reset` | stubbed | cut | :454 | `_cut_reset` :3271 | `core/softcut.lua` | 0 |
+| `_norns.cut_param` | stubbed | cut | :455 | `_set_cut_param` :3276 | `core/softcut.lua` | 0 |
+| `_norns.cut_param_ii` | stubbed | cut | :456 | `_set_cut_param_ii` :3285 | `core/softcut.lua` | 0 |
+| `_norns.cut_param_iif` | stubbed | cut | :457 | `_set_cut_param_iif` :3294 | `core/softcut.lua` | 0 |
+| `_norns.level_input_cut` | stubbed | cut | :458 | `_set_level_input_cut` :3304 | `core/softcut.lua` | 0 |
+| `_norns.crow_send` | stubbed | crow | :461 | `_crow_send` :1673 | `core/crow.lua` | 0 |
+| `_norns.serial_send` | stubbed | serial | :464 | `_serial_send` :1691 | `core/serial.lua` | 0 |
+| `_norns.system_cmd` | stubbed | util | :467 | `_system_cmd` :3407 | `core/norns.lua` | 0 |
 | `_norns.system_glob` | ported | util | :468 | `_system_glob` :3414 | `core/norns.lua` | 0 |
 | `_norns.grid_set_led` | ported | low-level monome grid control | :471 | `_grid_set_led` :1766 | `core/grid.lua` | 2 |
 | `_norns.grid_all_led` | ported | low-level monome grid control | :472 | `_grid_all_led` :1798 | `core/grid.lua` | 1 |
@@ -150,16 +150,16 @@ C function line is its definition in `weaver.c`.
 | `_norns.screen_create_image` | ported | image | :1268 (`_image_functions`) | `_screen_create_image` :1412 | `core/screen.lua` | 0 |
 | `_norns.screen_display_image` | ported | image | :1269 (`_image_functions`) | `_screen_display_image` :1450 | `core/screen.lua` | 0 |
 | `_norns.screen_display_image_region` | ported | image | :1270 (`_image_functions`) | `_screen_display_image_region` :1471 | `core/screen.lua` | 0 |
-| `_norns.gain_hp` | ported | analog output control | :532 | `_gain_hp` :1506 | `core/audio.lua` | 0 |
-| `_norns.adc_rev` | ported | analog output control | :533 | `_adc_rev` :1514 | `core/norns.lua` | 0 |
-| `_norns.osc_send` | ported | osc | :536 | `_osc_send` :1524 | `core/osc.lua` | 0 |
-| `_norns.osc_send_crone` | ported | osc | :537 | `_osc_send_crone` :1612 | `core/osc.lua` | 0 |
-| `_norns.midi_send` | ported | midi | :540 | `_midi_send` :1714 | `core/midi.lua` | 0 |
+| `_norns.gain_hp` | stubbed | analog output control | :532 | `_gain_hp` :1506 | `core/audio.lua` | 0 |
+| `_norns.adc_rev` | stubbed | analog output control | :533 | `_adc_rev` :1514 | `core/norns.lua` | 0 |
+| `_norns.osc_send` | stubbed | osc | :536 | `_osc_send` :1524 | `core/osc.lua` | 0 |
+| `_norns.osc_send_crone` | stubbed | osc | :537 | `_osc_send_crone` :1612 | `core/osc.lua` | 0 |
+| `_norns.midi_send` | stubbed | midi | :540 | `_midi_send` :1714 | `core/midi.lua` | 0 |
 | `_norns.midi_clock_receive` | ported | midi | :541 | `_midi_clock_receive` :1747 | `core/midi.lua` | 0 |
-| `_norns.report_engines` | ported | get list of available crone engines | :544 | `_request_engine_report` :1996 | `core/startup.lua` | 0 |
-| `_norns.load_engine` | ported | load a named engine | :546 | `_load_engine` :1913 | `core/engine.lua` | 0 |
-| `_norns.free_engine` | ported | free engine | :548 | `_free_engine` :1921 | `core/script.lua` | 0 |
-| `_norns.send_command` | ported | send an indexed command | :551 | `_send_command` :1928 | `core/engine.lua` | 0 |
+| `_norns.report_engines` | stubbed | get list of available crone engines | :544 | `_request_engine_report` :1996 | `core/startup.lua` | 0 |
+| `_norns.load_engine` | stubbed | load a named engine | :546 | `_load_engine` :1913 | `core/engine.lua` | 0 |
+| `_norns.free_engine` | stubbed | free engine | :548 | `_free_engine` :1921 | `core/script.lua` | 0 |
+| `_norns.send_command` | stubbed | send an indexed command | :551 | `_send_command` :1928 | `core/engine.lua` | 0 |
 | `_norns.metro_start` | ported | start/stop an indexed metro with callback | :554 | `_metro_start` :2005 | `core/metro.lua` | 2 |
 | `_norns.metro_stop` | ported | start/stop an indexed metro with callback | :555 | `_metro_stop` :2038 | `core/metro.lua` | 1 |
 | `_norns.metro_set_time` | ported | start/stop an indexed metro with callback | :556 | `_metro_set_time` :2050 | `core/metro.lua` | 2 |
@@ -167,12 +167,12 @@ C function line is its definition in `weaver.c`.
 | `_norns.usleep` | ported | usleep! | :561 | `_micro_sleep` :2074 | — | 0 |
 | `_norns.start_poll` | ported | start / stop a poll | :564 | `_start_poll` :2892 | `core/poll.lua` | 0 |
 | `_norns.stop_poll` | ported | start / stop a poll | :565 | `_stop_poll` :2896 | `core/poll.lua` | 0 |
-| `_norns.set_poll_time` | ported | start / stop a poll | :566 | `_set_poll_time` :2900 | `core/poll.lua` | 0 |
-| `_norns.request_poll_value` | ported | start / stop a poll | :567 | `_request_poll_value` :2909 | `core/poll.lua` | 0 |
-| `_norns.audio_pitch_on` | ported | audio context controls | :570 | `_set_audio_pitch_on` :2960 | `core/audio.lua` | 0 |
-| `_norns.audio_pitch_off` | ported | audio context controls | :571 | `_set_audio_pitch_off` :2965 | `core/audio.lua` | 0 |
+| `_norns.set_poll_time` | stubbed | start / stop a poll | :566 | `_set_poll_time` :2900 | `core/poll.lua` | 0 |
+| `_norns.request_poll_value` | stubbed | start / stop a poll | :567 | `_request_poll_value` :2909 | `core/poll.lua` | 0 |
+| `_norns.audio_pitch_on` | stubbed | audio context controls | :570 | `_set_audio_pitch_on` :2960 | `core/audio.lua` | 0 |
+| `_norns.audio_pitch_off` | stubbed | audio context controls | :571 | `_set_audio_pitch_off` :2965 | `core/audio.lua` | 0 |
 | `_norns.start_audio` | ported | audio context controls | :574 | `_start_audio` :3386 | `core/startup.lua` | 0 |
-| `_norns.restart_audio` | ported | audio context controls | :576 | `_restart_audio` :3391 | `core/audio.lua` | 0 |
+| `_norns.restart_audio` | stubbed | audio context controls | :576 | `_restart_audio` :3391 | `core/audio.lua` | 0 |
 | `_norns.sound_file_inspect` | ported | returns channels, frames, samplerate | :579 | `_sound_file_inspect` :3397 | `core/audio.lua` | 1 |
 | `_norns.clock_schedule_sleep` | ported | clock | :582 | `_clock_schedule_sleep` :2096 | `core/clock.lua` | 1 |
 | `_norns.clock_schedule_sync` | ported | clock | :583 | `_clock_schedule_sync` :2110 | `core/clock.lua` | 2 |
@@ -180,30 +180,30 @@ C function line is its definition in `weaver.c`.
 | `_norns.clock_internal_set_tempo` | ported | clock | :585 | `_clock_internal_set_tempo` :2131 | `core/clock.lua` | 0 |
 | `_norns.clock_internal_start` | ported | clock | :586 | `_clock_internal_start` :2138 | `core/clock.lua` | 0 |
 | `_norns.clock_internal_stop` | ported | clock | :587 | `_clock_internal_stop` :2143 | `core/clock.lua` | 0 |
-| `_norns.clock_crow_in_div` | ported | clock | :588 | `_clock_crow_in_div` :2148 | `core/clock.lua` | 0 |
-| `_norns.clock_link_set_tempo` | ported | clock | :590 | `_clock_link_set_tempo` :2162 | `core/clock.lua` | 0 |
-| `_norns.clock_link_set_quantum` | ported | clock | :591 | `_clock_link_set_quantum` :2169 | `core/clock.lua` | 0 |
-| `_norns.clock_link_get_number_of_peers` | ported | clock | :592 | `_clock_link_get_number_of_peers` :2156 | `core/clock.lua` | 0 |
-| `_norns.clock_link_set_transport_start` | ported | clock | :593 | `_clock_link_set_transport_start` :2176 | `core/clock.lua` | 0 |
-| `_norns.clock_link_set_transport_stop` | ported | clock | :594 | `_clock_link_set_transport_stop` :2181 | `core/clock.lua` | 0 |
-| `_norns.clock_link_set_start_stop_sync` | ported | clock | :595 | `_clock_link_set_start_stop_sync` :2186 | `core/clock.lua` | 0 |
+| `_norns.clock_crow_in_div` | stubbed | clock | :588 | `_clock_crow_in_div` :2148 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_tempo` | stubbed | clock | :590 | `_clock_link_set_tempo` :2162 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_quantum` | stubbed | clock | :591 | `_clock_link_set_quantum` :2169 | `core/clock.lua` | 0 |
+| `_norns.clock_link_get_number_of_peers` | stubbed | clock | :592 | `_clock_link_get_number_of_peers` :2156 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_transport_start` | stubbed | clock | :593 | `_clock_link_set_transport_start` :2176 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_transport_stop` | stubbed | clock | :594 | `_clock_link_set_transport_stop` :2181 | `core/clock.lua` | 0 |
+| `_norns.clock_link_set_start_stop_sync` | stubbed | clock | :595 | `_clock_link_set_start_stop_sync` :2186 | `core/clock.lua` | 0 |
 | `_norns.clock_set_source` | ported | clock | :597 | `_clock_set_source` :2194 | `core/clock.lua` | 0 |
 | `_norns.clock_get_time_beats` | ported | clock | :598 | `_clock_get_time_beats` :2201 | `core/clock.lua` | 1 |
 | `_norns.clock_get_tempo` | ported | clock | :599 | `_clock_get_tempo` :2206 | `core/clock.lua` | 1 |
 | `_norns.audio_get_cpu_load` | ported | clock | :601 | `_audio_get_cpu_load` :2211 | `core/menu/home.lua` | 1 |
 | `_norns.audio_get_xrun_count` | ported | clock | :602 | `_audio_get_xrun_count` :2216 | `core/menu/home.lua` | 0 |
-| `_norns.audio_get_input_ports` | ported | clock | :604 | `_audio_get_input_ports` :2240 | — | 0 |
-| `_norns.audio_get_output_ports` | ported | clock | :605 | `_audio_get_output_ports` :2244 | — | 0 |
-| `_norns.audio_get_port_connections` | ported | clock | :606 | `_audio_get_port_connections` :2248 | — | 0 |
-| `_norns.audio_connect` | ported | clock | :607 | `_audio_connect` :2254 | — | 0 |
-| `_norns.audio_disconnect` | ported | clock | :608 | `_audio_disconnect` :2262 | — | 0 |
-| `_norns.cpu_time_start_timer` | ported | clock | :610 | `_cpu_time_start_timer` :2270 | — | 0 |
-| `_norns.cpu_time_get_delta` | ported | clock | :611 | `_cpu_time_get_delta` :2275 | — | 0 |
-| `_norns.wall_time_start_timer` | ported | clock | :612 | `_wall_time_start_timer` :2280 | — | 0 |
-| `_norns.wall_time_get_delta` | ported | clock | :613 | `_wall_time_get_delta` :2285 | — | 0 |
-| `_norns.platform` | ported | platform | :616 | `_platform` :3441 | `core/norns.lua` | 0 |
-| `_norns.platform_factory` | ported | platform | :617 | `_platform_factory` :3447 | `core/norns.lua` | 0 |
-| `_norns.platform_shield` | ported | platform | :618 | `_platform_shield` :3453 | `core/norns.lua` | 0 |
+| `_norns.audio_get_input_ports` | stubbed | clock | :604 | `_audio_get_input_ports` :2240 | — | 0 |
+| `_norns.audio_get_output_ports` | stubbed | clock | :605 | `_audio_get_output_ports` :2244 | — | 0 |
+| `_norns.audio_get_port_connections` | stubbed | clock | :606 | `_audio_get_port_connections` :2248 | — | 0 |
+| `_norns.audio_connect` | stubbed | clock | :607 | `_audio_connect` :2254 | — | 0 |
+| `_norns.audio_disconnect` | stubbed | clock | :608 | `_audio_disconnect` :2262 | — | 0 |
+| `_norns.cpu_time_start_timer` | stubbed | clock | :610 | `_cpu_time_start_timer` :2270 | — | 0 |
+| `_norns.cpu_time_get_delta` | stubbed | clock | :611 | `_cpu_time_get_delta` :2275 | — | 0 |
+| `_norns.wall_time_start_timer` | stubbed | clock | :612 | `_wall_time_start_timer` :2280 | — | 0 |
+| `_norns.wall_time_get_delta` | stubbed | clock | :613 | `_wall_time_get_delta` :2285 | — | 0 |
+| `_norns.platform` | stubbed | platform | :616 | `_platform` :3441 | `core/norns.lua` | 0 |
+| `_norns.platform_factory` | stubbed | platform | :617 | `_platform_factory` :3447 | `core/norns.lua` | 0 |
+| `_norns.platform_shield` | stubbed | platform | :618 | `_platform_shield` :3453 | `core/norns.lua` | 0 |
 
 ### Methods of classes registered with `lua_register_norns_class`
 

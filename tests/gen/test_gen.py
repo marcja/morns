@@ -156,6 +156,20 @@ class Status(unittest.TestCase):
         self.assertEqual(st.get("core/clock"), "stubbed")
         self.assertIsNone(st.get("_norns.screen_update"))
 
+    def test_stub_backed_registration_is_stubbed(self):
+        self.write("engine/platform/stubs.c", 'void o_set_level_adc(float v) {\n    STUB("x");\n}\n')
+        self.write("engine/matron/weaver.c",
+                   'static int _set_level_adc(lua_State* l) {\n    o_set_level_adc(1.0f);\n    return 0;\n}\n'
+                   'static int _set_level_dac(lua_State* l) {\n    o_set_level_dac(1.0f);\n    return 0;\n}\n'
+                   'void w_init(void) {\n    lua_register_norns("level_adc", &_set_level_adc);\n'
+                   '    lua_register_norns("level_dac", &_set_level_dac);\n}\n')
+        st = cov.scan_status(self.tmp)
+        self.assertEqual(st["_norns.level_adc"], "stubbed")
+        self.assertEqual(st["_norns.level_dac"], "ported")
+        self.write("engine/matron/weaver.c",
+                   '// @morns ported _norns.level_adc\n' + open(os.path.join(self.tmp, "engine/matron/weaver.c")).read())
+        self.assertEqual(cov.scan_status(self.tmp)["_norns.level_adc"], "ported")
+
     def test_overlay_callback_definition_is_not_a_shim(self):
         # A copied upstream core/norns.lua defines callbacks; only C-registered names shim.
         self.write("overlay/lua/core/norns.lua",
