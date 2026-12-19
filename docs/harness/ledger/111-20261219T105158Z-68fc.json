@@ -1,0 +1,15 @@
+{
+  "ticket": 111,
+  "time": "2026-12-19T10:51:58Z",
+  "start": "2026-12-19T05:52:53Z",
+  "end": "2026-12-19T06:28:30Z",
+  "outcome": "merged",
+  "pr": 141,
+  "rework": 1,
+  "friction": [
+    "f-20261219-5692",
+    "f-20261219-6221",
+    "f-20261219-3501"
+  ],
+  "notes": "Headless audio loop, PR #141 (1066+/37-, 8 commits, merged 06:28Z). Review: rt-auditor follow-ups, then fix round 1 (signals, fast-after-init, xrun episodes) and a later exit-code fix (128+sig). No deviations. Models and tokens not recorded."
+}
