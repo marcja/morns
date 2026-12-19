@@ -31,7 +31,14 @@ audio frames at `sample_rate`, never wall time.
 Unknown top-level keys and unknown per-event fields are errors (exit 2 from `run.sh`,
 with a message naming them), so a typo such as `evnets` or `dd` never passes silently.
 
-Frame 0 is the moment the script has finished `init`. Frames are integers >= 0.
+Frames are integers >= 0. Frame 0 is set differently by each player:
+
+- Reference norns (drive.py): the moment drive.py sees `# script init` in matron's log. That
+  line is printed when `init` starts, and drive.py polls the log every 100 ms.
+- morns-engine: the first 64-frame block boundary after `init()` returns (see below).
+
+So the two frame 0s can differ by the length of `init` plus up to about 100 ms. Differential
+tests therefore join events on their order (the n-th event of a type), never on `frame`.
 
 ## Event types
 

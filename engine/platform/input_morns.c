@@ -190,16 +190,51 @@ static void deliver(const struct morns_input_event* e) {
 // signal at once); further away it waits for the hook's signal, with a 10 ms
 // backstop. A run that ends before due (the last block can be short) leaves
 // it waiting at that rate until morns_destroy stops it.
-static uint64_t g_spin_ticks; // 300 us in mach ticks, set by setup
+static uint64_t g_spin_ticks; // 120 us in mach ticks, set by setup
+static uint32_t g_period;     // one block in mach ticks, set by setup
+static bool g_rt;             // the delivery thread runs time-constraint
+
+// Time-constraint scheduling (like the audio thread) only for the timing
+// wait: QoS user-interactive was not enough on the CI runner (a 3-vCPU VM),
+// where the thread sat 8 ms unscheduled while the audio thread ran. The
+// budget, a quarter block, covers the 120 us yield below. deliver() takes
+// locks shared with the main thread, writes files and allocates, so it runs
+// under the standard policy (QoS user-interactive).
+static void set_rt(bool on) {
+    if (on == g_rt)
+        return;
+    g_rt = on;
+    const thread_act_t self = pthread_mach_thread_np(pthread_self());
+    if (on) {
+        thread_time_constraint_policy_data_t p = {
+            .period = g_period,
+            .computation = g_period / 4,
+            .constraint = g_period,
+            .preemptible = 1,
+        };
+        thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p,
+                          THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    } else {
+        thread_standard_policy_data_t p = {0};
+        thread_policy_set(self, THREAD_STANDARD_POLICY, (thread_policy_t)&p,
+                          THREAD_STANDARD_POLICY_COUNT);
+    }
+}
 
 static bool wait_for(int64_t due) {
+    int64_t last = -1;
     while (!atomic_load(&g_stop)) {
         const int64_t now = morns_audio_loop_frames();
         if (now >= due)
             return true;
+        // The counter stood still for a whole backstop wait: the run ended
+        // (its last block can stop short of due) or the driver is paused.
+        // Wait under the standard policy until it moves again.
+        set_rt(now != last);
+        last = now;
         if (due - now <= MORNS_AUDIO_BLOCK) {
             // The hook has signalled and its counter store follows within
-            // microseconds. Yield for up to 300 us rather than sleep: a short
+            // microseconds. Yield for up to 120 us rather than sleep: a short
             // timed wait can overshoot a whole block on a loaded or virtual
             // Mac (CI), which made deliveries one block late.
             const uint64_t until = mach_absolute_time() + g_spin_ticks;
@@ -217,25 +252,9 @@ static bool wait_for(int64_t due) {
 
 static void* deliver_thread(void* input) {
     (void)input;
-    // Delivery latency is bounded by this thread's wake-up. QoS
-    // user-interactive was not enough on the CI runner (a 3-vCPU VM): the
-    // thread sat 8 ms unscheduled while the audio thread ran. Ask for
-    // time-constraint scheduling like the audio thread, with a small
-    // computation budget (it posts a few events per block at most); fall
-    // back to the QoS when refused.
+    // Delivery latency is bounded by this thread's wake-up: QoS
+    // user-interactive always, time-constraint while waiting (set_rt).
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-    mach_timebase_info_data_t tb;
-    mach_timebase_info(&tb);
-    const uint32_t period = (uint32_t)((uint64_t)MORNS_AUDIO_BLOCK * 1000000000u /
-                                       MORNS_AUDIO_RATE * tb.denom / tb.numer);
-    thread_time_constraint_policy_data_t p = {
-        .period = period,
-        .computation = period / 8,
-        .constraint = period,
-        .preemptible = 1,
-    };
-    thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
-                      (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
     // Until init() has returned (morns_input_morns_start signals).
     while (atomic_load(&g_frame0) < 0) {
         if (atomic_load(&g_stop))
@@ -248,10 +267,13 @@ static void* deliver_thread(void* input) {
         const struct morns_input_event* e = &g_in->events[k];
         const int64_t due = f0 + e->frame;
         morns_input_hook_set_next_due(due);
-        if (!wait_for(due))
+        const bool ok = wait_for(due);
+        set_rt(false);
+        if (!ok)
             break;
         deliver(e);
     }
+    set_rt(false);
     morns_input_hook_set_next_due(INT64_MAX);
     return NULL;
 }
@@ -272,7 +294,9 @@ static int morns_setup(matron_io_t* io) {
     atomic_store(&g_sem_made, true);
     mach_timebase_info_data_t tb;
     mach_timebase_info(&tb);
-    g_spin_ticks = 300000ull * tb.denom / tb.numer;
+    g_spin_ticks = 120000ull * tb.denom / tb.numer;
+    g_period = (uint32_t)((uint64_t)MORNS_AUDIO_BLOCK * 1000000000u / MORNS_AUDIO_RATE * tb.denom /
+                          tb.numer);
     morns_input_hook_set_semaphore(g_sem);
     if (!morns_audio_loop_add_hook(morns_input_hook_block, NULL)) {
         fprintf(stderr, "input:morns: cannot add the block hook\n");
