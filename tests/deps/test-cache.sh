@@ -26,6 +26,7 @@ DEP_SOURCE=lock:fakedep
 dep_build() {
   sleep "${FAKE_SLEEP:-0}"
   echo "build $$" >> "$FAKE_COUNTER"
+  echo "$PREFIX_MAP" > "${FAKE_MAPOUT:-/dev/null}"
   [ "${FAKE_FAIL:-0}" = 1 ] && { echo "fakedep.c:1:1: error: told to fail"; return 1; }
   mkdir -p "$STAGE/share"
   cp "$SRC/hello.txt" "$STAGE/share/hello.txt"
@@ -38,7 +39,10 @@ lockline="fakedep 1.0 file://$tmp/fakedep-1.0.tar.gz $(sha256 "$tmp/fakedep-1.0.
 echo "$lockline" > "$repo/cmake/sources.lock"
 git -C "$repo" init -q && git -C "$repo" add -A
 
-export XDG_CACHE_HOME=$tmp/xdg
+orig_cache=${XDG_CACHE_HOME:-$HOME/.cache}   # as the caller set it (may hold ..)
+mkdir -p "$tmp/xdg"
+XDG_CACHE_HOME=$(cd "$tmp/xdg" && pwd -P)   # canonical, as deps.sh reports it
+export XDG_CACHE_HOME
 export MORNS_LOG_DIR=$tmp/logs
 export FAKE_COUNTER=$tmp/counter
 export MACOSX_DEPLOYMENT_TARGET=14.4
@@ -109,7 +113,60 @@ out=$(deps fake); rc=$?
 deps --check fake >/dev/null && ok "--check on a hit exits 0" || bad "--check on a hit exits 0"
 [ "$(deps --prefix fake)" = "$cache/$k0" ] && ok "--prefix prints the cache dir" || bad "--prefix ($(deps --prefix fake))"
 mkdir -p "$tmp/xdg2"
-[ "$(XDG_CACHE_HOME=$tmp/xdg2 deps --prefix fake)" = "$tmp/xdg2/morns/deps/$k0" ] && ok "respects XDG_CACHE_HOME" || bad "respects XDG_CACHE_HOME"
+[ "$(XDG_CACHE_HOME=$tmp/xdg2 deps --prefix fake)" = "$(cd "$tmp/xdg2" && pwd -P)/morns/deps/$k0" ] && ok "respects XDG_CACHE_HOME" || bad "respects XDG_CACHE_HOME"
+
+# --- 2b. Meson sets: meson/pkgconf versions are in the key (ticket #48) -------
+# A set uses Meson if a member's script has the line DEP_BUILD=meson; only
+# those sets get the versions, so a Meson upgrade leaves other sets alone.
+mkdir -p "$tmp/mesonbin"
+for t in meson pkgconf; do
+  # shellcheck disable=SC2016 # the ${..} belongs to the fake tool
+  printf '#!/bin/sh\necho "%s ${FAKE_MESON_VER:-1.0}"\n' "$t" > "$tmp/mesonbin/$t"
+  chmod +x "$tmp/mesonbin/$t"
+done
+printf 'DEP_SOURCE=lock:fakedep\nDEP_BUILD=meson\ndep_build() { :; }\n' > "$repo/scripts/deps/mdep.sh"
+printf 'fake: fakedep\nmfake: mdep\n' > "$repo/scripts/deps/sets.txt"
+git -C "$repo" add -A
+mk0=$(PATH="$tmp/mesonbin:$PATH" deps --key mfake)
+mk1=$(PATH="$tmp/mesonbin:$PATH" FAKE_MESON_VER=2.0 deps --key mfake)
+bk1=$(PATH="$tmp/mesonbin:$PATH" FAKE_MESON_VER=2.0 deps --key fake)
+[ -n "$mk0" ] && [ "$mk0" != "$mk1" ] && ok "meson version changes a Meson set's key" || bad "meson version changes a Meson set's key ($mk0 $mk1)"
+[ "$bk1" = "$k0" ] && ok "meson version leaves a non-Meson set's key alone" || bad "meson version leaves a non-Meson set's key alone ($bk1 $k0)"
+deps --manifest mfake | grep '^pkgconf:' >/dev/null && ok "Meson manifest lists pkgconf" || bad "Meson manifest lists pkgconf"
+deps --manifest fake | grep '^meson:' >/dev/null && bad "non-Meson manifest has no meson line" || ok "non-Meson manifest has no meson line"
+printf 'fake: fakedep\n' > "$repo/scripts/deps/sets.txt"
+rm "$repo/scripts/deps/mdep.sh"
+git -C "$repo" add -A
+
+# --- 2c. the cache root is canonical (no .., no symlinks) ---------------------
+mkdir -p "$tmp/xdg3" "$tmp/other"
+ln -s "$tmp/xdg3" "$tmp/lnk"
+canon=$(cd "$tmp/xdg3" && pwd -P)
+for spelling in "$tmp/other/../xdg3" "$tmp/lnk"; do
+  kc=$(XDG_CACHE_HOME=$spelling deps --key fake)
+  pc=$(XDG_CACHE_HOME=$spelling deps --prefix fake)
+  [ "$pc" = "$canon/morns/deps/$kc" ] && ok "prefix is canonical ($spelling)" || bad "prefix is canonical ($spelling: $pc)"
+  rm -rf "$tmp/map" "$canon/morns"
+  XDG_CACHE_HOME=$spelling FAKE_MAPOUT=$tmp/map deps fake >/dev/null 2>&1
+  case $(cat "$tmp/map" 2>/dev/null) in
+    "-ffile-prefix-map=$canon/morns/deps/$kc.tmp."*"=. -fdebug-prefix-map=$canon/morns/deps/$kc.tmp."*"=.") ok "prefix map is canonical ($spelling)";;
+    *) bad "prefix map is canonical ($spelling: $(cat "$tmp/map" 2>/dev/null))";;
+  esac
+done
+
+# Built objects must not carry a non-canonical cache path. Needs the real base
+# set built in the caller's cache; SKIP if it isn't.
+if base=$(XDG_CACHE_HOME=$orig_cache bash "$root/scripts/deps/deps.sh" --prefix base 2>/dev/null) && [ -f "$base/lib/libopus.a" ]; then
+  if strings "$base/lib/libopus.a" | /usr/bin/grep -q '/\.\./'; then
+    bad "libopus.a has no non-canonical path"
+  elif [ "$orig_cache" != "$(cd "$orig_cache" 2>/dev/null && pwd -P)" ] && strings "$base/lib/libopus.a" | /usr/bin/grep -qF "$orig_cache"; then
+    bad "libopus.a has no non-canonical path ($orig_cache)"
+  else
+    ok "libopus.a has no non-canonical path"
+  fi
+else
+  echo "SKIP libopus.a path check (base set not built)"
+fi
 
 # --- 3. patches are applied to the copy; a bad patch fails cleanly -----------
 mkdir -p "$repo/patches/fakedep"

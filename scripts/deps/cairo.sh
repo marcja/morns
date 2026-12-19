@@ -3,16 +3,15 @@
 # image surfaces, PNG functions and the FreeType font backend: what matron's
 # screen uses (cairo_image_surface_create, cairo_ft_font_face_create_for_ft_face,
 # cairo_surface_write_to_png / create_from_png). Built against the set's
-# libpng, freetype and pixman. Sourced by deps.sh (see common.sh); borrows
-# dep_meson from pixman.sh.
+# libpng, freetype and pixman. Sourced by deps.sh (see common.sh); built with
+# dep_meson (common.sh).
 #
 # Off: X11/xlib/xcb, Quartz, glib, fontconfig (cairo-ft without it works on
 # FT_Faces; matron loads font files itself), zlib (only the script, PS, PDF
 # and XML surfaces), DirectWrite, LZO, spectre, symbol lookup, tests.
-# shellcheck disable=SC1091
-. "$DEPS_ROOT/scripts/deps/pixman.sh"
 # shellcheck disable=SC2034
 DEP_SOURCE=lock:cairo
+DEP_BUILD=meson
 
 dep_build() {
   dep_meson "$SRC" \
