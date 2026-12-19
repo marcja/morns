@@ -31,7 +31,7 @@ echo '{"format":"morns-inputs/1","events":[]}' >"$tmp/inputs.json"
 
 # The script (a fixture here so stylua and the docs checks never see it). No
 # engine.name: engine None, so the polls are the system polls alone.
-# Paths are norns paths; the engine translates them into the root.
+# Paths are norns paths (_path.audio); the engine translates them.
 # - init(): audio.file_info, poll.set('amp_in_l') with no engine, then the
 #   reads: tone.wav L into buffer 1 at 0; click.wav (both channels) into both
 #   buffers at 2 s; click.wav R from 0.1 s, 1 s of it (the 0.9 s left), into
@@ -43,7 +43,7 @@ echo '{"format":"morns-inputs/1","events":[]}' >"$tmp/inputs.json"
 #   [0, 1] s, and write the buffers back to dust/audio.
 # - Callbacks are counted over [1, 3] s.
 cat >"$tmp/io.lua" <<'EOF'
-local A = '/home/we/dust/audio/'
+local A = _path.audio
 local n_phase, n_amp, last_amp = 0, 0, -1
 
 function init()
