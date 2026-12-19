@@ -1,0 +1,7 @@
+{
+  "ticket": 150,
+  "time": "2026-12-19T14:39:43Z",
+  "outcome": "pr-open",
+  "pr": 163,
+  "notes": "run.sh --script-file/--script-dir; tests/screen s6 runs reference norns, 0 px diff"
+}

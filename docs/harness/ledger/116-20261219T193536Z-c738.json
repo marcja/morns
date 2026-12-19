@@ -1,0 +1,10 @@
+{
+  "ticket": 116,
+  "time": "2026-12-19T19:35:36Z",
+  "outcome": "pr-open",
+  "pr": 166,
+  "friction": [
+    "f-20261219-70ca"
+  ],
+  "notes": "gnutools set (coreutils/findutils/sed) cold build ~4 min; shell rewrite in C (system_cmd) and Lua (popen/execute); sudo no-op shim; RESET removes <root>/system.state"
+}

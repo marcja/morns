@@ -8,6 +8,7 @@ local function record(kind)
 end
 
 function init()
+  print("HOME " .. _morns.norns_home)
   _norns.system_cmd = record("system_cmd")
   os.execute = record("os.execute")
   io.popen = record("io.popen")

@@ -23,7 +23,6 @@
 #include "osc.h"
 #include "snd_file.h"
 #include "stat.h"
-#include "system_cmd.h"
 #include "time_since.h"
 
 #include "platform/log.h"
@@ -335,11 +334,6 @@ void osc_send(const char* host, const char* port, const char* path, lo_message m
 }
 void osc_send_crone(const char* path, lo_message msg) {
     STUB("osc_send_crone");
-}
-
-// --- system_cmd.h
-void system_cmd(char* cmd) {
-    STUB("system_cmd");
 }
 
 // --- time_since.h

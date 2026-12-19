@@ -2,6 +2,12 @@
 # Runs a norns script on reference norns v2.9.4 in Docker (DESIGN §9.1, #14).
 #   tools/reference-norns/run.sh <script> --screenshot <out.png>
 #   tools/reference-norns/run.sh <script> --inputs <inputs.json> --out <dir>
+#   tools/reference-norns/run.sh --script-file <path.lua> [--script-dir <dir>] (--screenshot ... | --inputs ... --out ...)
+# --script-file (#150) runs a script that is not installed in the image: <path.lua>
+# (script name = its basename without .lua; [A-Za-z0-9_-] only) is copied to
+# dust/code/<name>/<name>.lua in the container, after the contents of the optional
+# --script-dir (its sibling files, e.g. lib/), instead of naming an installed script.
+# As with installed scripts, redraw() runs before the screenshot is exported.
 # The second form replays a scripted input file (docs/harness/input-format.md,
 # #27) and writes <dir>/trace.jsonl, screen-NNN.png (one per `screen` event),
 # screen-final.png and audio.wav. It adds no files to the image: capture.sh,
@@ -32,20 +38,32 @@ qr="$root/scripts/quiet-run.sh"
 usage() {
   echo "usage: tools/reference-norns/run.sh <script> --screenshot <out.png>" >&2
   echo "       tools/reference-norns/run.sh <script> --inputs <inputs.json> --out <dir>" >&2
+  echo "       tools/reference-norns/run.sh --script-file <path.lua> [--script-dir <dir>] ..." >&2
   exit 2
 }
-script=""; png=""; mk=0; inputs=""; outdir=""
+script=""; sfile=""; sdir=""; png=""; mk=0; inputs=""; outdir=""
 [ "${1:-}" = --make-image ] && { mk=1; shift; set -- x --screenshot x; }
 while [ $# -gt 0 ]; do
   case $1 in
     --screenshot) [ $# -ge 2 ] || usage; png=$2; shift 2 ;;
     --inputs) [ $# -ge 2 ] || usage; inputs=$2; shift 2 ;;
     --out) [ $# -ge 2 ] || usage; outdir=$2; shift 2 ;;
+    --script-file) [ $# -ge 2 ] || usage; sfile=$2; shift 2 ;;
+    --script-dir) [ $# -ge 2 ] || usage; sdir=$2; shift 2 ;;
     -h | --help) usage ;;
     -*) usage ;;
     *) [ -z "$script" ] || usage; script=$1; shift ;;
   esac
 done
+if [ -n "$sfile" ]; then
+  [ -z "$script" ] && [ $mk = 0 ] || usage
+  case $sfile in *.lua) ;; *) usage ;; esac
+  script=$(basename "$sfile" .lua)
+  [ -f "$sfile" ] || { echo "REFNORNS: FAIL no such script file $sfile" >&2; exit 2; }
+  [ -z "$sdir" ] || [ -d "$sdir" ] || { echo "REFNORNS: FAIL no such script dir $sdir" >&2; exit 2; }
+elif [ -n "$sdir" ]; then
+  usage
+fi
 [ -n "$script" ] || usage
 if [ -n "$inputs$outdir" ]; then
   [ -n "$inputs" ] && [ -n "$outdir" ] && [ -z "$png" ] || usage
@@ -105,6 +123,11 @@ if ! docker image inspect "$image" >/dev/null 2>&1; then
   bash "$qr" --summary IMAGE reference-norns-build -- bash "$0" --make-image || exit 1
 fi
 
+# shellcheck disable=SC2086
+if [ -n "$sfile" ] && ! docker run --rm --entrypoint test $pflag "$image" ! -e "/home/we/dust/code/$script"; then
+  echo "REFNORNS: FAIL $script is already installed in the image; rename the script file" >&2
+  exit 2
+fi
 logs="$root/out/logs/reference-norns/$script"
 rm -rf "$logs"; mkdir -p "$logs" || exit 2
 inpng=/tmp/screen.png
@@ -120,7 +143,17 @@ else
   # shellcheck disable=SC2086
   cid=$(docker create $pflag "$image" "$script" "$inpng") || exit 1
 fi
-trap 'docker rm -f "$cid" >/dev/null 2>&1' EXIT INT TERM
+trap 'docker rm -f "$cid" >/dev/null 2>&1; [ -z "${stage:-}" ] || rm -rf "$stage"' EXIT
+trap 'exit 130' INT TERM
+if [ -n "$sfile" ]; then
+  # Stage dust/code/<name>/ on the host, then copy it into the (unstarted) container.
+  stage=$(mktemp -d "${TMPDIR:-/tmp}/refnorns.XXXXXX") && mkdir "$stage/$script" || exit 1
+  ok=0
+  if [ -z "$sdir" ] || cp -RL "$sdir/." "$stage/$script/"; then
+    cp -L "$sfile" "$stage/$script/$script.lua" && chmod -R a+rX "$stage" && docker cp "$stage/$script" "$cid:/home/we/dust/code/" >/dev/null && ok=1
+  fi
+  [ $ok = 1 ] || { echo "REFNORNS: FAIL cannot install $sfile" >&2; exit 1; }
+fi
 timeout=${REFNORNS_TIMEOUT:-240}
 flag="$logs/.timed-out"
 docker start -a "$cid" > "$logs/run.log" 2>&1 &

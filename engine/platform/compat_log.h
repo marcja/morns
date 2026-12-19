@@ -6,7 +6,8 @@
 extern "C" {
 #endif
 
-// Opens the destination (path NULL means stderr). Returns 0, or -1 on error.
+// Opens the destination (path NULL means stderr), and exports a file path as
+// MORNS_COMPAT_LOG so child processes can append records. Returns 0, or -1.
 int morns_compat_log_open(const char* path);
 void morns_compat_log_close(void);
 
