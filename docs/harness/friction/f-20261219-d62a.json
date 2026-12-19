@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-d62a",
+  "ticket": 121,
+  "time": "2026-12-19T21:45:16Z",
+  "kind": "missing-info",
+  "what": "the softcut rate-1 test's expected gain was positive-sounding (-1.427 dB) but upstream softcut records with inverted polarity; with a chirp the max-correlation search picked a wrong lag",
+  "cost": "~15 min",
+  "cause": "the Raised rec fade curve is -sin (FadeCurves.cpp:61-73), undocumented; the sine stimulus hid it as a half-period lag alias",
+  "fix": "documented in tests/softcut/run.sh; search |correlation| and pin the sign"
+}

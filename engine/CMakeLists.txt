@@ -115,6 +115,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUN
     matron/hello.c
     matron/screen_events.c
     matron/screen_results.c
+    matron/snd_file.c
     matron/system_cmd.c
     matron/hardware/screen.c
     matron/hardware/io.c
@@ -135,6 +136,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUN
     platform/oracle_mixer.c
     platform/oracle_softcut.c
     platform/oracle_stub.c
+    platform/polls.c
     platform/screen_morns.c
     platform/shell.c
     platform/stubs.c

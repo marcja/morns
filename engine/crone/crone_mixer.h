@@ -25,6 +25,14 @@ extern "C" {
 // dropped there.
 bool crone_mixer_send(const char* path, int idx, float value);
 
+// The mixer's peak meters (ticket #121, for platform/polls.c): `out` false
+// is the ADC input, true the DAC output; ch 0 or 1 (else 0). _peak is the
+// linear slewed block peak, _peak_pos its IEC VU taper position (0..1), as
+// crone's VU poll reads. Any thread: a racy read of one float the audio
+// thread writes each block, as crone's poll thread does.
+float crone_mixer_peak(bool out, int ch);
+float crone_mixer_peak_pos(bool out, int ch);
+
 #ifdef __cplusplus
 } // extern "C"
 

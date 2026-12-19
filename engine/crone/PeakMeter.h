@@ -1,4 +1,6 @@
-// morns (ticket #119): copied unchanged from norns v2.9.4 crone/src/PeakMeter.h.
+// morns (ticket #119): copied from norns v2.9.4 crone/src/PeakMeter.h. #121:
+// `val` is stored and loaded with relaxed atomics (marked "morns:"), as the
+// poll thread (platform/polls.c) reads it while the audio thread writes it.
 #pragma once
 
 #include "Taper.h"
@@ -18,11 +20,18 @@ class PeakMeter {
 
     void update(float* src, size_t numFrames) {
         float max = getMax(src, numFrames);
-        val = slew.process(max);
+        // morns: relaxed atomic store (upstream: val = ...).
+        float v = slew.process(max);
+        __atomic_store(&val, &v, __ATOMIC_RELAXED);
     }
 
-    float get() const { return val; }
-    float getPos() const { return Taper::Vu::getPos(val); }
+    // morns: relaxed atomic loads (upstream: plain reads of val).
+    float get() const {
+        float v;
+        __atomic_load(&val, &v, __ATOMIC_RELAXED);
+        return v;
+    }
+    float getPos() const { return Taper::Vu::getPos(get()); }
 
   private:
     // get max value in audio block
