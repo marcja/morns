@@ -84,7 +84,8 @@ add_library(morns_softcut_lib STATIC
   ${MORNS_SOFTCUT_LIB}/src/Svf.cpp
   ${MORNS_SOFTCUT_LIB}/src/Voice.cpp)
 target_include_directories(morns_softcut_lib PUBLIC ${MORNS_SOFTCUT_LIB}/include)
-target_compile_options(morns_softcut_lib PRIVATE -O3 -ffast-math -w)
+# The wscript's -Wall -Wextra; the one warning upstream code raises is off.
+target_compile_options(morns_softcut_lib PRIVATE -O3 -ffast-math -Wall -Wextra -Wno-unused-parameter)
 # Commands.cpp includes SoftcutClient.h, so morns_crone always needs it.
 target_link_libraries(morns_crone PUBLIC morns_softcut_lib)
 if(MORNS_DEPS_BASE_FOUND)

@@ -15,8 +15,7 @@
 // Kept from upstream on purpose (rt-auditor, #120): reset(), phase_quant/
 // phase_offset and the worker's buffer jobs touch softcut state from a
 // non-audio thread while process() runs, without synchronization, as crone's
-// OSC thread does. The reset's full clear at script load also commits every
-// buffer page off the audio thread before init() starts recording.
+// OSC thread does. reset() runs before the clear, as upstream's /softcut/reset.
 #pragma once
 
 #include <stdbool.h>
@@ -40,10 +39,15 @@ void crone_softcut_clear_fade_region(int ch, float start, float dur, float fade_
 void crone_softcut_copy(int src_ch, int dst_ch, float src_start, float dst_start, float dur,
                         float fade_time, float preserve, bool reverse);
 
-// /softcut/reset: clears both buffers and resets every voice. Unlike crone,
-// it returns once the clear is done, so the next script's recording is not
-// overwritten by the clear of the last one.
+// /softcut/reset: resets every voice, then clears both buffers. Unlike
+// crone, it returns once the clear is done, so the next script's recording
+// is not overwritten by the clear of the last one.
 void crone_softcut_reset(void);
+
+// Writes both buffers once and wires them (mlock; logs once if that fails),
+// so the audio thread never faults on a buffer page. Call once, before the
+// audio loop starts (jack_client_init, platform/time_source.c).
+void crone_softcut_init(void);
 
 #ifdef __cplusplus
 } // extern "C"

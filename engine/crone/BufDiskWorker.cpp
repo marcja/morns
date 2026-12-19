@@ -297,6 +297,8 @@ void BufDiskWorker::copyBuffer(BufDesc& buf0, BufDesc& buf1, float srcStart, flo
         frDur = secToFrame(dur);
     }
     clamp(frDur, buf1.frames - frDstStart);
+    // morns: also within the source (upstream reads past its end).
+    clamp(frDur, buf0.frames - frSrcStart);
 
     if (preserve > 1.f) {
         preserve = 1.f;
@@ -389,12 +391,19 @@ void BufDiskWorker::readBufferMono(const std::string& path, BufDesc& buf, float 
     clamp(frDst, bufFrames - 1);
 
     size_t frDur;
+    // morns: an explicit dur is clamped to the file and the buffer too
+    // (upstream writes past the buffer's end).
+    size_t maxDur;
+    {
+        size_t maxDurSrc = file.frames() - frSrc;
+        size_t maxDurDst = bufFrames - frDst;
+        maxDur = maxDurSrc > maxDurDst ? maxDurDst : maxDurSrc;
+    }
     if (dur < 0.f) {
-        auto maxDurSrc = file.frames() - frSrc;
-        auto maxDurDst = bufFrames - frDst;
-        frDur = maxDurSrc > maxDurDst ? maxDurDst : maxDurSrc;
+        frDur = maxDur;
     } else {
         frDur = secToFrame(dur);
+        clamp(frDur, maxDur);
     }
 
     auto numSrcChan = file.channels();
@@ -455,12 +464,19 @@ void BufDiskWorker::readBufferStereo(const std::string& path, BufDesc& buf0, Buf
     clamp(frDst, bufFrames - 1);
 
     size_t frDur;
+    // morns: an explicit dur is clamped to the file and the buffer too
+    // (upstream writes past the buffer's end).
+    size_t maxDur;
+    {
+        size_t maxDurSrc = file.frames() - frSrc;
+        size_t maxDurDst = bufFrames - frDst;
+        maxDur = maxDurSrc > maxDurDst ? maxDurDst : maxDurSrc;
+    }
     if (dur < 0.f) {
-        auto maxDurSrc = file.frames() - frSrc;
-        auto maxDurDst = bufFrames - frDst;
-        frDur = maxDurSrc > maxDurDst ? maxDurDst : maxDurSrc;
+        frDur = maxDur;
     } else {
         frDur = secToFrame(dur);
+        clamp(frDur, maxDur);
     }
 
     auto numSrcChan = file.channels();
@@ -532,6 +548,8 @@ void BufDiskWorker::writeBufferMono(const std::string& path, BufDesc& buf, float
     } else {
         frDur = secToFrame(dur);
     }
+    // morns: within the buffer (upstream reads past its end).
+    clamp(frDur, bufFrames - frSrc);
 
     size_t numBlocks = frDur / ioBufFrames;
     size_t rem = frDur - (numBlocks * ioBufFrames);
@@ -583,6 +601,8 @@ void BufDiskWorker::writeBufferStereo(const std::string& path, BufDesc& buf0, Bu
     } else {
         frDur = secToFrame(dur);
     }
+    // morns: within the buffer (upstream reads past its end).
+    clamp(frDur, bufFrames - frSrc);
 
     size_t numBlocks = frDur / ioBufFrames;
     size_t rem = frDur - (numBlocks * ioBufFrames);
@@ -645,6 +665,9 @@ void BufDiskWorker::render(BufDesc& buf, float start, float dur, size_t samples,
     }
     clamp(frDur, buf.frames - frStart);
     clamp(samples, frDur);
+    // morns: the peak windows below start from the clamped start (upstream
+    // uses the requested one, which can lie outside the buffer).
+    start = frStart / (float)sampleRate;
     dur = frDur / (float)sampleRate;
     float window = (float)dur / samples;
 
@@ -668,6 +691,7 @@ void BufDiskWorker::render(BufDesc& buf, float start, float dur, size_t samples,
         for (m = 1; m <= samples; m++) {
             wStart = secToFrame(start + (m - 1) * window);
             wEnd = secToFrame(start + m * window);
+            clamp(wEnd, buf.frames); // morns: float rounding at the end
             peak = 0.f;
             for (w = wStart; w < wEnd; w += stride) {
                 if (std::fabs(buf.data[w]) > std::fabs(peak)) {

@@ -3,9 +3,11 @@
 // the same paths, posting the same command ids to the softcut queue.
 #include "crone/crone_softcut.h"
 
+#include <errno.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/mman.h>
 
 #include <atomic>
 #include <mutex>
@@ -13,6 +15,7 @@
 #include "BufDiskWorker.h"
 #include "Commands.h"
 #include "SoftcutClient.h"
+#include "platform/log.h"
 
 namespace {
 
@@ -166,9 +169,22 @@ extern "C" void crone_softcut_copy(int src_ch, int dst_ch, float src_start, floa
 
 extern "C" void crone_softcut_reset(void) {
     ensure_worker();
+    // morns: the voices first, so none keeps recording during the clear,
+    // then wait for the clear (crone returns at once; see the header).
+    g_softcut.reset();
     g_softcut.clearBuffer(0, 0, -1);
     g_softcut.clearBuffer(1, 0, -1);
-    // morns: wait for the clear (crone returns at once; see the header).
     crone::BufDiskWorker::waitIdle();
-    g_softcut.reset();
+}
+
+extern "C" void crone_softcut_init(void) {
+    float* data = g_softcut.bufData();
+    const size_t bytes = crone::SoftcutClient::BufBytes;
+    // Every page written once here, so the audio thread never takes a
+    // first-touch fault in the zero-fill-on-demand buffers.
+    memset(data, 0, bytes);
+    // Wired, so the pages are never compressed or paged out either; without
+    // it (a memlock limit, low memory) the buffers still work.
+    if (mlock(data, bytes) != 0)
+        morns_log("softcut: mlock of the buffers failed (%s); they may page out", strerror(errno));
 }

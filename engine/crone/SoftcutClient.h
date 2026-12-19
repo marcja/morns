@@ -46,6 +46,11 @@ class SoftcutClient {
     // morns: public (upstream: called from the JACK process callback).
     void process(size_t numFrames);
 
+    // morns: both buffers as one block, for prefaulting and wiring them
+    // (crone_softcut_init).
+    static constexpr size_t BufBytes = sizeof(float) * NumBuffers * BufFrames;
+    float* bufData() { return &buf[0][0]; }
+
   private:
     // processors
     softcut::Softcut<NumVoices> cut;

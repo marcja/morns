@@ -17,11 +17,11 @@ float g_zero[2][kBlock];
 float g_ext_sink[2][kBlock];
 
 // The mixer -> softcut and softcut -> mixer connections (crone's JACK ports
-// between its two clients). The mixer writes g_cut_sink in block n and
-// softcut reads it in block n + 1: on norns the two clients form a cycle
-// (mixer cut out -> softcut in -> softcut out -> mixer cut in), and the
-// cycle costs one block somewhere. Here it is on softcut's input, so
-// playback reaches the DAC in the same block.
+// between its two clients). On norns the two clients form a cycle (mixer
+// cut out -> softcut in -> softcut out -> mixer cut in) and JACK runs the
+// mixer first, so softcut -> mixer is the edge that costs one period. Here
+// too: the mixer runs first and writes g_cut_sink, softcut reads it in the
+// same block, and the mixer hears softcut's g_cut_out in the next block.
 float g_cut_sink[2][kBlock];
 float g_cut_out[2][kBlock];
 
@@ -35,7 +35,6 @@ void mixer_process(const float* const* in, float* const* out, int frames) noexce
         return;
     if (frames > kBlock)
         frames = kBlock;
-    // Softcut first, on the mixer's cut output of the previous block.
     crone::SoftcutClient& sc = crone::softcut();
     sc.source[crone::SoftcutClient::SourceAdc][0] = g_cut_sink[0];
     sc.source[crone::SoftcutClient::SourceAdc][1] = g_cut_sink[1];
@@ -45,6 +44,7 @@ void mixer_process(const float* const* in, float* const* out, int frames) noexce
     using M = crone::MixerClient;
     m.source[M::SourceAdc][0] = in[0];
     m.source[M::SourceAdc][1] = in[1];
+    // Softcut's output of the previous block (see above).
     m.source[M::SourceCut][0] = g_cut_out[0];
     m.source[M::SourceCut][1] = g_cut_out[1];
     m.source[M::SourceExt][0] = g_zero[0];
@@ -64,8 +64,8 @@ void mixer_process(const float* const* in, float* const* out, int frames) noexce
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunknown-warning-option"
 #pragma clang diagnostic ignored "-Wfunction-effects"
-    sc.process(static_cast<size_t>(frames));
     m.process(static_cast<size_t>(frames));
+    sc.process(static_cast<size_t>(frames));
 #pragma clang diagnostic pop
 }
 

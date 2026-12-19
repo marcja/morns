@@ -101,6 +101,12 @@ mk rate2 2 0 ""
 # right. At 1.2 s buffer 1 is copied to buffer 2, then buffer 1 is cleared.
 mk clear_copy 1 -1 "softcut.buffer(3, 2) softcut.level(3, 1) softcut.pan(3, 1) softcut.loop_end(3, 1) softcut.loop(3, 1) softcut.play(3, 1) clock.run(function() clock.sleep(1.2) softcut.buffer_copy_mono(1, 2, 0, 0, 1) softcut.buffer_clear_channel(1) end)"
 
+# copy_end: voice 3 records the input into buffer 2 once over [348.6, 349.5]
+# s, near the end of the 349.525 s buffer. At 1.6 s, 100 s of buffer 2 from
+# 348.8 s are copied to buffer 1 at 0: only the 0.725 s left in buffer 2 may
+# be copied, so buffer 1 keeps its own recording after 0.725 s.
+mk copy_end 1 0 "softcut.buffer(3, 2) softcut.level_input_cut(1, 3, 1) softcut.rec_level(3, 1) softcut.pre_level(3, 0) softcut.loop_start(3, 348.6) softcut.loop_end(3, 349.5) softcut.loop(3, 0) softcut.position(3, 348.6) softcut.play(3, 0) softcut.rec(3, 1) clock.run(function() clock.sleep(1.6) softcut.buffer_copy_mono(2, 1, 348.8, 0, 100) end)"
+
 # run <name> <seconds> [more args]: sets rc.
 run() {
   n=$1 d=$2
@@ -181,6 +187,11 @@ elif mode == "freq":
             t.append(n - 1 + o[n - 1] / (o[n - 1] - o[n]))
     s["freq"] = (len(t) - 1) / 2.0 / ((t[-1] - t[0]) / R) if len(t) > 2 else 0.0
     s["level"] = db(rms(o))
+elif mode == "copy_end":
+    # Voice 2's third pass (2-3 s) plays buffer 1 after the copy: the copied
+    # part, then buffer 1's own recording.
+    s["copied"] = db(rms(win(0, 2.1, 2.6)))
+    s["kept"] = db(rms(win(0, 2.78, 2.95)))
 else:  # clear_copy
     s["l_before"] = db(rms(win(0, 1.05, 1.15)))
     s["r_before"] = db(max([abs(x) for x in win(1, 0.1, 1.15)] or [0.0]))
@@ -213,6 +224,13 @@ analyse() {
 
 # 1. Rate 1: the playback nulls against the input delayed by the measured
 # offset (about 1 s, the loop length) to <= -60 dBFS, with signal present.
+# The gain is -1.427 dB +/- 0.1: the centre pan's cos(pi/4) (-3.010 dB) times
+# the 1.2 gain of softcut's record path (SoftClip, +1.584 dB).
+# The offset is 47746 frames +/- 2. A steady sine fixes a lag only modulo
+# its 48-frame period, and the search returns the smallest matching lag from
+# 1 s - 300 frames, so 47746 is not a latency: it pins the alignment of
+# record and playback (rec offset, the one-block softcut -> mixer edge and
+# when the voices start), and a change to any of them moves it.
 run rate1 2.5 --fast
 analyse rate1 null 120000
 if [ -n "$st" ]; then
@@ -220,6 +238,10 @@ if [ -n "$st" ]; then
   l=$(get "$st" level)
   ok "$l > -25" || err "rate 1: playback level $l dBFS, want the recording (> -25)"
   ok "$r <= -60" || err "rate 1: null residual $r dBFS, want <= -60"
+  o=$(get "$st" offset)
+  ok "abs($o - 47746) <= 2" || err "rate 1: offset $o frames, want 47746 +/- 2"
+  g=$(get "$st" gain)
+  ok "abs($g + 1.427) <= 0.1" || err "rate 1: gain $g dB, want -1.427 +/- 0.1"
 fi
 
 # 2. Rate 2: the 1 kHz recording plays back at 2 kHz +/- 1%.
@@ -248,6 +270,18 @@ if [ -n "$st" ]; then
   ok "$v <= -100" || err "clear/copy: buffer 1 after the clear peaks at $v dBFS, want silence (<= -100)"
   v=$(get "$st" r_after)
   ok "$v > -25" || err "clear/copy: buffer 2 after the copy at $v dBFS, want the recording (> -25)"
+fi
+
+# 4. A copy that asks for more than the source holds is cut at the source's
+# end: the engine survives it and buffer 1 keeps its recording past the
+# copied 0.725 s.
+run copy_end 3.2
+analyse copy_end copy_end 153600
+if [ -n "$st" ]; then
+  v=$(get "$st" copied)
+  ok "$v > -25" || err "copy at the end: copied part at $v dBFS, want the recording (> -25)"
+  v=$(get "$st" kept)
+  ok "$v > -25" || err "copy at the end: buffer 1 after 0.725 s at $v dBFS, want its recording kept (> -25)"
 fi
 
 if [ $fail = 0 ]; then echo "softcut: PASS"; else exit 1; fi
