@@ -1,0 +1,10 @@
+{
+  "ticket": 109,
+  "time": "2026-12-19T05:21:13Z",
+  "start": "2026-12-19T04:34:27Z",
+  "end": "2026-12-19T05:21:13Z",
+  "outcome": "merged",
+  "pr": 133,
+  "rework": 1,
+  "notes": "M0 retro. PRs #133 (172+/0-, 5 commits, merged 05:21Z) and #132 (owner-path merge, 50+/2-, 1 commit, merged 04:50Z). Review: one round CHANGES NEEDED, then CLEAN. Models: Sonnet implementer, Opus reviewer. Tokens not recorded."
+}
