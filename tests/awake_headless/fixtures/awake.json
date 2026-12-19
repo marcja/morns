@@ -1,0 +1,16 @@
+{
+  "format": "morns-inputs/1",
+  "sample_rate": 48000,
+  "duration_frames": 288000,
+  "events": [
+    { "frame": 24000, "type": "enc", "n": 2, "d": 2 },
+    { "frame": 36000, "type": "enc", "n": 3, "d": 2 },
+    { "frame": 48000, "type": "key", "n": 2, "z": 1 },
+    { "frame": 52000, "type": "key", "n": 2, "z": 0 },
+    { "frame": 72000, "type": "midi", "data": [144, 60, 100] },
+    { "frame": 84000, "type": "midi", "data": [128, 60, 0] },
+    { "frame": 96000, "type": "grid", "x": 1, "y": 1, "z": 1 },
+    { "frame": 100000, "type": "grid", "x": 1, "y": 1, "z": 0 },
+    { "frame": 144000, "type": "screen" }
+  ]
+}
