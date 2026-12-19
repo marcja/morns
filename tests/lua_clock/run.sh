@@ -177,6 +177,8 @@ read -r _ lo hi <<<"${line:-x 0 0}"
 [ -n "$line" ] && [ "$lo" -ge 95 ] || err "32 metros at 10 ms: min ticks in 1 s '${lo}', want >= 95"
 echo "lua_clock: 32 metros at 10 ms: $lo..$hi ticks in 1 s"
 /usr/bin/grep '^METRO32-WORST ' "$tmp/m32.out" | sed 's/^/lua_clock: /'
+# Diagnostics (#153): ticks the metro thread posted late, and a failed policy.
+/usr/bin/grep -h '^metro:' "$tmp/mstop.err" "$tmp/m32.err" | head -5 | sed 's/^/lua_clock: /'
 
 # (e) --fast gates clocks but not metros yet: a metro started under --fast
 # logs one fast-metro-unsupported compat record.
