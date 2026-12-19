@@ -15,6 +15,8 @@
 // grid.jsonl; there is no virtual MIDI device until M4 (ticket #122).
 // After post-startup, --script loads only once startup is ready
 // (EVENT_STARTUP_READY_OK; ticket #113), as norns loads its last script then.
+// A startup that can never become ready (a Lua error before start_audio, or
+// no ready event within 30 s) exits 1 instead of waiting forever (#165).
 // The screen:morns io type is the display: it goes on the io queue before
 // config_init, writes <out>/png/<frame>.png every --png-every ms and
 // <out>/screen-final.png at exit (ticket #113, platform/screen_morns.h); the
@@ -173,15 +175,23 @@ static int quit_status(void) {
 // --duration shorter than the boot) does not cut the wait short: the caller
 // then skips the script, and nothing else draws while the screen io is torn
 // down.
-static void wait_startup_ready(void) {
+// hello.c's own timeout is wall-clock (2400 ticks of 5 ms, then a fade-out);
+// this backstop ends the wait if no ready event ever comes (#165).
+#define MORNS_STARTUP_WAIT_MAX_S 30.0
+
+// Returns 0 once ready (ok or timeout), -1 if the backstop ran out.
+static int wait_startup_ready(void) {
+    const double deadline = monotonic_seconds() + MORNS_STARTUP_WAIT_MAX_S;
     for (;;) {
         event_handle_pending();
         int ready = w_morns_startup_ready();
         if (ready) {
             if (ready == 2)
                 fprintf(stderr, "morns-engine: startup timed out\n");
-            return;
+            return 0;
         }
+        if (monotonic_seconds() > deadline)
+            return -1;
         struct timespec ts = {0, 1000000}; // 1 ms
         nanosleep(&ts, NULL);
     }
@@ -356,7 +366,20 @@ int main(int argc, char** argv) {
     // answers /ready at once, the boot animation (hello.c) fades out and
     // posts EVENT_STARTUP_READY_OK; the overlay's startup_status.ok does not
     // resume a saved script (#113). hello.c's 12 s timeout bounds the wait.
-    wait_startup_ready();
+    // A Lua error in startup before _norns.start_audio() means the boot
+    // animation never runs and startup never becomes ready (#165): fail now.
+    if (!w_morns_audio_started()) {
+        fprintf(stderr, "morns-engine: startup failed before _norns.start_audio() (see the Lua "
+                        "error above); %s not loaded\n",
+                cli.script);
+        return 1;
+    }
+    if (wait_startup_ready()) {
+        fprintf(stderr,
+                "morns-engine: startup failed: not ready after %.0f s; %s not loaded\n",
+                MORNS_STARTUP_WAIT_MAX_S, cli.script);
+        return 1;
+    }
     if (quit) {
         // Ended before startup was ready: the script did not run (exit 3, or
         // 128 + the signal); screen-final.png is the blank screen the boot

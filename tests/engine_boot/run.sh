@@ -134,4 +134,50 @@ else
     err "--exit-after 0.2 exited after ${elapsed}s, want >= 0.2"
 fi
 
+# timed <name> <limit> <args...>: run the engine with a watchdog that kills
+# it after <limit> s; sets rc, out, errout and killed (1 if it was killed).
+timed() {
+  n=$1 limit=$2; shift 2
+  rm -f "$tmp/$n.killed"
+  "$bin" --headless "$@" >"$tmp/$n.out" 2>"$tmp/$n.err" </dev/null &
+  pid=$!
+  ( sleep "$limit"; kill -9 "$pid" 2>/dev/null && touch "$tmp/$n.killed" ) >/dev/null 2>&1 &
+  dog=$!
+  wait "$pid"; rc=$?
+  pkill -P "$dog" sleep 2>/dev/null; kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+  killed=0; [ -e "$tmp/$n.killed" ] && killed=1
+  out=$(cat "$tmp/$n.out"); errout=$(cat "$tmp/$n.err")
+}
+
+# #165: a bare --root (a new directory: home_init creates all of it) with
+# --fast --duration 4 exits 0 within 30 s wall time.
+timed bare 30 --root "$tmp/bare-new" --script "$fx/init_ok.lua" --duration 4 --fast --out "$tmp/obare"
+if [ "$killed" = 1 ]; then
+  err "(#165) bare --root --fast --duration 4 did not exit within 30 s"
+else
+  [ "$rc" = 0 ] || err "(#165) bare --root exit $rc, want 0; stderr: $(tail -5 "$tmp/bare.err")"
+fi
+
+# #165: a Lua error in startup before _norns.start_audio() means the boot
+# animation never starts, so startup never becomes ready. The run must end
+# (nonzero, with a clear error) within 30 s rather than wait forever. The
+# root's own norns/lua (kept by home_init) is the vendored tree with a
+# core/startup.lua that fails, as in friction f-20261219-9695.
+mkdir -p "$tmp/rf/norns/lua/core"
+for e in "$repo"/third_party/norns/lua/*; do
+  [ "$(basename "$e")" = core ] || ln -s "$e" "$tmp/rf/norns/lua/"
+done
+for e in "$repo"/third_party/norns/lua/core/*; do
+  [ "$(basename "$e")" = startup.lua ] || ln -s "$e" "$tmp/rf/norns/lua/core/"
+done
+printf 'local missing\nmissing()\n' >"$tmp/rf/norns/lua/core/startup.lua"
+timed sf 30 --root "$tmp/rf" --script "$fx/init_ok.lua" --duration 4 --fast --out "$tmp/osf"
+if [ "$killed" = 1 ]; then
+  err "(#165) a failed startup with --duration 4 --fast did not exit within 30 s"
+else
+  [ "$rc" != 0 ] || err "(#165) failed startup exit 0, want nonzero"
+  case $errout in *"startup failed"*) ;; *) err "(#165) stderr lacks 'startup failed': $(tail -5 "$tmp/sf.err")" ;; esac
+  case $out in *FIXTURE-INIT*) err "(#165) the script ran after a failed startup" ;; esac
+fi
+
 if [ $fail = 0 ]; then echo "engine_boot: PASS"; else exit 1; fi

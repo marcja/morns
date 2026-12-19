@@ -3423,7 +3423,15 @@ int _set_comp_param(lua_State* l) {
     return 0;
 }
 
+// morns: set by _start_audio (#165).
+static int morns_audio_started;
+
+int w_morns_audio_started(void) {
+    return morns_audio_started;
+}
+
 int _start_audio(lua_State* l) {
+    morns_audio_started = 1;
     norns_hello_start();
     return 0;
 }

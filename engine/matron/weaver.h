@@ -23,6 +23,10 @@ extern int w_morns_init_status(void);
 // morns: 0 while startup is pending, 1 once _norns.startup_status.ok has run,
 // 2 after the startup timeout (main thread only; #113).
 extern int w_morns_startup_ready(void);
+// morns: 1 once Lua has called _norns.start_audio(), which starts the boot
+// animation that posts the startup-ready event; 0 if startup failed before
+// it, so startup can never become ready (#165).
+extern int w_morns_audio_started(void);
 
 // compile and execute a complete chunk of lua
 // this blocks execution and access the VM directly;
