@@ -189,6 +189,20 @@ read -r _ lo hi <<<"${line:-x 0 0}"
 [ -n "$line" ] && [ "$lo" -ge 95 ] || err "32 metros at 10 ms: min ticks in 1 s '${lo}', want >= 95"
 echo "lua_clock: 32 metros at 10 ms: $lo..$hi ticks in 1 s"
 /usr/bin/grep '^METRO32-WORST ' "$tmp/m32.out" | sed 's/^/lua_clock: /'
+# (d2) time = 0 is clamped to 1 ms: the zero-period metro ticks at most about
+# 1000/s, and a 100 ms metro beside it still ticks on time (<= 30 ms late).
+run mzero metro_zero 1.5
+line=$(/usr/bin/grep '^METRO-ZERO ' "$tmp/mzero.out")
+zres=$(echo "${line:-x 0 0 999}" | python3 -I -c "
+import sys
+_, zn, bn, worst = sys.stdin.read().split()
+zn, bn, worst = int(zn), int(bn), float(worst)
+print('OK' if 0 < zn <= 1100 and bn >= 8 and worst <= 30 else 'BAD', zn, bn, worst)")
+case "$zres" in OK*) ;; *) err "metro time=0: '$zres' (want zero-metro ticks 1..1100, >= 8 ticks of the 100 ms metro, <= 30 ms late)";; esac
+echo "lua_clock: metro time=0: zero-metro/100ms-metro ticks, worst late ms: ${zres#* }"
+
+# Diagnostics (#153): ticks the metro thread posted late, and a failed policy.
+/usr/bin/grep -h '^metro:' "$tmp/mstop.err" "$tmp/m32.err" | head -5 | sed 's/^/lua_clock: /'
 
 # (e) --fast gates clocks but not metros yet: a metro started under --fast
 # logs one fast-metro-unsupported compat record.
