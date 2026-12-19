@@ -8,11 +8,18 @@
 //   for up to 70 ms, so ticks arrived after their window. The thread sleeps to
 //   the earliest deadline on a cancellable sleeper
 //   (platform/cancellable_sleep.h) and posts every tick due by then; a late
-//   wake posts the missed ticks at once, as upstream's absolute deadlines do.
+//   wake posts the missed ticks at once, as upstream's absolute deadlines do,
+//   unless the metro is more than 1 s behind (a stall or system sleep): then
+//   its deadline resyncs to now instead of catching up tick by tick.
+// - A period under 1 ms (time = 0 or below) is clamped to 1 ms, so a bad
+//   period cannot spin the thread while it holds the lock (at most ~1000
+//   ticks/s per metro).
+// - Late ticks are logged at most once per pass, after the lock is released.
 // - The sleeper's lock guards every metro. Ticks are posted under it, and
 //   metro_stop marks the metro stopped under it, so no tick is posted after
-//   metro_stop returns. metro_start, metro_stop and metro_set_time wake the
-//   thread to re-plan.
+//   metro_stop returns. metro_start and metro_stop wake the thread to
+//   re-plan; metro_set_time does not (the new period applies from the next
+//   deadline on, as upstream).
 // - Deadlines count from the metro_start call.
 // - Under --fast, metros stay on wall time while the counter runs free: the
 //   first start of a script metro (not the core menu/screen ones) logs a
@@ -48,6 +55,17 @@
 #define METRO_MAX_CATCHUP 1000
 // morns: a tick posted this late is logged (diagnostics).
 #define METRO_LATE_LOG_NS 20000000u
+// morns: a metro more than this far behind resyncs its deadline to now.
+#define METRO_RESYNC_NS 1000000000u
+// morns: shortest period; time <= 0 would otherwise make the delta 0.
+#define METRO_MIN_DELTA_NS 1000000u
+
+// morns: late ticks seen in one pass of the metro thread.
+struct metro_late {
+    unsigned count;
+    uint64_t worst; // nsec
+    int idx;        // metro with the worst lateness
+};
 
 enum { METRO_STATUS_RUNNING, METRO_STATUS_STOPPED };
 
@@ -74,6 +92,7 @@ static pthread_t metro_tid;
 static void* metro_thread_loop(void* p);
 static void metro_bang(struct metro* t);
 static void metro_reset(struct metro* t, int stage);
+static uint64_t metro_delta(double seconds);
 
 //------------------------
 //---- extern definitions
@@ -107,7 +126,7 @@ void metro_start(int idx, double seconds, int count, int stage) {
         if (seconds > 0.0) {
             t->seconds = seconds;
         }
-        t->delta = (uint64_t)(t->seconds * 1000000000.0);
+        t->delta = metro_delta(t->seconds);
         t->count = count;
         t->idx = idx;
         metro_reset(t, stage);
@@ -140,13 +159,24 @@ void metro_set_time(int idx, float sec) {
         // As upstream: the new period applies from the next deadline on.
         pthread_mutex_lock(&metro_sleeper.lock);
         metros[idx].seconds = sec;
-        metros[idx].delta = (uint64_t)(sec * 1000000000.0);
+        metros[idx].delta = metro_delta(sec);
         pthread_mutex_unlock(&metro_sleeper.lock);
     }
 }
 
 //------------------------
 //---- static definitions
+
+// morns: period in nsec, at least METRO_MIN_DELTA_NS (also for NaN).
+static uint64_t metro_delta(double seconds) {
+    if (!(seconds * 1e9 >= (double)METRO_MIN_DELTA_NS)) {
+        return METRO_MIN_DELTA_NS;
+    }
+    if (seconds > 1e9) {
+        seconds = 1e9;
+    }
+    return (uint64_t)(seconds * 1000000000.0);
+}
 
 // morns: called with the metros' lock held.
 static void metro_reset(struct metro* t, int stage) {
@@ -159,7 +189,7 @@ static void metro_reset(struct metro* t, int stage) {
 
 // morns: posts the ticks of `t` due by `now`; returns its next deadline, or
 // UINT64_MAX once it has stopped. Called with the metros' lock held.
-static uint64_t metro_service(struct metro* t, uint64_t now) {
+static uint64_t metro_service(struct metro* t, uint64_t now, struct metro_late* late) {
     for (int n = 0; t->status == METRO_STATUS_RUNNING && t->time <= now; n++) {
         if (n == METRO_MAX_CATCHUP) {
             return now; // the rest on the next pass
@@ -168,9 +198,16 @@ static uint64_t metro_service(struct metro* t, uint64_t now) {
             t->status = METRO_STATUS_STOPPED;
             break;
         }
-        if (now - t->time > METRO_LATE_LOG_NS) {
-            fprintf(stderr, "metro: metro %d tick %llu posted %.1f ms late\n", t->idx + 1,
-                    (unsigned long long)t->stage + 1, (double)(now - t->time) * 1e-6);
+        const uint64_t behind = now - t->time;
+        if (behind > METRO_LATE_LOG_NS) {
+            late->count++;
+            if (behind > late->worst) {
+                late->worst = behind;
+                late->idx = t->idx;
+            }
+        }
+        if (behind > METRO_RESYNC_NS) {
+            t->time = now; // too far behind: skip the missed ticks
         }
         metro_bang(t);
         t->stage += 1;
@@ -182,21 +219,26 @@ static uint64_t metro_service(struct metro* t, uint64_t now) {
 static void* metro_thread_loop(void* p) {
     (void)p;
     // morns: timer priority, so ticks are posted on time on a loaded machine.
-    if (morns_thread_set_timer_priority() != 0) {
+    if (morns_thread_set_timer_priority(500, 2000) != 0) {
         fprintf(stderr, "metro: timer priority not set; running at normal priority\n");
     }
     pthread_mutex_lock(&metro_sleeper.lock);
     while (true) {
         const uint64_t now = morns_monotonic_ns();
         uint64_t next = now + 1000000000u; // nothing running: re-check in 1 s
+        struct metro_late late = {0, 0, 0};
         for (int i = 0; i < MAX_NUM_METROS_OK; i++) {
-            const uint64_t t = metro_service(&metros[i], now);
+            const uint64_t t = metro_service(&metros[i], now, &late);
             if (t < next) {
                 next = t;
             }
         }
         const uint64_t gen = metro_sleeper.gen;
         pthread_mutex_unlock(&metro_sleeper.lock);
+        if (late.count > 0) { // one line per pass, outside the lock
+            fprintf(stderr, "metro: %u tick(s) posted late, worst %.1f ms (metro %d)\n", late.count,
+                    (double)late.worst * 1e-6, late.idx + 1);
+        }
         morns_sleep_until(&metro_sleeper, gen, next);
         pthread_mutex_lock(&metro_sleeper.lock);
     }

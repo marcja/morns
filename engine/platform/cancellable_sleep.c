@@ -72,17 +72,17 @@ uint64_t morns_sleeper_cancel(morns_sleeper* s) {
     return g;
 }
 
-int morns_thread_set_timer_priority(void) {
+int morns_thread_set_timer_priority(unsigned computation_us, unsigned constraint_us) {
 #ifdef __APPLE__
     mach_timebase_info_data_t tb;
     mach_timebase_info(&tb);
-    // Aperiodic: up to 0.5 ms of work (a metro pass may post dozens of
-    // ticks), done within 2 ms of waking.
+    // Aperiodic: up to computation_us of work, done within constraint_us of
+    // waking.
     const uint64_t us = 1000u * tb.denom / tb.numer; // mach ticks per microsecond
     thread_time_constraint_policy_data_t p = {
         .period = 0,
-        .computation = (uint32_t)(500 * us),
-        .constraint = (uint32_t)(2000 * us),
+        .computation = (uint32_t)(computation_us * us),
+        .constraint = (uint32_t)(constraint_us * us),
         .preemptible = 1,
     };
     kern_return_t kr =
@@ -90,6 +90,8 @@ int morns_thread_set_timer_priority(void) {
                           (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
     return kr == KERN_SUCCESS ? 0 : -1;
 #else
+    (void)computation_us;
+    (void)constraint_us;
     return -1;
 #endif
 }

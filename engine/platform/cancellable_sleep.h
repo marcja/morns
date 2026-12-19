@@ -43,9 +43,10 @@ uint64_t morns_sleeper_cancel_locked(morns_sleeper* s);
 
 // Gives the calling thread time-constraint (real-time) scheduling, for a
 // timer thread that must wake within one audio block even on a loaded
-// machine (the clock scheduler, the metro thread). Its work per wake must stay short. Returns
+// machine (the clock scheduler, the metro thread). Each wake may use up to
+// computation_us of CPU and must finish within constraint_us of waking. Returns
 // 0, or -1 if the policy could not be set (the thread keeps running).
-int morns_thread_set_timer_priority(void);
+int morns_thread_set_timer_priority(unsigned computation_us, unsigned constraint_us);
 
 #ifdef __cplusplus
 }
