@@ -114,14 +114,16 @@ void morns_time_source_set_paced_hold(morns_paced_hold hold) {
 // Paced: holds the block starting at `frames` while the paced hold reports an
 // event due at the counter and not yet handed on (#160). Waits in 20 us
 // sleeps, not a spin, to stay inside the thread's computation budget; at most
-// one block period.
+// 20 ms, since on the CI VM a signalled timer-priority thread sat 5 ms before
+// it ran. The counter falls behind the wall clock meanwhile and catches up.
+#define PACED_HOLD_MAX_FRAMES (MORNS_AUDIO_RATE / 50)
 static void paced_hold(int64_t frames) {
     morns_paced_hold hold = atomic_load_explicit(&g_paced_hold, memory_order_acquire);
     if (!hold || !hold(frames))
         return;
     g_holds++;
     morns_time_source_signal_block();
-    const uint64_t give_up = mach_absolute_time() + frames_to_ticks(MORNS_AUDIO_BLOCK);
+    const uint64_t give_up = mach_absolute_time() + frames_to_ticks(PACED_HOLD_MAX_FRAMES);
     while (hold(frames)) {
         const uint64_t now = mach_absolute_time();
         if (now >= give_up) {
@@ -329,7 +331,7 @@ void morns_time_source_stop(void) {
     if (g_std_kr != KERN_SUCCESS)
         morns_log("audio: could not drop real-time policy before quitting (%d)", (int)g_std_kr);
     if (g_holds)
-        morns_log("audio: held %u paced block(s) for a due clock event; %u cut off after a block",
+        morns_log("audio: held %u paced block(s) for a due clock event; %u cut off after 20 ms",
                   g_holds, g_hold_timeouts);
     if (g_gate_stalls)
         morns_log("audio: --fast gave up waiting for a clock event %u time(s) (2 s each)",

@@ -51,7 +51,7 @@ int morns_time_source_add_fast_gate(morns_fast_gate gate);
 // The paced hold (ticket #160): before each paced block the driver asks the
 // hold whether an event is due at the counter (`frame`) and not yet handed
 // on; while it says yes the driver signals the block waiter and waits, at
-// most one block period. A late driver runs blocks back to back to catch up,
+// most 20 ms. A late driver runs blocks back to back to catch up,
 // faster than the clock scheduler can poll between them, so without the hold
 // an event due inside a catch-up burst is posted blocks late. The hold must
 // not block or take locks: it runs on the real-time driver thread.

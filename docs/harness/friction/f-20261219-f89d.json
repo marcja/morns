@@ -1,0 +1,11 @@
+{
+  "id": "f-20261219-f89d",
+  "ticket": 160,
+  "time": "2026-12-19T14:16:26Z",
+  "kind": "command-failed",
+  "what": "`cat docs/harness/ledger/l-20261219-9e84.json` failed: Exit code 1; cat: docs/harness/ledger/l-20261219-9e84.json: No such file or directory",
+  "cost": "0s run; retry cost unknown",
+  "cause": "not triaged (auto-captured by the PostToolUseFailure hook)",
+  "fix": "triage: rewrite cause/fix, or delete this entry if the failure was the code under work",
+  "notes": "auto: .claude/hooks/capture.py"
+}
