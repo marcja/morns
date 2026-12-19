@@ -31,6 +31,7 @@ Read the log file named in a failure before rerunning with more output.
 | Command | Use it to |
 |---|---|
 | `just worktree-init` | First thing in a new worktree: init submodules, borrowing objects from the main checkout |
+| `just worktree-remove <dir>` | Remove a worktree safely (never `git submodule deinit` in one) |
 | `just build [target]` | Configure once, then build incrementally |
 | `just test [name]` | Run `tests/<name>/` (or all tests except fixtures) |
 | `just why <test>` | Rerun one failing test verbosely; prints the 40 most relevant lines |
@@ -71,7 +72,7 @@ ticket lists and treat them as closed. Decisions #17–#20 are ADRs 0021–0024 
 pipelined bridge option, `_norns.platform()` value, the norns home path model with libc-level
 translation and bundled GNU tools, and the harness merge gate and push rule. Decisions #30 and #31
 are ADRs 0025 and 0026 (D25, D26): the Lua clock runs on the engine's sample counter with an idle
-ticker, and the Stop/SubagentStop done gate checks `just done`/`just blocked` markers. Decision #77 is ADR 0027 (D27): bench NOISY only when the limit is straddled. Decision #90 is ADR 0028 (D28): join the work interval, no per-wake start/finish.
+ticker, and the Stop/SubagentStop done gate checks `just done`/`just blocked` markers. Decision #77 is ADR 0027 (D27): bench NOISY only when the limit is straddled. Decision #90 is ADR 0028 (D28): join the work interval, no per-wake start/finish. Decision #134 is ADR 0033 (D33): the M1 WAV is the crone mix only. Decision #135 is ADR 0034 (D34): M1 no-engine compat pass rate at least 50%.
 
 ## Invariants (prose only)
 

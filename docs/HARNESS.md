@@ -60,6 +60,16 @@ Rules:
 - **Parallel work** uses one git worktree per ticket. Tickets that touch the same module are serialized through their blocking edges, which avoids merge fights. A new worktree needs its submodules: `just worktree-init` runs `git submodule update --init --recursive` with `--reference` to the main checkout, so SuperCollider isn't cloned again per worktree.
 - **Definition of done**: the "done when" command passes; `just check` passes (portable subset off the Mac, full in CI); new behavior has a test; `just done <ticket>` has recorded it (§6); friction is logged; an ADR exists if a decision was made. The coordinator writes the ledger entry (§1).
 
+### 4.1 Coordinator practices (M0 retro, `docs/harness/retros/M0.md`)
+
+- **Unique scratch names.** Subagents share the session scratchpad. Briefs name every scratch file with the ticket number (`pr-<n>.md`, `pr-<n>-owner.md`, `notes-<n>.md`), never `pr.md`. Our scripts use `mktemp`, never a fixed scratch name.
+- **Merging.** The repo requires branches to be up to date before merge, so each merge turns the next open PR BEHIND and costs a CI rerun. The coordinator merges in a batch: update the branches once, wait for green, then merge in order without `update-branch` in between. While an owner PR with Marc's auto-merge is waiting, the coordinator doesn't merge or update anything else. A merge queue (a repo setting) would remove the churn; that is Marc's call.
+- **Decision requests cite only reproducible data.** Each number comes with the command that prints it and the label the tool prints (the form has an "Evidence and reproducing command" field). If the code can't produce the measurement (no such bench mode), say so, or build the mode first. The coordinator sends the data to an adversarial review before filing.
+- **Done-when runs under `bash -e`**, which ignores a bare `! cmd`. Write `! cmd || exit 1`.
+- **Bench baselines need an idle machine** (1-minute load below about 1). Concurrent agent sessions make p99 move 3-4x. `bench --record-baseline` marks the file `"provisional": true` itself when the 1-minute load is 1.0 or more, and records the load; a provisional baseline doesn't gate. Re-record it in a dedicated session with no other agents (or on a CI runner) before the milestone exit, drop the marker, and say so in the ledger entry.
+- **Usage-limit stalls.** A weekly or session limit kills running subagents and stalls the pipeline until the reset. Re-verification and routine review passes use Sonnet; Opus is for design and adversarial review. Bench runs inside a review use `--runs 1`. A stalled or killed agent is resumed with SendMessage (its context is kept), not respawned cold.
+- **Removing a worktree:** `just worktree-remove <dir>`. Never `git submodule deinit` in a linked worktree: it clears `submodule.*` in the shared `.git/config`.
+
 ## 5. Feedback loop: commands agents run
 
 One task runner (`just`) with recipes designed for agents:
