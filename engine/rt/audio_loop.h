@@ -1,6 +1,7 @@
 // engine/rt/audio_loop.h: the engine's per-block audio process (ticket #111).
-// Each call runs one 64-frame stereo block at 48 kHz (ADR 0005): it clears the
-// output, calls the registered block hooks in order, pushes the output into a
+// Each call runs one 64-frame stereo block at 48 kHz (ADR 0005): it fills the
+// input from --in-wav, runs the crone mixer into the output (#119,
+// rt/mixer_process.h), calls the registered block hooks in order, pushes the output into a
 // preallocated SPSC ring and advances the 48 kHz sample counter that the Lua
 // clock reads (ADR 0025).
 // Belongs here: the block process, the hook list, the sample counter, the
@@ -67,6 +68,17 @@ size_t morns_audio_ring_available(void) MORNS_RT_NONBLOCKING;
 // returns how many. One consumer thread.
 size_t morns_audio_ring_read(float* dst, size_t max_frames) MORNS_RT_NONBLOCKING;
 
+// --in-wav (ticket #119): planar stereo input of `frames` frames, the ADC
+// input of the mixer. Frame 0 plays at the counter frame given to
+// morns_audio_loop_set_input_start (none until then); silence before it and
+// after the last frame, no looping. set_input: no driver running; the
+// buffers stay owned by the caller and must outlive the driver.
+void morns_audio_loop_set_input(const float* left, const float* right,
+                                int64_t frames) MORNS_RT_NONBLOCKING;
+// The counter frame of input frame 0. Any thread, before or while the
+// driver runs (a block that has started keeps the old value).
+void morns_audio_loop_set_input_start(int64_t frame) MORNS_RT_NONBLOCKING;
+
 // Frames dropped because the ring was full when a block was pushed.
 uint64_t morns_audio_ring_dropped(void) MORNS_RT_NONBLOCKING;
 
@@ -85,12 +97,14 @@ bool morns_audio_loop_add_hook(morns_block_hook_c hook, void* ctx) MORNS_RT_NONB
 namespace morns::rt {
 
 // One block as the hooks see it. `out` holds MORNS_AUDIO_CHANNELS
-// non-interleaved channels of MORNS_AUDIO_BLOCK floats, cleared to zero before
-// the first hook; each hook adds to or replaces it. `frame` is the counter at
-// the block's first frame.
+// non-interleaved channels of MORNS_AUDIO_BLOCK floats, holding the crone
+// mixer's output before the first hook; each hook adds to or replaces it.
+// `in` is the block's input (--in-wav, else silence), read-only. `frame` is
+// the counter at the block's first frame.
 struct AudioBlock {
     int64_t frame;
     float* const* out;
+    const float* const* in;
 };
 
 // A block hook: called once per block on the audio thread, in registration

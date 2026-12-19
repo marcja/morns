@@ -5,22 +5,7 @@
 -- itself once startup is ready (engine/matron/main.c), so neither may load or
 -- clear a script. wifi.init (nmcli) is left out: there is no network manager.
 
--- The upstream file: the first core/startup on package.path that is not this one.
-local self = debug.getinfo(1, "S").source:gsub("^@", "")
-local upstream
-for template in package.path:gmatch("[^;]+") do
-  local f = template:gsub("%?", "core/startup")
-  if f ~= self then
-    local h = io.open(f, "r")
-    if h then
-      h:close()
-      upstream = f
-      break
-    end
-  end
-end
-assert(upstream, "morns: upstream core/startup.lua not found on package.path")
-dofile(upstream)
+require("morns/upstream")("core/startup")
 
 _norns.startup_status.ok = function()
   print("norns.startup_status.ok")

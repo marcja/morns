@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-31a8",
+  "ticket": 112,
+  "time": "2026-12-19T10:51:49Z",
+  "kind": "env",
+  "what": "CI VM timers overshoot by up to 2.3 ms even at time-constraint priority, so timing tests that pass locally fail on CI (#112, #114, #151)",
+  "cost": "~1.5 h of CI iterations on #112",
+  "cause": "Timed waits on the CI VM are imprecise; the counter also lags the wall clock by up to 1.33 ms",
+  "fix": "Wake near due events from the audio driver (block semaphore), not from timers; check new timing tests on CI before review"
+}

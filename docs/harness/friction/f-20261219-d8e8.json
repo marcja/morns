@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-d8e8",
+  "ticket": 117,
+  "time": "2026-12-19T13:52:01Z",
+  "kind": "docs",
+  "what": "Ticket file list omits tests/engine_boot/run.sh and docs/generated/norns-api-coverage.md, which a per-instance <root>/system.state and the platform stub removal force to change",
+  "cost": "one extra just check round (~5 min)",
+  "cause": "engine_boot asserts no new paths in the root; just gen tracks stubs.c",
+  "fix": "Ticket templates: list tests that assert on the root layout and docs/generated when stubs.c changes"
+}

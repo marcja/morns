@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-194a",
+  "ticket": 119,
+  "time": "2026-12-19T18:34:07Z",
+  "kind": "wrong-assumption",
+  "what": "tests/engine_audio asserted exact 0.0 peak; the crone mixer's default-on reverb (norns.state.mix.aux=2) adds Faust's 1e-20 anti-denormal offset, so idle output is ~6e-20",
+  "cost": "~15 min",
+  "cause": "silence was defined as bit-exact zero before any DSP existed",
+  "fix": "silence checks use <= -120 dBFS; #123/#131 should do the same"
+}

@@ -16,9 +16,9 @@ overrides the inferred status. Rules: `tools/gen/README.md`.
 
 | Kind | Count | Status |
 |---|---|---|
-| `_norns.*` functions | 173 | ported 80 · shimmed 0 · stubbed 93 · missing 0 |
+| `_norns.*` functions | 173 | ported 103 · shimmed 0 · stubbed 70 · missing 0 |
 | `_norns.*` callbacks | 43 | ported 43 · shimmed 0 · stubbed 0 · missing 0 |
-| Lua core modules | 94 | ported 0 · shimmed 1 · stubbed 0 · missing 93 |
+| Lua core modules | 94 | ported 0 · shimmed 6 · stubbed 0 · missing 88 |
 
 Survey: 28 of 350 catalog repos call `_norns.*` directly (listed at the end).
 The Survey column counts the catalog repos that mention that `_norns.` name in their Lua
@@ -31,24 +31,24 @@ C function line is its definition in `weaver.c`.
 
 | Function | Status | Section | Registered | C function | Lua callers | Survey |
 |---|---|---|---|---|---|---|
-| `_norns.level_adc` | stubbed | levels | :391 | `_set_level_adc` :2918 | `core/audio.lua` | 0 |
-| `_norns.level_dac` | stubbed | levels | :392 | `_set_level_dac` :2926 | `core/audio.lua` | 0 |
-| `_norns.level_ext` | stubbed | levels | :393 | `_set_level_ext` :2934 | `core/audio.lua` | 0 |
-| `_norns.level_tape` | stubbed | levels | :394 | `_set_level_tape` :2970 | `core/audio.lua` | 0 |
-| `_norns.level_monitor` | stubbed | levels | :395 | `_set_level_monitor` :2942 | `core/audio.lua` | 0 |
-| `_norns.monitor_mix_mono` | stubbed | levels | :397 | `_set_monitor_mix_mono` :2950 | `core/audio.lua` | 0 |
-| `_norns.monitor_mix_stereo` | stubbed | levels | :398 | `_set_monitor_mix_stereo` :2955 | `core/audio.lua` | 0 |
-| `_norns.rev_on` | stubbed | fx | :401 | `_set_rev_on` :3314 | `core/audio.lua` | 0 |
-| `_norns.rev_off` | stubbed | fx | :402 | `_set_rev_off` :3319 | `core/audio.lua` | 0 |
-| `_norns.rev_param` | stubbed | fx | :403 | `_set_rev_param` :3352 | `core/audio.lua` | 0 |
-| `_norns.level_ext_rev` | stubbed | fx | :404 | `_set_level_ext_rev` :3331 | `core/audio.lua` | 0 |
-| `_norns.level_rev_dac` | stubbed | fx | :405 | `_set_level_rev_dac` :3345 | `core/audio.lua` | 0 |
-| `_norns.level_monitor_rev` | stubbed | fx | :406 | `_set_level_monitor_rev` :3324 | `core/audio.lua` | 0 |
-| `_norns.level_tape_rev` | stubbed | fx | :407 | `_set_level_tape_rev` :3338 | `core/audio.lua` | 0 |
-| `_norns.comp_on` | stubbed | fx | :408 | `_set_comp_on` :3361 | `core/audio.lua` | 0 |
-| `_norns.comp_off` | stubbed | fx | :409 | `_set_comp_off` :3366 | `core/audio.lua` | 0 |
-| `_norns.comp_param` | stubbed | fx | :410 | `_set_comp_param` :3378 | `core/audio.lua` | 0 |
-| `_norns.comp_mix` | stubbed | fx | :411 | `_set_comp_mix` :3371 | `core/audio.lua` | 0 |
+| `_norns.level_adc` | ported | levels | :391 | `_set_level_adc` :2918 | `core/audio.lua` | 0 |
+| `_norns.level_dac` | ported | levels | :392 | `_set_level_dac` :2926 | `core/audio.lua` | 0 |
+| `_norns.level_ext` | ported | levels | :393 | `_set_level_ext` :2934 | `core/audio.lua` | 0 |
+| `_norns.level_tape` | ported | levels | :394 | `_set_level_tape` :2970 | `core/audio.lua` | 0 |
+| `_norns.level_monitor` | ported | levels | :395 | `_set_level_monitor` :2942 | `core/audio.lua` | 0 |
+| `_norns.monitor_mix_mono` | ported | levels | :397 | `_set_monitor_mix_mono` :2950 | `core/audio.lua` | 0 |
+| `_norns.monitor_mix_stereo` | ported | levels | :398 | `_set_monitor_mix_stereo` :2955 | `core/audio.lua` | 0 |
+| `_norns.rev_on` | ported | fx | :401 | `_set_rev_on` :3314 | `core/audio.lua` | 0 |
+| `_norns.rev_off` | ported | fx | :402 | `_set_rev_off` :3319 | `core/audio.lua` | 0 |
+| `_norns.rev_param` | ported | fx | :403 | `_set_rev_param` :3352 | `core/audio.lua` | 0 |
+| `_norns.level_ext_rev` | ported | fx | :404 | `_set_level_ext_rev` :3331 | `core/audio.lua` | 0 |
+| `_norns.level_rev_dac` | ported | fx | :405 | `_set_level_rev_dac` :3345 | `core/audio.lua` | 0 |
+| `_norns.level_monitor_rev` | ported | fx | :406 | `_set_level_monitor_rev` :3324 | `core/audio.lua` | 0 |
+| `_norns.level_tape_rev` | ported | fx | :407 | `_set_level_tape_rev` :3338 | `core/audio.lua` | 0 |
+| `_norns.comp_on` | ported | fx | :408 | `_set_comp_on` :3361 | `core/audio.lua` | 0 |
+| `_norns.comp_off` | ported | fx | :409 | `_set_comp_off` :3366 | `core/audio.lua` | 0 |
+| `_norns.comp_param` | ported | fx | :410 | `_set_comp_param` :3378 | `core/audio.lua` | 0 |
+| `_norns.comp_mix` | ported | fx | :411 | `_set_comp_mix` :3371 | `core/audio.lua` | 0 |
 | `_norns.tape_record_open` | stubbed | tape controls | :414 | `_tape_rec_open` :2978 | `core/audio.lua` | 0 |
 | `_norns.tape_record_start` | stubbed | tape controls | :415 | `_tape_rec_start` :2986 | `core/audio.lua` | 0 |
 | `_norns.tape_record_pause` | stubbed | tape controls | :416 | `_tape_rec_pause` :2991 | `core/audio.lua` | 0 |
@@ -64,11 +64,11 @@ C function line is its definition in `weaver.c`.
 | `_norns.poll_stop_cut_phase` | stubbed | polls | :428 | `_poll_stop_cut_phase` :3065 | `core/softcut.lua` | 0 |
 | `_norns.poll_start_tape` | stubbed | polls | :429 | `_poll_start_tape` :3070 | `core/startup.lua` | 0 |
 | `_norns.poll_stop_tape` | stubbed | polls | :430 | `_poll_stop_tape` :3076 | — | 0 |
-| `_norns.level_adc_cut` | stubbed | cut | :433 | `_set_level_adc_cut` :3090 | `core/audio.lua` | 0 |
-| `_norns.level_ext_cut` | stubbed | cut | :434 | `_set_level_ext_cut` :3097 | `core/audio.lua` | 0 |
-| `_norns.level_tape_cut` | stubbed | cut | :435 | `_set_level_tape_cut` :3104 | `core/audio.lua` | 0 |
-| `_norns.level_cut_rev` | stubbed | cut | :436 | `_set_level_cut_rev` :3111 | `core/audio.lua` | 0 |
-| `_norns.level_cut_master` | stubbed | cut | :437 | `_set_level_cut_master` :3118 | `core/audio.lua` | 0 |
+| `_norns.level_adc_cut` | ported | cut | :433 | `_set_level_adc_cut` :3090 | `core/audio.lua` | 0 |
+| `_norns.level_ext_cut` | ported | cut | :434 | `_set_level_ext_cut` :3097 | `core/audio.lua` | 0 |
+| `_norns.level_tape_cut` | ported | cut | :435 | `_set_level_tape_cut` :3104 | `core/audio.lua` | 0 |
+| `_norns.level_cut_rev` | ported | cut | :436 | `_set_level_cut_rev` :3111 | `core/audio.lua` | 0 |
+| `_norns.level_cut_master` | ported | cut | :437 | `_set_level_cut_master` :3118 | `core/audio.lua` | 0 |
 | `_norns.level_cut` | stubbed | cut | :438 | `_set_level_cut` :3125 | `core/softcut.lua` | 0 |
 | `_norns.level_cut_cut` | stubbed | cut | :439 | `_set_level_cut_cut` :3133 | `core/softcut.lua` | 0 |
 | `_norns.pan_cut` | stubbed | cut | :440 | `_set_pan_cut` :3142 | `core/softcut.lua` | 0 |
@@ -319,7 +319,7 @@ Under `third_party/norns/lua/core/`. Survey: repos that `require` the module, th
 | `core/controlspec` | missing | 211 | 2 (`require`) |
 | `core/crow` | missing | 241 | 0 (`require`), 114 (`crow`) |
 | `core/encoders` | missing | 122 | 0 (`require`) |
-| `core/engine` | missing | 131 | 1 (`require`) |
+| `core/engine` | shimmed | 131 | 1 (`require`) |
 | `core/gamepad` | missing | 498 | 0 (`require`) |
 | `core/grid` | missing | 292 | 0 (`require`), 143 (`grid`) |
 | `core/help` | missing | 16 | 0 (`require`) |
@@ -342,7 +342,7 @@ Under `third_party/norns/lua/core/`. Survey: repos that `require` the module, th
 | `core/serial` | missing | 320 | 0 (`require`) |
 | `core/softcut` | missing | 551 | 0 (`require`), 109 (`softcut`) |
 | `core/startup` | shimmed | 126 | 0 (`require`) |
-| `core/state` | missing | 174 | 0 (`require`) |
+| `core/state` | shimmed | 174 | 0 (`require`) |
 | `core/vport` | missing | 28 | 0 (`require`) |
 | `core/wifi` | missing | 361 | 0 (`require`) |
 | `core/crow/public` | missing | 265 | 0 (`require`) |
@@ -391,11 +391,11 @@ Under `third_party/norns/lua/core/`. Survey: repos that `require` the module, th
 | `core/menu/restart` | missing | 28 | 0 (`require`) |
 | `core/menu/select` | missing | 160 | 0 (`require`) |
 | `core/menu/settings` | missing | 95 | 0 (`require`) |
-| `core/menu/sleep` | missing | 44 | 0 (`require`) |
+| `core/menu/sleep` | shimmed | 44 | 0 (`require`) |
 | `core/menu/system` | missing | 42 | 0 (`require`) |
 | `core/menu/tape` | missing | 479 | 0 (`require`) |
-| `core/menu/update` | missing | 185 | 0 (`require`) |
-| `core/menu/wifi` | missing | 134 | 0 (`require`) |
+| `core/menu/update` | shimmed | 185 | 0 (`require`) |
+| `core/menu/wifi` | shimmed | 134 | 0 (`require`) |
 | `core/params/binary` | missing | 77 | 0 (`require`) |
 | `core/params/control` | missing | 139 | 1 (`require`) |
 | `core/params/file` | missing | 94 | 0 (`require`) |

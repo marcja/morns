@@ -13,8 +13,6 @@
 #include "clocks/clock_link.h"
 #include "clocks/clock_midi.h"
 #include "device.h"
-#include "event_types.h"
-#include "events.h"
 #include "hardware/input/inputs.h"
 #include "hardware/screen/ssd1322.h"
 #include "hello.h"
@@ -23,7 +21,6 @@
 #include "jack_client.h"
 #include "oracle.h"
 #include "osc.h"
-#include "platform.h"
 #include "snd_file.h"
 #include "stat.h"
 #include "system_cmd.h"
@@ -32,24 +29,6 @@
 #include "platform/log.h"
 
 #define STUB(name) morns_stub_once(name)
-
-// --- hardware/platform.h
-// ADR 0022: morns reports a new platform id, the next free one after CM4S.
-#define PLATFORM_MORNS ((platform_t)(PLATFORM_CM4S + 1))
-
-void init_platform(void) {}
-platform_t platform(void) {
-    return PLATFORM_MORNS;
-}
-const char* platform_name(void) {
-    return "morns";
-}
-bool platform_factory(void) {
-    return false;
-}
-bool platform_shield(void) {
-    return false;
-}
 
 // --- hardware/input/inputs.h
 // matronrc.lua adds the norns keys and encoders; on morns they are no-ops.
@@ -85,15 +64,6 @@ input_ops_t enc_gpio_ops = {
     .io_ops.destroy = io_noop_destroy,
     .poll = NULL,
 };
-
-// --- oracle.h (special cases)
-// No audio engine yet: loading any engine succeeds at once with no commands
-// or polls, as crone would report for the "None" engine.
-void o_load_engine(const char* name) {
-    (void)name;
-    STUB("o_load_engine");
-    event_post(event_data_new(EVENT_ENGINE_LOADED));
-}
 
 // --- snd_file.h
 struct snd_file_desc snd_file_inspect(const char* path) {
@@ -260,7 +230,8 @@ const char** jack_client_get_port_connections(const char* port_name) {
     return NULL;
 }
 
-// --- oracle.h
+// --- oracle.h (engine paths, o_init and o_deinit: platform/oracle_stub.c;
+// mixer paths: platform/oracle_mixer.c, #119)
 void o_cut_buffer_clear(void) {
     STUB("o_cut_buffer_clear");
 }
@@ -308,42 +279,6 @@ void o_cut_query_position(int i) {
 void o_cut_reset(void) {
     STUB("o_cut_reset");
 }
-void o_deinit(void) {
-    STUB("o_deinit");
-}
-void o_free_engine(void) {
-    STUB("o_free_engine");
-}
-const struct engine_command* o_get_commands(void) {
-    STUB("o_get_commands");
-    return NULL;
-}
-const char** o_get_engine_names(void) {
-    STUB("o_get_engine_names");
-    return NULL;
-}
-int o_get_num_commands(void) {
-    STUB("o_get_num_commands");
-    return 0;
-}
-int o_get_num_engines(void) {
-    STUB("o_get_num_engines");
-    return 0;
-}
-int o_get_num_polls(void) {
-    STUB("o_get_num_polls");
-    return 0;
-}
-const struct engine_poll* o_get_polls(void) {
-    STUB("o_get_polls");
-    return NULL;
-}
-void o_init(void) {
-    STUB("o_init");
-}
-void o_lock_descriptors(void) {
-    STUB("o_lock_descriptors");
-}
 void o_poll_start_cut_phase(void) {
     STUB("o_poll_start_cut_phase");
 }
@@ -368,35 +303,17 @@ void o_poll_stop_vu(void) {
 void o_query_startup(void) {
     norns_hello_ok();
 }
-void o_request_engine_report(void) {
-    STUB("o_request_engine_report");
-}
 void o_request_poll_value(int idx) {
     STUB("o_request_poll_value");
 }
 void o_restart_audio(void) {
     STUB("o_restart_audio");
 }
-void o_send_command(const char* name, lo_message msg) {
-    STUB("o_send_command");
-}
 void o_set_audio_pitch_off(void) {
     STUB("o_set_audio_pitch_off");
 }
 void o_set_audio_pitch_on(void) {
     STUB("o_set_audio_pitch_on");
-}
-void o_set_comp_mix(float level) {
-    STUB("o_set_comp_mix");
-}
-void o_set_comp_off(void) {
-    STUB("o_set_comp_off");
-}
-void o_set_comp_on(void) {
-    STUB("o_set_comp_on");
-}
-void o_set_comp_param(const char* name, float value) {
-    STUB("o_set_comp_param");
 }
 void o_set_cut_param(const char* name, int voice, float value) {
     STUB("o_set_cut_param");
@@ -407,62 +324,14 @@ void o_set_cut_param_ii(const char* name, int voice, int value) {
 void o_set_cut_param_iif(const char* name, int a, int b, float v) {
     STUB("o_set_cut_param_iif");
 }
-void o_set_level_adc(float level) {
-    STUB("o_set_level_adc");
-}
-void o_set_level_adc_cut(float value) {
-    STUB("o_set_level_adc_cut");
-}
 void o_set_level_cut(int index, float value) {
     STUB("o_set_level_cut");
 }
 void o_set_level_cut_cut(int src, int dest, float value) {
     STUB("o_set_level_cut_cut");
 }
-void o_set_level_cut_master(float value) {
-    STUB("o_set_level_cut_master");
-}
-void o_set_level_cut_rev(float value) {
-    STUB("o_set_level_cut_rev");
-}
-void o_set_level_dac(float level) {
-    STUB("o_set_level_dac");
-}
-void o_set_level_ext(float level) {
-    STUB("o_set_level_ext");
-}
-void o_set_level_ext_cut(float value) {
-    STUB("o_set_level_ext_cut");
-}
-void o_set_level_ext_rev(float value) {
-    STUB("o_set_level_ext_rev");
-}
 void o_set_level_input_cut(int src, int dst, float level) {
     STUB("o_set_level_input_cut");
-}
-void o_set_level_monitor(float level) {
-    STUB("o_set_level_monitor");
-}
-void o_set_level_monitor_rev(float value) {
-    STUB("o_set_level_monitor_rev");
-}
-void o_set_level_rev_dac(float value) {
-    STUB("o_set_level_rev_dac");
-}
-void o_set_level_tape(float level) {
-    STUB("o_set_level_tape");
-}
-void o_set_level_tape_cut(float value) {
-    STUB("o_set_level_tape_cut");
-}
-void o_set_level_tape_rev(float value) {
-    STUB("o_set_level_tape_rev");
-}
-void o_set_monitor_mix_mono(void) {
-    STUB("o_set_monitor_mix_mono");
-}
-void o_set_monitor_mix_stereo(void) {
-    STUB("o_set_monitor_mix_stereo");
 }
 void o_set_pan_cut(int index, float value) {
     STUB("o_set_pan_cut");
@@ -472,15 +341,6 @@ void o_set_poll_state(int idx, bool state) {
 }
 void o_set_poll_time(int idx, float dt) {
     STUB("o_set_poll_time");
-}
-void o_set_rev_off(void) {
-    STUB("o_set_rev_off");
-}
-void o_set_rev_on(void) {
-    STUB("o_set_rev_on");
-}
-void o_set_rev_param(const char* name, float value) {
-    STUB("o_set_rev_param");
 }
 void o_tape_play_loop(int enabled) {
     STUB("o_tape_play_loop");
@@ -508,9 +368,6 @@ void o_tape_rec_start(void) {
 }
 void o_tape_rec_stop(void) {
     STUB("o_tape_rec_stop");
-}
-void o_unlock_descriptors(void) {
-    STUB("o_unlock_descriptors");
 }
 
 // --- osc.h

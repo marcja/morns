@@ -4,6 +4,8 @@
 
 #include <atomic>
 
+#include "rt/mixer_process.h"
+
 namespace {
 
 constexpr int kBlock = MORNS_AUDIO_BLOCK;
@@ -39,6 +41,39 @@ void c_hook(void* ctx, const morns::rt::AudioBlock& block) noexcept [[clang::non
 // The block buffer the hooks see (non-interleaved).
 float g_buf[kCh][kBlock];
 float* const g_out[kCh] = {g_buf[0], g_buf[1]};
+
+// The block's input (--in-wav, ticket #119), and its source: planar stereo,
+// g_in_frames long, frame 0 at counter frame g_in_start.
+float g_inbuf[kCh][kBlock];
+const float* const g_in[kCh] = {g_inbuf[0], g_inbuf[1]};
+const float* g_in_src[kCh] = {nullptr, nullptr};
+int64_t g_in_frames = 0;
+std::atomic<int64_t> g_in_start{INT64_MAX};
+
+// Flush-to-zero (FPCR.FZ, bit 24) on the audio thread (#119): crone's Faust
+// effects are generated without denormal protection ("-ftz 0") and the
+// reverb's feedback tails decay into denormals. Set on the first block a
+// thread runs (and again after a driver handover to a new thread), never
+// cleared. FPCR is per thread: the Lua and other threads keep IEEE denormals.
+void ensure_flush_to_zero() noexcept [[clang::nonblocking]] {
+#if defined(__aarch64__)
+    constexpr uint64_t kFZ = 1ull << 24;
+    const uint64_t fpcr = __builtin_arm_rsr64("fpcr");
+    if (!(fpcr & kFZ))
+        __builtin_arm_wsr64("fpcr", fpcr | kFZ);
+#endif
+}
+
+void fill_input(int64_t frame) noexcept [[clang::nonblocking]] {
+    const int64_t start = g_in_start.load(std::memory_order_acquire);
+    for (int i = 0; i < kBlock; ++i) {
+        // pos < 0: before input frame 0 (or no start yet: INT64_MAX).
+        const int64_t pos = frame + i >= start ? frame + i - start : -1;
+        const bool on = pos >= 0 && pos < g_in_frames;
+        for (int c = 0; c < kCh; ++c)
+            g_inbuf[c][i] = on ? g_in_src[c][pos] : 0.0f;
+    }
+}
 
 // The sample counter (ADR 0025). Written by the driver, read by any thread.
 std::atomic<int64_t> g_frames{0};
@@ -92,10 +127,12 @@ int64_t morns_audio_loop_process(int frames) noexcept [[clang::nonblocking]] {
     if (frames > kBlock)
         frames = kBlock;
     const int64_t frame = g_frames.load(std::memory_order_relaxed);
-    for (int c = 0; c < kCh; ++c)
-        for (int i = 0; i < kBlock; ++i)
-            g_buf[c][i] = 0.0f;
-    const morns::rt::AudioBlock block{frame, g_out};
+    ensure_flush_to_zero();
+    fill_input(frame);
+    // The crone mixer writes the whole output block (#119).
+    // All 64 frames run, as they do through the hooks.
+    morns::rt::mixer_process(g_in, g_out, kBlock);
+    const morns::rt::AudioBlock block{frame, g_out, g_in};
     for (int h = 0; h < g_hook_count; ++h)
         g_hooks[h].fn(g_hooks[h].ctx, block);
     if (g_ring_enabled)
@@ -143,6 +180,18 @@ size_t morns_audio_ring_read(float* dst, size_t max_frames) noexcept [[clang::no
     }
     g_tail.store(tail + n, std::memory_order_release);
     return (size_t)n;
+}
+
+void morns_audio_loop_set_input(const float* left, const float* right, int64_t frames) noexcept
+    [[clang::nonblocking]] {
+    assert_driver_stopped();
+    g_in_src[0] = left;
+    g_in_src[1] = right;
+    g_in_frames = left && right && frames > 0 ? frames : 0;
+}
+
+void morns_audio_loop_set_input_start(int64_t frame) noexcept [[clang::nonblocking]] {
+    g_in_start.store(frame, std::memory_order_release);
 }
 
 uint64_t morns_audio_ring_dropped(void) noexcept [[clang::nonblocking]] {
