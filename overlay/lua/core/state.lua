@@ -5,22 +5,7 @@
 -- loads or clears a script: morns-engine loads its script itself. morns.lua
 -- calls resume when startup is ready, as upstream startup_status.ok did.
 
--- The upstream file: the first core/state on package.path that is not this one.
-local self = debug.getinfo(1, "S").source:gsub("^@", "")
-local upstream
-for template in package.path:gmatch("[^;]+") do
-  local f = template:gsub("%?", "core/state")
-  if f ~= self then
-    local h = io.open(f, "r")
-    if h then
-      h:close()
-      upstream = f
-      break
-    end
-  end
-end
-assert(upstream, "morns: upstream core/state.lua not found on package.path")
-local state = dofile(upstream)
+local state = require("morns/upstream")("core/state")
 
 -- Upstream reads and writes _path.data .. "system.state"; this directory
 -- takes the place of _path.data for those two calls only.

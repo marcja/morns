@@ -29,7 +29,12 @@ end
 for _, status in ipairs({ "ok", "timeout" }) do
   local f = _norns.startup_status[status]
   _norns.startup_status[status] = function(...)
-    norns.state.resume()
+    -- A corrupt system.state must not skip the rest of startup.
+    local ok, e = pcall(norns.state.resume)
+    if not ok then
+      print("morns: system.state not restored: " .. tostring(e))
+      _morns.compat_log("state-resume-failed", tostring(e))
+    end
     return f(...)
   end
 end

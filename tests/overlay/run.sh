@@ -126,6 +126,17 @@ want resume "TEMPO 123"
 want resume "GRID_VPORT 1 none none"
 want resume "GRID_VPORT 2 virtual grid morns-0 connected"
 
+# --- a corrupt system.state is reported and does not stop startup: the
+# rest of startup_status.ok runs and the script still loads.
+mkroot "$tmp/e"
+printf 'norns.state.mix.output = = 3\n' >"$tmp/e/system.state"
+run corrupt "$tmp/e" gated
+ok_run corrupt
+want corrupt "norns.startup_status.ok"
+want corrupt "GATED init ran"
+[ "$(compat corrupt state-resume-failed)" = 1 ] || err "corrupt: want one compat state-resume-failed record"
+[ "$(compat corrupt overlay-load-failed)" = 0 ] || err "corrupt: compat overlay-load-failed"
+
 # --- the SYSTEM walk with --inputs (paced; --duration counts from init done)
 mkroot "$tmp/d"
 run walk "$tmp/d" walk --inputs "$fx/system-walk.json"

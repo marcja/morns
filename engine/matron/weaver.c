@@ -658,9 +658,11 @@ void w_startup(void) {
     l_report(lvm, l_docall(lvm, 0, 0));
     // morns (#117): norns' startup is done; overlay/lua/morns.lua applies the
     // morns-wide overrides (norns.is_morns, battery, reset/restart, state).
-    w_run_code("local ok, err = pcall(require, 'morns')\n"
-               "if not ok then io.stderr:write('morns: overlay failed to load: ', tostring(err), "
-               "'\\n') end");
+    w_run_code("local ok, err = xpcall(require, debug.traceback, 'morns')\n"
+               "if not ok then\n"
+               "  io.stderr:write('morns: overlay failed to load: ', tostring(err), '\\n')\n"
+               "  _morns.compat_log('overlay-load-failed', tostring(err))\n"
+               "end");
 }
 
 void w_post_startup(void) {
