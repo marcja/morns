@@ -121,7 +121,8 @@ mkdir -p "$tmp/xdg2"
 mkdir -p "$tmp/mesonbin"
 for t in meson pkgconf; do
   # shellcheck disable=SC2016 # the ${..} belongs to the fake tool
-  printf '#!/bin/sh\necho "%s ${FAKE_MESON_VER:-1.0}"\n' "$t" > "$tmp/mesonbin/$t"
+  [ $t = meson ] && v='FAKE_MESON_VER' || v='FAKE_PKGCONF_VER'
+  printf '#!/bin/sh\necho "%s ${%s:-1.0}"\n' "$t" "$v" > "$tmp/mesonbin/$t"
   chmod +x "$tmp/mesonbin/$t"
 done
 printf 'DEP_SOURCE=lock:fakedep\nDEP_BUILD=meson\ndep_build() { :; }\n' > "$repo/scripts/deps/mdep.sh"
@@ -132,8 +133,29 @@ mk1=$(PATH="$tmp/mesonbin:$PATH" FAKE_MESON_VER=2.0 deps --key mfake)
 bk1=$(PATH="$tmp/mesonbin:$PATH" FAKE_MESON_VER=2.0 deps --key fake)
 [ -n "$mk0" ] && [ "$mk0" != "$mk1" ] && ok "meson version changes a Meson set's key" || bad "meson version changes a Meson set's key ($mk0 $mk1)"
 [ "$bk1" = "$k0" ] && ok "meson version leaves a non-Meson set's key alone" || bad "meson version leaves a non-Meson set's key alone ($bk1 $k0)"
-deps --manifest mfake | grep '^pkgconf:' >/dev/null && ok "Meson manifest lists pkgconf" || bad "Meson manifest lists pkgconf"
-deps --manifest fake | grep '^meson:' >/dev/null && bad "non-Meson manifest has no meson line" || ok "non-Meson manifest has no meson line"
+mk2=$(PATH="$tmp/mesonbin:$PATH" FAKE_PKGCONF_VER=2.0 deps --key mfake)
+[ -n "$mk2" ] && [ "$mk2" != "$mk0" ] && ok "pkgconf version alone changes a Meson set's key" || bad "pkgconf version alone changes a Meson set's key ($mk0 $mk2)"
+# No meson or pkgconf on PATH: a Meson set must fail (exit 2), not hash an empty version.
+PATH=/usr/bin:/bin "$BASH" "$repo/scripts/deps/deps.sh" --key mfake >/dev/null 2>&1; rc=$?
+if PATH=/usr/bin:/bin command -v meson >/dev/null; then echo "SKIP missing-meson test (meson in /usr/bin)"
+else [ $rc -eq 2 ] && ok "Meson set without meson exits 2" || bad "Meson set without meson exits 2 (got $rc)"; fi
+mkdir -p "$tmp/halfbin"; cp "$tmp/mesonbin/meson" "$tmp/halfbin/"
+PATH="$tmp/halfbin:/usr/bin:/bin" "$BASH" "$repo/scripts/deps/deps.sh" --key mfake >/dev/null 2>&1; rc=$?
+if PATH=/usr/bin:/bin command -v pkgconf pkg-config >/dev/null; then echo "SKIP missing-pkgconf test"
+else [ $rc -eq 2 ] && ok "Meson set without pkgconf exits 2" || bad "Meson set without pkgconf exits 2 (got $rc)"; fi
+# The DEP_BUILD marker: matches plain, quoted, indented, export and trailing-comment forms only.
+for form in 'DEP_BUILD=meson' 'DEP_BUILD="meson"' "DEP_BUILD='meson'" '  DEP_BUILD=meson' 'export DEP_BUILD=meson' 'DEP_BUILD=meson # x'; do
+  printf 'DEP_SOURCE=lock:fakedep\n%s\n' "$form" > "$repo/scripts/deps/mdep.sh"
+  printf 'fake: fakedep\nmfake: mdep\n' > "$repo/scripts/deps/sets.txt"
+  PATH="$tmp/mesonbin:$PATH" deps --manifest mfake | /usr/bin/grep '^meson:' >/dev/null && ok "marker matches: $form" || bad "marker matches: $form"
+done
+for form in 'DEP_BUILD=mesonx' 'DEP_BUILD=cmake' '# DEP_BUILD=meson' 'XDEP_BUILD=meson'; do
+  printf 'DEP_SOURCE=lock:fakedep\n%s\n' "$form" > "$repo/scripts/deps/mdep.sh"
+  PATH="$tmp/mesonbin:$PATH" deps --manifest mfake | /usr/bin/grep '^meson:' >/dev/null && bad "marker ignores: $form" || ok "marker ignores: $form"
+done
+printf 'DEP_SOURCE=lock:fakedep\nDEP_BUILD=meson\ndep_build() { :; }\n' > "$repo/scripts/deps/mdep.sh"
+deps --manifest mfake | /usr/bin/grep '^pkgconf:' >/dev/null && ok "Meson manifest lists pkgconf" || bad "Meson manifest lists pkgconf"
+deps --manifest fake | /usr/bin/grep '^meson:' >/dev/null && bad "non-Meson manifest has no meson line" || ok "non-Meson manifest has no meson line"
 printf 'fake: fakedep\n' > "$repo/scripts/deps/sets.txt"
 rm "$repo/scripts/deps/mdep.sh"
 git -C "$repo" add -A
@@ -154,6 +176,10 @@ for spelling in "$tmp/other/../xdg3" "$tmp/lnk"; do
   esac
 done
 
+# This can fail for real: it scans the base set built in the caller's cache
+# for a "/../" path, and (when the caller's XDG_CACHE_HOME is non-canonical,
+# as in the second done-when run) for that spelling itself. With a canonical
+# cache it only checks for "/../", so a leak shows only in the dotted run.
 # Built objects must not carry a non-canonical cache path. Needs the real base
 # set built in the caller's cache; SKIP if it isn't.
 if base=$(XDG_CACHE_HOME=$orig_cache bash "$root/scripts/deps/deps.sh" --prefix base 2>/dev/null) && [ -f "$base/lib/libopus.a" ]; then

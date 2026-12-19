@@ -127,7 +127,7 @@ deps_toolchain() {
 deps_uses_meson() { # set -> 0 if so
   local dep
   for dep in $(deps_own "$1"); do
-    /usr/bin/grep -q '^DEP_BUILD=meson' "$DEPS_ROOT/scripts/deps/$dep.sh" 2>/dev/null && return 0
+    /usr/bin/grep -Eq '^[[:space:]]*(export[[:space:]]+)?DEP_BUILD=["'"'"']?meson["'"'"']?([[:space:]#]|$)' "$DEPS_ROOT/scripts/deps/$dep.sh" 2>/dev/null && return 0
   done
   return 1
 }
@@ -155,8 +155,11 @@ deps_manifest() { # set -> manifest text (the key is its hash)
   echo "members: $members"
   deps_toolchain
   if deps_uses_meson "$set"; then
-    echo "meson: $(meson --version 2>/dev/null)"
-    echo "pkgconf: $(pkgconf --version 2>/dev/null || pkg-config --version 2>/dev/null)"
+    local mv pv
+    mv=$(meson --version 2>/dev/null) && [ -n "$mv" ] || deps_die "set '$set' uses Meson but meson is not on PATH (brew install meson pkgconf)"
+    pv=$(pkgconf --version 2>/dev/null || pkg-config --version 2>/dev/null) && [ -n "$pv" ] || deps_die "set '$set' uses Meson but pkgconf is not on PATH (brew install meson pkgconf)"
+    echo "meson: $mv"
+    echo "pkgconf: $pv"
   fi
   deps_file_hashes scripts/deps/common.sh scripts/deps/deps.sh
   for need in $(deps_needs "$set"); do
@@ -337,6 +340,7 @@ deps_cmake() { # srcdir [cmake args...]
 dep_meson() { # srcdir [meson args...]
   local s=$1 meson pc f args="" ldargs
   shift
+  [ "${DEP_BUILD:-}" = meson ] || { echo "scripts/deps/common.sh:1: error: dep_meson needs DEP_BUILD=meson in the dep script"; return 1; }
   # Xcode's clang finds the SDK through xcrun; called by path (as CMake
   # does), it needs -isysroot.
   ldargs="'-arch', '$DEPS_ARCH', '-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET', '-isysroot', '$(xcrun --show-sdk-path)'"

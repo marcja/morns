@@ -41,6 +41,11 @@ jobs:
 
       # Restore only, never build (deps.yml builds and saves). The key must be
       # computed exactly as in deps.yml.
+      # meson and pkgconf versions are in the key of Meson sets, so install
+      # them first, as deps.yml does.
+      - name: Install meson and pkgconf
+        run: brew install --quiet meson pkgconf >/dev/null
+
       - name: Compute dependency cache key
         id: depskey
         run: |
