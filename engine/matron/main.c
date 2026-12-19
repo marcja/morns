@@ -378,6 +378,8 @@ int main(int argc, char** argv) {
     // Inputs first: --fast must see the first event's due frame before it
     // runs unpaced.
     morns_virtual_grid_set_frame0(init_frame);
+    // --in-wav (#119) starts at the same frame 0, before --fast runs unpaced.
+    morns_audio_loop_set_input_start(init_frame);
     if (cli.inputs)
         morns_input_morns_start(init_frame);
     morns_time_source_init_done(init_frame); // --fast: unpaced from here on
