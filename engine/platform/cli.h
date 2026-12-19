@@ -2,7 +2,7 @@
 //   morns-engine --headless --root <dir> --script <name|path> [--out <dir>]
 //                [--exit-after <s>] [--compat-log <path>]
 //                [--duration <s>] [--fast] [--inputs <file>] [--grid]
-//                [--png-every <ms>]
+//                [--png-every <ms>] [--in-wav <path>]
 // --duration (ticket #111) bounds the run in sample-counter seconds; with
 // --exit-after too, the run ends at whichever comes first. --fast runs the
 // audio blocks back to back instead of paced to the wall clock. --inputs
@@ -12,6 +12,10 @@
 // virtual 128 grid at boot (devices/virtual_grid.h); there is no auto-detect.
 // --png-every (ticket #113, needs --out) writes <out>/png/<frame>.png every
 // <ms> of sample-counter time (platform/screen_morns.h).
+// --in-wav (ticket #119) is the headless audio input, the mixer's ADC: a
+// 48 kHz file (otherwise exit 2), loaded whole at parse time; mono goes to
+// both inputs. Frame 0 plays at the first block after init() returns (the
+// frame 0 of --inputs), with silence after the file ends and no looping.
 #pragma once
 
 #include <stdbool.h>
@@ -22,17 +26,19 @@ extern "C" {
 
 struct morns_cli {
     bool headless;
-    const char* root;       // instance root, stands in for the norns home
-    const char* script_arg; // --script as given
-    char script[1024];      // resolved script path
-    const char* out;        // output dir, or NULL (write nothing)
-    double exit_after;      // seconds after init(); < 0 means exit right away
-    const char* compat_log; // compat log path, or NULL (stderr, or <out>/compat.jsonl)
-    double duration;        // sample-counter seconds; < 0 means unbounded
-    bool fast;              // no wall-clock pacing
-    const char* inputs;     // morns-inputs/1 file, or NULL
-    bool grid;              // add the virtual grid at boot
-    int png_every_ms;       // --png-every, or 0 (no png/ series)
+    const char* root;        // instance root, stands in for the norns home
+    const char* script_arg;  // --script as given
+    char script[1024];       // resolved script path
+    const char* out;         // output dir, or NULL (write nothing)
+    double exit_after;       // seconds after init(); < 0 means exit right away
+    const char* compat_log;  // compat log path, or NULL (stderr, or <out>/compat.jsonl)
+    double duration;         // sample-counter seconds; < 0 means unbounded
+    bool fast;               // no wall-clock pacing
+    const char* inputs;      // morns-inputs/1 file, or NULL
+    bool grid;               // add the virtual grid at boot
+    int png_every_ms;        // --png-every, or 0 (no png/ series)
+    const char* in_wav;      // --in-wav path, or NULL
+    long long in_wav_frames; // frames loaded from --in-wav
 };
 
 // Parse argv into *cli. On a usage error prints to stderr and returns 2;
