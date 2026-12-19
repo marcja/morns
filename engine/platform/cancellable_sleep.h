@@ -47,6 +47,11 @@ uint64_t morns_sleeper_cancel_locked(morns_sleeper* s);
 // 0, or -1 if the policy could not be set (the thread keeps running).
 int morns_thread_set_timer_priority(void);
 
+// Sets the user-interactive QoS class on thread attributes, for timer threads
+// that run often and briefly (metros): macOS then applies little timer
+// leeway and schedules them ahead of default-QoS work. Returns 0, or -1.
+int morns_thread_attr_set_timer_qos(pthread_attr_t* attr);
+
 #ifdef __cplusplus
 }
 #endif

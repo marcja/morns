@@ -6,6 +6,8 @@
 
 #include <mach/mach.h>
 #include <mach/mach_time.h>
+#include <mach/semaphore.h>
+#include <mach/task.h>
 #include <mach/thread_policy.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -103,6 +105,31 @@ int morns_time_source_add_fast_gate(morns_fast_gate gate) {
     return 0;
 }
 
+// Block waits (#112): a mach semaphore, which the driver may signal.
+static semaphore_t g_block_sem;
+static atomic_bool g_block_waiting;
+static pthread_once_t g_block_once = PTHREAD_ONCE_INIT;
+
+static void block_sem_create(void) {
+    semaphore_create(mach_task_self(), &g_block_sem, SYNC_POLICY_FIFO, 0);
+}
+
+void morns_time_source_block_waiting(bool on) {
+    pthread_once(&g_block_once, block_sem_create);
+    atomic_store_explicit(&g_block_waiting, on, memory_order_release);
+}
+
+bool morns_time_source_wait_block(double timeout_s) {
+    pthread_once(&g_block_once, block_sem_create);
+    mach_timespec_t ts = {(unsigned)timeout_s, (int)((timeout_s - (unsigned)timeout_s) * 1e9)};
+    return semaphore_timedwait(g_block_sem, ts) == KERN_SUCCESS;
+}
+
+void morns_time_source_wake_block_waiter(void) {
+    if (atomic_load_explicit(&g_block_waiting, memory_order_acquire))
+        semaphore_signal(g_block_sem);
+}
+
 bool morns_time_source_fast(void) {
     return g_fast;
 }
@@ -184,6 +211,8 @@ static void* driver(void* arg) {
         }
         const uint64_t a = mach_absolute_time();
         morns_audio_loop_process(n);
+        // #112: the clock scheduler waits on published blocks near a due event.
+        morns_time_source_wake_block_waiter();
         const uint64_t b = mach_absolute_time();
         // jack_cpu_load: DSP time as a percent of the block period, smoothed.
         const float load = (float)(100.0 * (double)(b - a) / (double)period);
@@ -227,6 +256,7 @@ int morns_time_source_start(double duration_s, bool fast) {
     gettimeofday(&tv, NULL);
     g_t0 = mach_absolute_time();
     g_t_end = 0;
+    pthread_once(&g_block_once, block_sem_create); // before the driver signals it
     morns_audio_loop_set_driver_running(true);
     int err = pthread_create(&g_thread, NULL, driver, NULL);
     if (err) {

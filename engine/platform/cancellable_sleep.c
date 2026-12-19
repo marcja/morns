@@ -7,6 +7,7 @@
 #include <mach/mach.h>
 #include <mach/mach_time.h>
 #include <mach/thread_policy.h>
+#include <pthread/qos.h>
 #endif
 
 void morns_sleeper_init(morns_sleeper* s) {
@@ -89,6 +90,15 @@ int morns_thread_set_timer_priority(void) {
                           (thread_policy_t)&p, THREAD_TIME_CONSTRAINT_POLICY_COUNT);
     return kr == KERN_SUCCESS ? 0 : -1;
 #else
+    return -1;
+#endif
+}
+
+int morns_thread_attr_set_timer_qos(pthread_attr_t* attr) {
+#ifdef __APPLE__
+    return pthread_attr_set_qos_class_np(attr, QOS_CLASS_USER_INTERACTIVE, 0) == 0 ? 0 : -1;
+#else
+    (void)attr;
     return -1;
 #endif
 }

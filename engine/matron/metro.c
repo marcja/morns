@@ -9,7 +9,8 @@
 // metro_stop returns, and a restart never races the old thread. The sleeper's
 // lock replaces the stage and status mutexes. Deadlines count from the
 // metro_start call rather than from the thread's first run (upstream), so a
-// thread that starts late catches up instead of shifting every tick. Under --fast, metros stay on
+// thread that starts late catches up instead of shifting every tick. Metro
+// threads run at the user-interactive QoS class (little timer leeway). Under --fast, metros stay on
 // wall time while the counter runs free: the first start of a script metro
 // (not the core menu/screen ones) logs a fast-metro-unsupported compat record (gating --fast on
 // metros: follow-up).
@@ -178,6 +179,7 @@ static void metro_init(struct metro* t, uint64_t gen, uint64_t start) {
     }
     res = pthread_attr_setstacksize(&attr, METRO_STACK_SIZE);
     res |= pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    morns_thread_attr_set_timer_qos(&attr); // morns: little timer leeway
     if (res != 0) {
         metro_handle_error(res, "pthread_attr_init");
         pthread_attr_destroy(&attr);

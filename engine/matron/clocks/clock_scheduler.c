@@ -5,11 +5,11 @@
 //   rounding (CLOCK_SCHEDULER_BEAT_EPSILON), and a sleep once the time reaches
 //   its deadline: upstream's continuous JACK time passes the target by an
 //   instant, while the block-stepped counter lands on it exactly.
-// - Instead of polling every 1 ms, the thread sleeps until shortly before the
-//   earliest due event, then polls every 0.2 ms, so it wakes a coroutine in
-//   the block its target falls in. It runs with timer (time-constraint)
-//   priority so that holds on a loaded machine. Scheduling an event wakes it
-//   (platform/cancellable_sleep.h).
+// - Instead of polling every 1 ms, the thread sleeps on a timer until 6 ms
+//   before the earliest due event, then wakes on every block the audio driver
+//   publishes, so it wakes a coroutine in the block its target falls in. It
+//   runs with timer (time-constraint) priority. Scheduling an event wakes it
+//   (platform/cancellable_sleep.h, platform/time_source.h).
 // - Under --fast the counter outruns the wall clock, so a gate
 //   (platform/time_source.h) holds the counter at a due event until the
 //   scheduler has posted it and Lua has handled it
@@ -35,9 +35,12 @@
 // morns: due tolerance in beats (far above double rounding, far below a frame).
 #define CLOCK_SCHEDULER_BEAT_EPSILON 1e-7
 #define CLOCK_SCHEDULER_TIME_EPSILON 1e-9 // seconds
-// morns: wake this long before the earliest due event, then poll.
-#define CLOCK_SCHEDULER_MARGIN_S 0.002
-#define CLOCK_SCHEDULER_POLL_S 0.0002
+// morns: within this time of the earliest due event, wait on each published
+// block (platform/time_source.h) instead of a timer. Timed waits overshot by
+// up to 2.3 ms on the CI VM even at timer priority, and the counter lags the
+// wall clock by up to a block (1.33 ms), so the timer must end at least that
+// much before the due block.
+#define CLOCK_SCHEDULER_APPROACH_S 0.006
 // morns: longest wait with events pending (tempo and source changes are not
 // signalled), and with none (scheduling one wakes the thread).
 #define CLOCK_SCHEDULER_MAX_WAIT_S 0.005
@@ -175,6 +178,7 @@ static bool clock_scheduler_fast_gate(int64_t frame) {
     if (hold) {
         // due but not posted yet: wake the scheduler to post it.
         morns_sleeper_cancel(&clock_scheduler_sleeper);
+        morns_time_source_wake_block_waiter();
         return true;
     }
     return atomic_load(&clock_scheduler_handled) < atomic_load(&clock_scheduler_hold_target);
@@ -274,15 +278,19 @@ static void* clock_scheduler_tick_thread_run(void* p) {
 
         pthread_mutex_unlock(&clock_scheduler_events_lock);
 
-        // morns: sleep until shortly before the earliest due event, then poll.
-        if (!pending) {
-            wait = CLOCK_SCHEDULER_IDLE_WAIT_S;
-        } else {
-            wait = fmin(wait - CLOCK_SCHEDULER_MARGIN_S, CLOCK_SCHEDULER_MAX_WAIT_S);
-            wait = fmax(wait, CLOCK_SCHEDULER_POLL_S);
-        }
         prev_time = clock_time;
         prev_ns = now_ns;
+        // morns: near the earliest due event, wake on each published block;
+        // before that, sleep on a timer until the approach begins.
+        if (pending && wait <= CLOCK_SCHEDULER_APPROACH_S) {
+            morns_time_source_block_waiting(true);
+            asked = morns_monotonic_ns(); // diagnostics: no planned wake time
+            morns_time_source_wait_block(CLOCK_SCHEDULER_MAX_WAIT_S);
+            continue;
+        }
+        morns_time_source_block_waiting(false);
+        wait = pending ? fmin(wait - CLOCK_SCHEDULER_APPROACH_S, CLOCK_SCHEDULER_MAX_WAIT_S)
+                       : CLOCK_SCHEDULER_IDLE_WAIT_S;
         asked = morns_monotonic_ns() + (uint64_t)(wait * 1e9);
         morns_sleep_until(&clock_scheduler_sleeper, gen, asked);
     }
@@ -314,6 +322,7 @@ void clock_scheduler_start() {
 void clock_scheduler_stop() {
     clock_scheduler_thread_stop = true;
     morns_sleeper_cancel(&clock_scheduler_sleeper);
+    morns_time_source_wake_block_waiter();
 }
 
 void clock_scheduler_join() {
@@ -360,6 +369,7 @@ bool clock_scheduler_schedule_sync(int thread_id, double sync_beat, double sync_
 
         pthread_mutex_unlock(&clock_scheduler_events_lock);
         morns_sleeper_cancel(&clock_scheduler_sleeper); // morns: re-plan the wait
+        morns_time_source_wake_block_waiter();
         return true;
     }
 
@@ -384,6 +394,7 @@ bool clock_scheduler_schedule_sleep(int thread_id, double seconds) {
 
         pthread_mutex_unlock(&clock_scheduler_events_lock);
         morns_sleeper_cancel(&clock_scheduler_sleeper); // morns: re-plan the wait
+        morns_time_source_wake_block_waiter();
         return true;
     }
 
