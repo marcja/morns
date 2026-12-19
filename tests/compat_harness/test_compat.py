@@ -4,6 +4,7 @@ Needs no engine. Run: python3 -I -B tests/compat_harness/test_compat.py"""
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -12,6 +13,11 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools", "compat-harness"))
 import compat  # noqa: E402
+
+
+def slurp(path):
+    with open(path) as f:
+        return f.read()
 
 
 def run(**kw):
@@ -24,6 +30,8 @@ def run(**kw):
         "stderr": "",
         "compat": [],
         "lit": 200,
+        "frames": 525000,
+        "want_frames": 525000,
     }
     r.update(kw)
     return r
@@ -64,7 +72,8 @@ class Keys(unittest.TestCase):
     def test_repo_key(self):
         self.assertEqual(compat.repo_key("https://github.com/tehn/awake"), "tehn__awake")
         self.assertEqual(compat.repo_key("https://github.com/a/b.git"), "a__b")
-        self.assertEqual(compat.repo_key("https://github.com/a/b/"), "a__b")
+        # As the survey's sed: a trailing slash becomes a trailing "__".
+        self.assertEqual(compat.repo_key("https://github.com/a/b/"), "a__b__")
 
 
 class LuaError(unittest.TestCase):
@@ -107,12 +116,22 @@ class Classify(unittest.TestCase):
         r, c, _ = compat.classify(run(init_done_s=compat.INIT_LIMIT_S + 1))
         self.assertEqual((r, c), ("fail", "init-timeout"))
 
-    def test_crash_on_signal_or_code(self):
+    def test_crash_is_signals_only(self):
         self.assertEqual(compat.classify(run(rc=-11))[:2], ("fail", "crash"))
         self.assertEqual(compat.classify(run(rc=139))[:2], ("fail", "crash"))
-        self.assertEqual(compat.classify(run(rc=1, init_done_s=None))[:2], ("fail", "crash"))
-        # Hung after init done: the wall timeout killed it.
-        self.assertEqual(compat.classify(run(rc=None, killed=True))[:2], ("fail", "crash"))
+
+    def test_hang(self):
+        # Still running at the wall limit after init done: killed.
+        self.assertEqual(compat.classify(run(rc=None, killed=True))[:2], ("fail", "hang"))
+
+    def test_early_exit(self):
+        # os.exit before init + duration, with any code, and no Lua error.
+        self.assertEqual(compat.classify(run(frames=200000))[:2], ("fail", "early-exit"))
+        self.assertEqual(compat.classify(run(rc=1, frames=200000))[:2], ("fail", "early-exit"))
+        self.assertEqual(compat.classify(run(rc=1, init_done_s=None, frames=None, want_frames=None))[:2],
+                         ("fail", "early-exit"))
+        self.assertEqual(compat.classify(run(frames=None))[:2], ("fail", "early-exit"))
+        self.assertEqual(compat.classify(run(frames=525001))[0], "pass")
 
     def test_signal_beats_lua_error(self):
         r = run(rc=-6, stderr="lua: /x/a.lua:1: boom\n")
@@ -132,28 +151,146 @@ class NotApplicable(unittest.TestCase):
     def test_engine_unavailable(self):
         recs = [{"category": "engine-unavailable", "detail": "PolyPerc"},
                 {"category": "engine-unavailable", "detail": "PolyPerc.hz"}]
-        row = compat.finish_row("a__b", "b.lua", ("pass", None, None), [], recs)
+        row = compat.finish_row("a__b", "b.lua", ("pass", None, None), recs)
         self.assertEqual((row["result"], row["category"]), ("na", "engine-unavailable"))
         self.assertEqual(row["first_error"], "engine PolyPerc")
         self.assertEqual(row["observed"], {"result": "pass", "category": None})
 
     def test_engine_command_alone_is_not_na(self):
         recs = [{"category": "engine-unavailable", "detail": "X.hz"}]
-        row = compat.finish_row("a__b", "b.lua", ("pass", None, None), [], recs)
+        row = compat.finish_row("a__b", "b.lua", ("pass", None, None), recs)
         self.assertEqual(row["result"], "pass")
 
-    def test_needs_hardware(self):
-        for flag in ("crow", "midi", "hid"):
-            row = compat.finish_row("a__b", "b.lua", ("fail", "lua-error", "x"), ["grid", flag], [])
-            self.assertEqual((row["result"], row["category"]), ("na", "needs-hardware"))
+    def test_needs_hardware_only_on_a_device_failure(self):
+        for e in ("init: /x/a.lua:5: attempt to index a nil value (field 'device')",
+                  "/x/a.lua:9: attempt to index a nil value (global 'crow')",
+                  "/x/a.lua:2: attempt to call a nil value (field 'midi_out')",
+                  "enc: /x/a.lua:3: no hid device"):
+            row = compat.finish_row("a__b", "b.lua", ("fail", "lua-error", e), [])
+            self.assertEqual((row["result"], row["category"]), ("na", "needs-hardware"), e)
             self.assertEqual(row["observed"], {"result": "fail", "category": "lua-error"})
-        row = compat.finish_row("a__b", "b.lua", ("pass", None, None), ["grid", "softcut"], [])
+            self.assertEqual(row["first_error"], e)
+        # A flagged repo that passes, or fails for another reason, counts.
+        row = compat.finish_row("a__b", "b.lua", ("pass", None, None), [])
         self.assertEqual(row["result"], "pass")
         self.assertNotIn("observed", row)
+        row = compat.finish_row("a__b", "b.lua", ("fail", "lua-error", "/x/a.lua:1: attempt to index a nil value (local 'x')"), [])
+        self.assertEqual((row["result"], row["category"]), ("fail", "lua-error"))
+        row = compat.finish_row("a__b", "b.lua", ("fail", "blank-screen", "final screen has 0 lit pixels"), [])
+        self.assertEqual(row["result"], "fail")
 
-    def test_no_script(self):
-        row = compat.finish_row("a__b", None, None, ["midi"], [])
-        self.assertEqual((row["result"], row["category"], row["script"]), ("na", "no-script", None))
+    def test_na_row(self):
+        row = compat.na_row("a__b", "mod-only", "lib/mod.lua and no script")
+        self.assertEqual((row["result"], row["category"], row["script"]), ("na", "mod-only", None))
+
+
+class Repo(unittest.TestCase):
+    """Repo checks before a run: Tier 3 binaries, mods, symlinks."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.d)
+
+    def write(self, name, data):
+        p = os.path.join(self.d, "src", name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(data)
+
+    def test_binaries(self):
+        self.write("a.lua", b"function init() end")
+        self.write("lib/x.scx", b"whatever")
+        self.write("bin/tool", b"\x7fELF\x02\x01\x01")
+        self.write("lib/ok.txt", b"ELF is not at the start")
+        self.assertEqual(compat.binaries(os.path.join(self.d, "src")), ["bin/tool", "lib/x.scx"])
+
+    def test_is_mod(self):
+        self.write("lib/mod.lua", b"return {}")
+        self.assertTrue(compat.is_mod(os.path.join(self.d, "src")))
+        os.remove(os.path.join(self.d, "src", "lib", "mod.lua"))
+        self.assertFalse(compat.is_mod(os.path.join(self.d, "src")))
+
+    def test_copy_drops_escaping_symlinks(self):
+        src, dst = os.path.join(self.d, "src"), os.path.join(self.d, "dst")
+        self.write("a.lua", b"x")
+        self.write("lib/b.lua", b"y")
+        os.symlink("lib/b.lua", os.path.join(src, "inside"))
+        os.symlink("../../outside", os.path.join(src, "lib", "up"))
+        os.symlink("/tmp", os.path.join(src, "abs"))
+        os.symlink(os.path.join(src, "a.lua"), os.path.join(src, "abs_inside"))
+        dropped = compat.safe_copy(src, dst)
+        self.assertEqual(sorted(dropped), ["abs", "abs_inside", "lib/up"])
+        self.assertTrue(os.path.islink(os.path.join(dst, "inside")))
+        self.assertEqual(slurp(os.path.join(dst, "inside")), "y")
+        for d in dropped:
+            self.assertFalse(os.path.lexists(os.path.join(dst, d)), d)
+
+
+class Safety(unittest.TestCase):
+    def test_env_is_an_allowlist(self):
+        os.environ["GH_TOKEN"] = "secret"
+        try:
+            env = compat.engine_env("/s/root", "/s/tmp")
+        finally:
+            del os.environ["GH_TOKEN"]
+        self.assertNotIn("GH_TOKEN", env)
+        self.assertEqual(set(env), {"PATH", "HOME", "TMPDIR", "LANG", "USER", "LOGNAME"})
+        self.assertEqual(env["TMPDIR"], "/s/tmp/")
+
+    def test_sandbox_profile(self):
+        p = compat.sandbox_profile(["/a/scratch", '/b/q"x'])
+        self.assertIn("(deny file-write*)", p)
+        self.assertIn('(subpath "/a/scratch")', p)
+        self.assertIn('(subpath "/b/q\\"x")', p)
+
+
+class Pinning(unittest.TestCase):
+    """fetch() checks out the locked SHA and re-fetches a cache that moved."""
+
+    def git(self, *a, cwd=None):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"] + list(a),
+                       cwd=cwd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def test_fetch_pinned(self):
+        d = tempfile.mkdtemp()
+        try:
+            up = os.path.join(d, "up")
+            os.makedirs(up)
+            self.git("init", "-q", cwd=up)
+            self.git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=up)
+            with open(os.path.join(up, "f.lua"), "w") as f:
+                f.write("one")
+            self.git("add", ".", cwd=up)
+            self.git("commit", "-qm", "one", cwd=up)
+            one = subprocess.check_output(["git", "-C", up, "rev-parse", "HEAD"]).decode().strip()
+            with open(os.path.join(up, "f.lua"), "w") as f:
+                f.write("two")
+            self.git("commit", "-qam", "two", cwd=up)
+            dst = os.path.join(d, "cache", "o__r")
+            os.makedirs(os.path.dirname(dst))
+            self.assertIsNone(compat.fetch("file://" + up, one, dst))
+            self.assertEqual(compat.head(dst), one)
+            self.assertEqual(slurp(os.path.join(dst, "f.lua")), "one")
+            # A cache dir at another commit is fetched again.
+            self.git("fetch", "-q", "file://" + up, "HEAD", cwd=dst)
+            self.git("checkout", "-q", "FETCH_HEAD", cwd=dst)
+            self.assertNotEqual(compat.head(dst), one)
+            self.assertIsNone(compat.fetch("file://" + up, one, dst))
+            self.assertEqual(compat.head(dst), one)
+            self.assertEqual(slurp(os.path.join(dst, "f.lua")), "one")
+            self.assertIsNotNone(compat.fetch("file://" + up, "0" * 40, os.path.join(d, "cache", "bad")))
+        finally:
+            shutil.rmtree(d)
+
+    def test_read_lock(self):
+        lock = compat.read_lock()
+        self.assertEqual(lock["community"]["sha"], "a45651c9c7059a590895efa4c4456bd8e4a68c21")
+        self.assertEqual(len(lock["repos"]), 350)
+        url, sha = lock["repos"]["tehn__awake"] if "tehn__awake" in lock["repos"] else next(iter(lock["repos"].values()))
+        self.assertTrue(url.startswith("https://github.com/"))
+        self.assertRegex(sha, "^[0-9a-f]{40}$")
 
 
 class Totals(unittest.TestCase):
@@ -161,17 +298,29 @@ class Totals(unittest.TestCase):
         return [{"repo": "r%d" % i, "result": r, "category": None} for i, r in enumerate(results)]
 
     def test_pass_rate_excludes_na(self):
-        self.assertEqual(compat.pass_rate(self.rows("pass", "fail", "fail", "na")), 33.33)
+        self.assertAlmostEqual(compat.pass_rate(self.rows("pass", "fail", "fail", "na")), 100 / 3.0)
         self.assertEqual(compat.pass_rate(self.rows("na")), 0.0)
         self.assertEqual(compat.pass_rate([]), 0.0)
+
+    def test_all_flagged_counted(self):
+        rows = self.rows("pass", "fail", "na", "na")
+        rows[2]["category"] = "needs-hardware"
+        rows[3]["category"] = "no-script"
+        self.assertAlmostEqual(compat.pass_rate(rows), 50.0)
+        self.assertAlmostEqual(compat.pass_rate_all_flagged_counted(rows), 100 / 3.0)
 
     def test_exit_code(self):
         rows = self.rows("pass", "fail", "fail")
         sel = [r["repo"] for r in rows]
         self.assertEqual(compat.exit_code(rows, sel, 0), 0)
-        self.assertEqual(compat.exit_code(rows, sel, 33), 0)
+        self.assertEqual(compat.exit_code(rows, sel, 33.33), 0)
+        # Unrounded: 33.333.. < 33.334 although both round to 33.33.
+        self.assertEqual(compat.exit_code(rows, sel, 33.334), 1)
         self.assertEqual(compat.exit_code(rows, sel, 34), 1)
         self.assertEqual(compat.exit_code(rows, sel + ["gone"], 0), 1)  # a missing row
+        # No counted rows: FAIL, even at --min-pass 0.
+        na = self.rows("na")
+        self.assertEqual(compat.exit_code(na, [r["repo"] for r in na], 0), 1)
 
 
 class Png(unittest.TestCase):
