@@ -120,8 +120,8 @@ mkdir -p "$tmp/xdg2"
 # those sets get the versions, so a Meson upgrade leaves other sets alone.
 mkdir -p "$tmp/mesonbin"
 for t in meson pkgconf; do
-  # shellcheck disable=SC2016 # the ${..} belongs to the fake tool
   [ $t = meson ] && v='FAKE_MESON_VER' || v='FAKE_PKGCONF_VER'
+  # shellcheck disable=SC2016 # the ${..} belongs to the fake tool
   printf '#!/bin/sh\necho "%s ${%s:-1.0}"\n' "$t" "$v" > "$tmp/mesonbin/$t"
   chmod +x "$tmp/mesonbin/$t"
 done
