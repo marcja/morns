@@ -11,8 +11,8 @@ Usage: just bench [suite] [--target <targets.json>] [--runs N] [--machine-id]
           suites this run did not cover (a covered suite's metrics it no
           longer emits are dropped). The file has the chip, core count and OS
           version, and per suite under "suites" its own provenance: git
-          commit, whether the tree was dirty, date and the load average taken
-          before the run (record only on a quiet machine, DESIGN 9.5; at a
+          commit, whether the tree was dirty and the load average (both taken
+          before the run), and the date (record only on a quiet machine, DESIGN 9.5; at a
           1-minute load of 1.0 or more the suite's block says "provisional":
           true). A file of the older shape (one provenance at the top level)
           gets that provenance moved to the suites it keeps. Nothing is
@@ -224,7 +224,7 @@ def suite_provisional(doc, name):
     return bool(doc.get("provisional", False))
 
 
-def record_baseline(path, mid, sha, loadavg, medians, suites):
+def record_baseline(path, mid, sha, loadavg, dirty, medians, suites):
     """Merge medians into the baseline file at path, with the machine's details.
     Metrics of the suites just run that they no longer emit are dropped."""
     old = load_json(path, "baseline") if os.path.exists(path) else {}
@@ -238,7 +238,6 @@ def record_baseline(path, mid, sha, loadavg, medians, suites):
     for s in kept:
         if s not in blocks:
             blocks[s] = dict(legacy) if legacy else {k: "unknown" for k in PROVENANCE}
-    dirty = run_cmd(["git", "-C", ROOT, "status", "--porcelain"]) != ""
     for s in suites:
         blocks[s] = {"git": sha, "dirty": dirty,
                      "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -303,6 +302,8 @@ def main(argv):
         names = [suite]
 
     loadavg = list(os.getloadavg()) if hasattr(os, "getloadavg") else [0.0, 0.0, 0.0]
+    # The tree as measured: before --record-golden rewrites any golden.
+    dirty = run_cmd(["git", "-C", ROOT, "status", "--porcelain"]) != ""
     samples, skips, correct, details = {}, {}, True, []
     for s in names:
         sm, sk, ok, detail = run_suite(s, sargs, runs, record_golden)
@@ -376,7 +377,7 @@ def main(argv):
         if not correct:
             print("bench: warning: correctness FAIL, baseline not recorded", file=sys.stderr)
         else:
-            record_baseline(base_path, mid, sha, loadavg,
+            record_baseline(base_path, mid, sha, loadavg, dirty,
                             {n: statistics.median(v) for n, v in samples.items()}, names)
 
     print("\n".join(lines))
