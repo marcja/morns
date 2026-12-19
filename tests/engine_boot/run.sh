@@ -22,7 +22,7 @@ fail=0
 err() { echo "tests/engine_boot/run.sh:1: error: $*"; fail=1; }
 
 # mkroot <dir> [bare]: a fresh instance root, as the ticket describes. With
-# "bare", norns/ is left out so root_setup creates every link itself.
+# "bare", norns/ is left out so home_init creates every link itself.
 mkroot() {
   mkdir -p "$1/dust/code" "$1/dust/data" "$1/dust/audio"
   [ "${2:-}" = bare ] && return 0
@@ -61,8 +61,10 @@ case $errout in *"unknown io type"*) err "(d) matronrc io type not registered: $
 [ -L "$tmp/ra/norns/lua" ] || err "(a) root setup did not link norns/lua"
 [ -L "$tmp/ra/norns/resources" ] || err "(a) root setup did not link norns/resources"
 [ -f "$tmp/ra/norns/matronrc.lua" ] || err "(a) root setup did not copy norns/matronrc.lua"
-# Without --out nothing new appears in the root except norns/ and dust/data/.
-extra=$(tree "$tmp/ra" | /usr/bin/grep -vxF -f "$tmp/ra.before" | /usr/bin/grep -v -e '^\./norns' -e '^\./dust/data/')
+# Without --out nothing new appears in the root except norns/, dust/data/ and
+# what home_init adds (#115): dust/audio/tape/ and version.txt.
+extra=$(tree "$tmp/ra" | /usr/bin/grep -vxF -f "$tmp/ra.before" | /usr/bin/grep -v -e '^\./norns' -e '^\./dust/data/' \
+  -e '^\./dust/audio/tape$' -e '^\./version\.txt$')
 [ -z "$extra" ] || err "(a) unexpected new paths in the root: $extra"
 
 # (b): a syntax error exits nonzero with the Lua error on stderr.

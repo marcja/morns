@@ -1,6 +1,6 @@
 // morns: copy of norns v2.9.4 matron/src/main.c. Changes: the morns-engine CLI
-// (platform/cli.h) replaces args_parse, the instance root is set up and used as
-// HOME, and after startup the engine loads --script, runs its init() and exits
+// (platform/cli.h) replaces args_parse, the instance root is set up and backs the
+// virtual home, and after startup the engine loads --script, runs its init() and exits
 // (or keeps the event loop running for --exit-after seconds). Backends that
 // morns does not have yet are stubs (platform/stubs.c). cleanup() no longer
 // calls exit(0), so the exit status survives. After jack_client_init the audio
@@ -62,8 +62,8 @@
 #include "devices/virtual_grid.h"
 #include "platform/cli.h"
 #include "platform/compat_log.h"
+#include "platform/home.h"
 #include "platform/inputs.h"
-#include "platform/root_setup.h"
 #include "platform/time_source.h"
 #include "platform/wav_writer.h"
 #include "rt/audio_loop.h"
@@ -176,19 +176,18 @@ int main(int argc, char** argv) {
     if (start_signal_thread())
         return 1;
 
-    if (morns_root_setup(cli.root, MORNS_REPO_DIR)) {
+    // The instance root backs the virtual norns home (#115): the environ gets
+    // HOME=<real root>, the interposed getenv("HOME") the virtual home.
+    if (home_init(cli.root)) {
         fprintf(stderr, "morns-engine: instance root setup failed: %s\n", cli.root);
         return 1;
     }
-    // Until path translation (#115), Lua sees the instance root as HOME,
-    // as an absolute path without symlinks.
-    static char root_real[PATH_MAX];
-    if (!realpath(cli.root, root_real)) {
-        perror(cli.root);
+    cli.root = home_real_root();
+    // Lua loads the script by its virtual path, so norns.state is as on norns.
+    if (home_script_path(cli.script_arg, cli.script, cli.script, sizeof cli.script)) {
+        fprintf(stderr, "morns-engine: script path too long: %s\n", cli.script_arg);
         return 1;
     }
-    cli.root = root_real;
-    setenv("HOME", cli.root, 1);
 
     char compat_path[1024];
     const char* compat = cli.compat_log;
