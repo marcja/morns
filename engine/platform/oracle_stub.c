@@ -13,6 +13,13 @@
 // This file owns o_init, o_deinit and the engine paths. The mixer, softcut,
 // tape and poll paths stay in stubs.c until their tickets replace them (#119
 // adds oracle_mixer.c). Real engine loading is M2.
+//
+// No engine ever loads, so the coverage report counts these as stubs (none
+// calls STUB(: they do what M1 needs on purpose, without logging "stub:").
+// @morns stubbed _norns.report_engines
+// @morns stubbed _norns.load_engine
+// @morns stubbed _norns.free_engine
+// @morns stubbed _norns.send_command
 #include <pthread.h>
 #include <stddef.h>
 #include <string.h>
