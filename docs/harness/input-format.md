@@ -95,6 +95,8 @@ enc event is delivered at the first 64-frame block boundary at or after its fram
   `z`, and `<out>/grid.jsonl` records the key events, the LED levels at each `g:refresh()` and
   `g:intensity()`. Without `--grid`, and for `midi` (M4), an event is not delivered, has no
   `driver` or `lua` record and writes an `input-unsupported` line to `compat.jsonl`.
+- The virtual grid's device id is 2 in Lua, as a grid's is on norns (1 is the virtual MIDI
+  device). Reference norns' `trace.lua` grid uses id 1; traces do not record ids.
 - A `screen` event also writes a `lua` record, `{"frame","src":"lua","type":"screen","file"}`,
   when `screen_export_png` has been called.
 - `lua` records have the same fields as `trace.lua` writes, and their frames come from the

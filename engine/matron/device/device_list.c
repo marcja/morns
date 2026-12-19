@@ -1,5 +1,7 @@
-// morns: copy of norns v2.9.4 matron/src/device/device_list.c (ticket #122),
-// unchanged. --grid adds the virtual grid here at boot (main.c).
+// morns: copy of norns v2.9.4 matron/src/device/device_list.c (ticket #122).
+// --grid adds the virtual grid here at boot (main.c). Change: ids start at 1,
+// since id 0 is upstream's virtual MIDI device, which main.c does not add
+// until M4; so the grid gets the id (1, Lua 2) it has on norns.
 #include <search.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -11,7 +13,7 @@
 #include "device_midi.h"
 #include "events.h"
 
-static int id = 0;
+static int id = 1; // morns: 0 is the virtual MIDI device (M4)
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 struct dev_node {

@@ -1,12 +1,5 @@
-// engine/devices/virtual_grid.h: the grid backend seam and the virtual 128
-// grid (ticket #122, ADRs 0019 and 0030).
-//
-// The seam: matron's dev_monome (matron/device/device_monome.c) drives a grid
-// through a monome_t, as upstream does with libmonome. On morns, monome_t
-// (platform/compat/monome.h) is a struct monome whose ops table is one grid
-// backend; morns_monome_open() picks the backend by device path. The virtual
-// grid is the only backend in M1; M4's serialosc device adds another one
-// behind the same ops. libmonome is never built or linked.
+// engine/devices/virtual_grid.h: the virtual 128 grid (ticket #122, ADRs
+// 0019 and 0030), one backend behind the grid seam (devices/monome_backend.h).
 //
 // The virtual grid is 16x8 (128) with levels 0-15. --grid adds it at boot
 // through device_list, so grid.add fires and scripts find it on vport 1.
@@ -17,8 +10,11 @@
 //   {"frame":F,"type":"intensity","i":I}            g:intensity()
 // x and y are 1-based. Frames count from frame 0 as trace.jsonl does: the
 // first block boundary after init() returned (morns_virtual_grid_set_frame0).
-// Records made before then (boot, script load, init()) are held back and
-// written with negative frames once frame 0 is known.
+// Records made before then (boot, script load, init()) are held back, at
+// most 4096 (the rest are dropped and counted in one grid-boot-overflow
+// compat record), and written with negative frames once frame 0 is known.
+// Compat records (grid-rotation) name the same grid.jsonl frame in their
+// detail, as the compat log has no frames yet.
 //
 // Not here: the GUI panel (M3), serialosc and real grids/arcs (M4), the
 // device ownership registry (M4, ADR 0010).
@@ -28,47 +24,18 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <monome.h> // platform/compat/monome.h: typedef struct monome monome_t
+#include "devices/monome_backend.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-struct dev_monome;
-
-// What dev_monome asks of a grid backend: the libmonome calls that
-// device_monome.c makes. Optional ops may be NULL (no-op).
-struct morns_monome_ops {
-    const char* (*friendly_name)(monome_t* m);
-    const char* (*serial)(monome_t* m);
-    int (*rows)(monome_t* m); // 0 rows and 0 cols means an arc
-    int (*cols)(monome_t* m);
-    // A quad of 64 levels at (x_off, y_off), 0-based, as monome_led_level_map.
-    void (*led_level_map)(monome_t* m, int x_off, int y_off, const uint8_t* data);
-    // Optional: the end of one dev_monome_refresh() (after its level maps).
-    void (*refreshed)(monome_t* m);
-    void (*led_intensity)(monome_t* m, int i);
-    void (*led_ring_map)(monome_t* m, int ring, const uint8_t* data); // optional (arc)
-    void (*led_ring_intensity)(monome_t* m, int i);                   // optional (arc)
-    void (*set_rotation)(monome_t* m, int rotation);                  // optional
-    void (*tilt_enable)(monome_t* m, int sensor);                     // optional
-    void (*tilt_disable)(monome_t* m, int sensor);                    // optional
-    // Optional: the device's input thread (monome_event_loop); NULL = none.
-    void (*event_loop)(monome_t* m);
-    void (*close)(monome_t* m);
-};
-
-struct monome {
-    const struct morns_monome_ops* ops;
-    struct dev_monome* dev; // set by dev_monome_init: where key events go
-};
-
 // The device path that names the virtual grid in dev_list_add.
 #define MORNS_VIRTUAL_GRID_PATH "morns:virtual-grid"
 
-// Opens the backend for a device path (as monome_open): the virtual grid for
-// MORNS_VIRTUAL_GRID_PATH, else NULL.
-monome_t* morns_monome_open(const char* path);
+// The virtual grid's monome_t (for morns_monome_open), or NULL without
+// --grid or if it is already open.
+monome_t* morns_virtual_grid_open(void);
 
 // --grid: enables the virtual grid; out_dir (or NULL) gets grid.jsonl.
 // Call before the device is added. Returns 0, or -1 if grid.jsonl can't be

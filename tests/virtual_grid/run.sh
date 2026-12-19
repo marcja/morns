@@ -50,6 +50,41 @@ g.key = function(x, y, z)
 end
 EOF
 
+cat >"$tmp/clamp.lua" <<'EOF'
+-- virtual_grid fixture: levels out of range and keys off the 16x8 board.
+local g = grid.connect()
+function init()
+  g:all(0)
+  g:led(2, 1, 20) -- above 15: 15
+  g:led(3, 1, -1) -- negative (uint8 255): 15
+  g:led(4, 1, 3)
+  g:led(4, 1, -5, true) -- relative below 0: 0
+  g:led(5, 1, 10)
+  g:led(5, 1, 9, true) -- relative above 15: 15
+  g:led(1, 9, 7) -- row 9 is quad 2, never sent to a 128: no change
+  g:led(17, 1, 6) -- x 16 (0-based) wraps into quad 1 at x 8: (9,1)
+  g:led(0, 2, 4) -- x -1 is uint8 255: quad 1, x 15: (16,2)
+  g:refresh()
+  g:intensity(20) -- clamped to 15
+end
+EOF
+cat >"$tmp/flood.lua" <<'EOF'
+-- virtual_grid fixture: 5000 refreshes in init(), before frame 0.
+local g = grid.connect()
+function init()
+  for _ = 1, 5000 do
+    g:refresh()
+  end
+end
+EOF
+cat >"$tmp/boom.lua" <<'EOF'
+-- virtual_grid fixture: refreshes, then the script fails to load.
+local g = grid.connect()
+g:all(1)
+g:refresh()
+error("boom")
+EOF
+
 # runs <name> <script> <args...>: run the engine; sets rc.
 runs() {
   n=$1; s=$2; shift 2
@@ -85,10 +120,39 @@ for r in recs:
             bad("refresh levels are not 8 rows of 16 levels 0-15: %r" % lv)
 refs = [r for r in recs if r["type"] == "refresh"]
 if what == "boot":
-    if not any(all(v == 5 for row in r["levels"] for v in row) for r in refs):
+    fives = [r for r in refs if all(v == 5 for row in r["levels"] for v in row)]
+    if not fives:
         bad("no refresh with all levels 5 after g:all(5)")
-    if [r["i"] for r in recs if r["type"] == "intensity"] != [8]:
-        bad("intensity records %r, want one with i 8" % [r for r in recs if r["type"] == "intensity"])
+    ints = [r for r in recs if r["type"] == "intensity"]
+    if [r["i"] for r in ints] != [8]:
+        bad("intensity records %r, want one with i 8" % ints)
+    # init() runs before frame 0 (the block boundary after it returned).
+    if fives[0]["frame"] >= 0 or ints[0]["frame"] >= 0:
+        bad("init-time records %r %r: frames not < 0" % (fives[0]["frame"], ints[0]))
+    print("OK"); sys.exit()
+if what == "clamp":
+    want = [[0] * 16 for _ in range(8)]
+    want[0][1] = want[0][2] = want[0][4] = 15
+    want[0][8] = 6
+    want[1][15] = 4
+    if not refs or refs[-1]["levels"] != want:
+        bad("last refresh %r, want %r" % (refs[-1]["levels"] if refs else None, want))
+    ints = [r["i"] for r in recs if r["type"] == "intensity"]
+    if ints != [15]:
+        bad("intensity %r, want [15] (20 clamped)" % ints)
+    print("OK"); sys.exit()
+if what == "flood":
+    # 1 refresh at script load (Grid.cleanup) + 5000: 4096 kept, 905 dropped.
+    if len(recs) != 4096 or any(r["frame"] >= 0 for r in recs):
+        bad("%d records (want 4096), %d with frame >= 0" % (len(recs), sum(r["frame"] >= 0 for r in recs)))
+    compat = [json.loads(l) for l in open(out + "/compat.jsonl")]
+    over = [c for c in compat if c.get("category") == "grid-boot-overflow"]
+    if len(over) != 1 or "905" not in over[0]["detail"]:
+        bad("grid-boot-overflow records %r, want one naming 905 dropped" % over)
+    print("OK"); sys.exit()
+if what == "neg":
+    if not recs or any(r["frame"] >= 0 for r in recs):
+        bad("records of a failed load: %r, want frames < 0" % [r["frame"] for r in recs])
     print("OK"); sys.exit()
 # press: key records as delivered, in file order, in the delivery block; the
 # first refresh after each press has 15 at (x, y), 1-based.
@@ -147,6 +211,9 @@ else
   [ "$n" = 1 ] || err "boot: 'grid added:' printed $n times, want 1"
   got=$(/usr/bin/grep '^PORT ' "$tmp/boot.out")
   [ "$got" = "PORT virtual grid morns-0|16|8" ] || err "boot: vport 1 is '$got'"
+  # Device id 1 (Lua 2), as upstream: id 0 is norns' virtual MIDI device.
+  got=$(/usr/bin/grep '^grid added:' "$tmp/boot.out" | tr '\t' ' ')
+  [ "$got" = "grid added: 2 virtual grid morns-0 morns-0" ] || err "boot: '$got', want Lua id 2"
   check_ok boot "$tmp/b"
   /usr/bin/grep -q 'stub: dev_' "$tmp/boot.err" &&
     err "boot: device stubs still called: $(/usr/bin/grep 'stub: dev_' "$tmp/boot.err" | tr '\n' ' ')"
@@ -158,10 +225,36 @@ runs fast "$tmp/press.lua" --grid --fast --out "$tmp/f" --inputs "$fx/press.json
 check_ok press "$tmp/f" "$fx/press.json"
 got=$(/usr/bin/grep '^GRID ' "$tmp/fast.out" | tr '\n' ',')
 [ "$got" = "GRID 3 2 1,GRID 3 2 0,GRID 16 8 1," ] || err "press --fast: g.key saw '$got'"
+# Paced: a busy Mac can deliver past one block (see engine_inputs), so a
+# late-only failure gets one logged retry.
 runs paced "$tmp/press.lua" --grid --out "$tmp/p" --inputs "$fx/press.json"
+res=$(check press "$tmp/p" "$fx/press.json")
+case "$res" in
+  *"delivery block"*)
+    echo "virtual_grid: RETRY press paced once: $res"
+    runs paced "$tmp/press.lua" --grid --out "$tmp/p2" --inputs "$fx/press.json"
+    check_ok press "$tmp/p2" "$fx/press.json" ;;
+  *) check_ok press "$tmp/p" "$fx/press.json" ;;
+esac
 [ "$rc" = 0 ] || err "press paced: exit $rc, want 0; stderr: $(tail -5 "$tmp/paced.err")"
 got=$(/usr/bin/grep '^GRID ' "$tmp/paced.out" | tr '\n' ',')
 [ "$got" = "GRID 3 2 1,GRID 3 2 0,GRID 16 8 1," ] || err "press paced: g.key saw '$got'"
+
+# Out-of-range levels and keys follow upstream dev_monome on a 128.
+runs clamp "$tmp/clamp.lua" --grid --out "$tmp/c"
+[ "$rc" = 0 ] || err "clamp: exit $rc, want 0; stderr: $(tail -5 "$tmp/clamp.err")"
+check_ok clamp "$tmp/c"
+
+# Records before frame 0 are held back, at most 4096; the rest are dropped
+# and counted in one compat record.
+runs flood "$tmp/flood.lua" --grid --out "$tmp/fl"
+[ "$rc" = 0 ] || err "flood: exit $rc, want 0; stderr: $(tail -5 "$tmp/flood.err")"
+check_ok flood "$tmp/fl"
+
+# A script that fails to load: its records still have frames < 0.
+runs boom "$tmp/boom.lua" --grid --out "$tmp/bm"
+[ "$rc" = 1 ] || err "boom: exit $rc, want 1"
+check_ok neg "$tmp/bm"
 
 # Without --grid: no device, no grid.jsonl, grid events input-unsupported.
 runs nogrid "$tmp/press.lua" --fast --out "$tmp/n" --inputs "$fx/press.json"

@@ -1,13 +1,12 @@
 // morns: copy of norns v2.9.4 matron/src/device/device_monome.c (ticket #122).
 // Changes: the libmonome calls go through the grid backend seam
-// (devices/virtual_grid.h): the monome_* names below are local wrappers over
-// monome_t's ops, and monome_open is morns_monome_open. libmonome is never
-// linked. Input no longer comes through registered libmonome handlers: a
-// backend reaches its device through monome_t.dev (the virtual grid calls
-// _norns.grid.key on the main thread; M4's serialosc posts the events the
-// removed handlers posted). The device's input thread runs only if the
-// backend has an event loop. dev_monome_refresh tells the backend when one
-// refresh is done (the virtual grid records the levels then).
+// (devices/monome_backend.h): the monome_* names below are local wrappers
+// over monome_t's ops, and monome_open is morns_monome_open. libmonome is
+// never linked. monome_t.dev points back at the device. The input thread
+// runs only if the backend has an event loop; the virtual grid has none and
+// calls _norns.grid.key itself on the main thread, so the handlers below go
+// unused until a backend registers them (M4's serialosc).
+// dev_monome_refresh tells the backend when one refresh is done.
 #include <assert.h>
 #include <monome.h>
 #include <pthread.h>
@@ -23,7 +22,7 @@
 
 #include "device.h"
 #include "device_monome.h"
-#include "devices/virtual_grid.h"
+#include "devices/monome_backend.h"
 
 #define clamp_upper(value, max) ((value) < (max) ? (value) : (max))
 #define clamp_lower(value, min) ((value) > (min) ? (value) : (min))
@@ -34,8 +33,22 @@ static const int quad_xoff[] = {0, 8, 0, 8};
 static const int quad_yoff[] = {0, 0, 8, 8};
 
 //------------------------
+//-- static functions
+static void dev_monome_handle_press(const monome_event_t* e, void* p);
+static void dev_monome_handle_lift(const monome_event_t* e, void* p);
+static void dev_monome_handle_encoder_delta(const monome_event_t* e, void* p);
+static void dev_monome_handle_encoder_press(const monome_event_t* e, void* p);
+static void dev_monome_handle_encoder_lift(const monome_event_t* e, void* p);
+static void dev_monome_handle_tilt(const monome_event_t* e, void* p);
+
+//------------------------
 //-- morns: libmonome's calls, through the backend's ops
 #define monome_open(path) morns_monome_open(path)
+static inline void monome_register_handler(monome_t* m, monome_event_type_t type,
+                                           monome_event_callback_t cb, void* data) {
+    if (m->ops->register_handler)
+        m->ops->register_handler(m, type, cb, data);
+}
 static inline int monome_get_rows(monome_t* m) {
     return m->ops->rows(m);
 }
@@ -123,7 +136,12 @@ int dev_monome_init(void* self) {
     memcpy(md->quad_xoff, quad_xoff, sizeof(quad_xoff));
     memcpy(md->quad_yoff, quad_yoff, sizeof(quad_yoff));
 
-    // morns: no libmonome handlers; see the note at the top.
+    monome_register_handler(m, MONOME_BUTTON_DOWN, dev_monome_handle_press, md);
+    monome_register_handler(m, MONOME_BUTTON_UP, dev_monome_handle_lift, md);
+    monome_register_handler(m, MONOME_ENCODER_DELTA, dev_monome_handle_encoder_delta, md);
+    monome_register_handler(m, MONOME_ENCODER_KEY_DOWN, dev_monome_handle_encoder_press, md);
+    monome_register_handler(m, MONOME_ENCODER_KEY_UP, dev_monome_handle_encoder_lift, md);
+    monome_register_handler(m, MONOME_TILT, dev_monome_handle_tilt, md);
 
     // drop the name set by udev and use libmonome-provided name
     free(base->name);
@@ -239,6 +257,65 @@ void dev_monome_intensity(struct dev_monome* md, uint8_t i) {
         monome_led_ring_intensity(md->m, i);
     else
         monome_led_intensity(md->m, i);
+}
+
+//--------------------
+//--- static functions
+
+static inline void grid_key_event(const monome_event_t* e, void* p, int state) {
+    struct dev_monome* md = (struct dev_monome*)p;
+    union event_data* ev = event_data_new(EVENT_GRID_KEY);
+    ev->grid_key.id = md->dev.id;
+    ev->grid_key.x = e->grid.x;
+    ev->grid_key.y = e->grid.y;
+    ev->grid_key.state = state;
+    event_post(ev);
+}
+
+void dev_monome_handle_press(const monome_event_t* e, void* p) {
+    grid_key_event(e, p, 1);
+}
+
+void dev_monome_handle_lift(const monome_event_t* e, void* p) {
+    grid_key_event(e, p, 0);
+}
+
+void dev_monome_handle_tilt(const monome_event_t* e, void* p) {
+    struct dev_monome* md = (struct dev_monome*)p;
+    union event_data* ev = event_data_new(EVENT_GRID_TILT);
+    ev->grid_tilt.id = md->dev.id;
+    ev->grid_tilt.sensor = e->tilt.sensor;
+    ev->grid_tilt.x = e->tilt.x;
+    ev->grid_tilt.y = e->tilt.y;
+    ev->grid_tilt.z = e->tilt.z;
+    event_post(ev);
+}
+
+void dev_monome_handle_encoder_delta(const monome_event_t* e, void* p) {
+    struct dev_monome* md = (struct dev_monome*)p;
+    union event_data* ev = event_data_new(EVENT_ARC_ENCODER_DELTA);
+    ev->arc_encoder_delta.id = md->dev.id;
+    ev->arc_encoder_delta.number = e->encoder.number;
+    ev->arc_encoder_delta.delta = e->encoder.delta;
+    event_post(ev);
+}
+
+void dev_monome_handle_encoder_press(const monome_event_t* e, void* p) {
+    struct dev_monome* md = (struct dev_monome*)p;
+    union event_data* ev = event_data_new(EVENT_ARC_ENCODER_KEY);
+    ev->arc_encoder_key.id = md->dev.id;
+    ev->arc_encoder_key.number = e->encoder.number;
+    ev->arc_encoder_key.state = 1;
+    event_post(ev);
+}
+
+void dev_monome_handle_encoder_lift(const monome_event_t* e, void* p) {
+    struct dev_monome* md = (struct dev_monome*)p;
+    union event_data* ev = event_data_new(EVENT_ARC_ENCODER_KEY);
+    ev->arc_encoder_key.id = md->dev.id;
+    ev->arc_encoder_key.number = e->encoder.number;
+    ev->arc_encoder_key.state = 0;
+    event_post(ev);
 }
 
 int dev_monome_grid_rows(struct dev_monome* md) {
