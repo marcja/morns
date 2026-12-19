@@ -31,6 +31,10 @@ Agents: read the records a ticket lists before starting. If a ticket needs a cho
 | [0024](0024-harness-merge-gate-push-rule-auto-capture.md) | Harness: merge-gate hook, narrowed push rule, automatic friction and token capture | Accepted |
 | [0025](0025-lua-clock-sample-counter.md) | Lua clock time base is the engine's 48 kHz sample counter, with an idle ticker (supersedes 0008 in part) | Accepted |
 | [0026](0026-stop-done-gate.md) | Harness: marker-based Stop/SubagentStop done gate | Accepted |
+| [0027](0027-gui-visual-design.md) | Final GUI visual design; GUI-SPEC.md is the renderer spec (supersedes 0018 in part) | Proposed |
+| [0028](0028-software-grid-128-only.md) | Software grid UI offers only the 128 layout (supersedes 0019 in part) | Proposed |
+| [0029](0029-gui-input-model.md) | GUI input: encoder keys, drag sensitivity, Option-click key latching, shortcut hints | Proposed |
+| [0030](0030-engine-restart-limit.md) | Engine supervisor stops after 3 consecutive failed restarts | Proposed |
 
 ## Template
 
