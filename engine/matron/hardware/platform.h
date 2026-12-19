@@ -10,6 +10,8 @@ typedef enum {
     PLATFORM_PI4,
     PLATFORM_CM4,
     PLATFORM_CM4S,
+    // morns: the next free id (ADR 0022); upstream v2.9.4 ends at CM4S = 6.
+    PLATFORM_MORNS = 7,
 } platform_t;
 
 extern void init_platform(void);
