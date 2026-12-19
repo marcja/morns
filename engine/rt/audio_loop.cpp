@@ -36,6 +36,15 @@ std::atomic<uint64_t> g_head{0};
 std::atomic<uint64_t> g_tail{0};
 std::atomic<uint64_t> g_dropped{0};
 bool g_ring_enabled = false;
+std::atomic<bool> g_driver_running{false};
+
+// Debug builds trap on a call that needs the driver stopped.
+void assert_driver_stopped() noexcept [[clang::nonblocking]] {
+#ifndef NDEBUG
+    if (g_driver_running.load(std::memory_order_relaxed))
+        __builtin_trap();
+#endif
+}
 
 void push_block(int frames) noexcept [[clang::nonblocking]] {
     const uint64_t head = g_head.load(std::memory_order_relaxed);
@@ -87,7 +96,12 @@ int64_t morns_audio_loop_frames(void) noexcept [[clang::nonblocking]] {
 }
 
 void morns_audio_loop_set_ring_enabled(bool on) noexcept [[clang::nonblocking]] {
+    assert_driver_stopped();
     g_ring_enabled = on;
+}
+
+void morns_audio_loop_set_driver_running(bool running) noexcept [[clang::nonblocking]] {
+    g_driver_running.store(running, std::memory_order_relaxed);
 }
 
 bool morns_audio_ring_enabled(void) noexcept [[clang::nonblocking]] {
@@ -126,7 +140,8 @@ uint64_t morns_audio_ring_dropped(void) noexcept [[clang::nonblocking]] {
 namespace morns::rt {
 
 bool add_block_hook(BlockHook hook, void* ctx) noexcept [[clang::nonblocking]] {
-    if (!hook || g_hook_count >= kMaxBlockHooks)
+    assert_driver_stopped();
+    if (!hook || g_hook_count >= kMaxBlockHooks || g_driver_running.load(std::memory_order_relaxed))
         return false;
     g_hooks[g_hook_count++] = Hook{hook, ctx};
     return true;

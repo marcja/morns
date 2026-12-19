@@ -5,10 +5,12 @@
 // morns does not have yet are stubs (platform/stubs.c). cleanup() no longer
 // calls exit(0), so the exit status survives. After jack_client_init the audio
 // loop starts (platform/time_source.h, writing <out>/audio.wav), and
-// --duration bounds the run (ticket #111).
+// --duration bounds the run (ticket #111). SIGINT/SIGTERM end the run
+// cleanly through EVENT_QUIT, and cleanup() stops the audio loop first.
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -60,6 +62,9 @@
 void print_version(void);
 
 void cleanup(void) {
+    // morns: stop the audio loop and finish audio.wav before anything else.
+    jack_client_deinit();
+    morns_wav_writer_stop();
     dev_monitor_deinit();
     osc_deinit();
     o_deinit();
@@ -69,8 +74,6 @@ void cleanup(void) {
     i2c_deinit();
     battery_deinit();
     stat_deinit();
-    jack_client_deinit(); // stops the audio loop
-    morns_wav_writer_stop();
     ssd1322_deinit();
     screen_results_deinit();
     morns_compat_log_close();
@@ -99,6 +102,40 @@ static void* exit_after_thread(void* arg) {
     return NULL;
 }
 
+// SIGINT/SIGTERM: main() blocks both before any thread exists, so every
+// thread inherits the mask and only this thread takes them, with sigwait.
+// event_post is not async-signal-safe; here it runs on a normal thread. The
+// first signal ends the run cleanly (audio.wav gets its header); a second
+// one exits at once.
+static sigset_t g_quit_signals;
+
+static void* signal_thread(void* arg) {
+    (void)arg;
+    int sig = 0;
+    if (sigwait(&g_quit_signals, &sig) != 0)
+        return NULL;
+    event_post(event_data_new(EVENT_QUIT));
+    if (sigwait(&g_quit_signals, &sig) == 0)
+        _exit(128 + sig);
+    return NULL;
+}
+
+static int start_signal_thread(void) {
+    sigemptyset(&g_quit_signals);
+    sigaddset(&g_quit_signals, SIGINT);
+    sigaddset(&g_quit_signals, SIGTERM);
+    int err = pthread_sigmask(SIG_BLOCK, &g_quit_signals, NULL);
+    pthread_t t;
+    if (!err)
+        err = pthread_create(&t, NULL, signal_thread, NULL);
+    if (err) {
+        fprintf(stderr, "morns-engine: cannot handle SIGINT/SIGTERM: %s\n", strerror(err));
+        return -1;
+    }
+    pthread_detach(t);
+    return 0;
+}
+
 static int make_dir(const char* path) {
     if (mkdir(path, 0755) == 0 || errno == EEXIST)
         return 0;
@@ -111,6 +148,8 @@ int main(int argc, char** argv) {
     int rc = morns_cli_parse(&cli, argc, argv);
     if (rc)
         return rc;
+    if (start_signal_thread())
+        return 1;
 
     if (morns_root_setup(cli.root, MORNS_REPO_DIR)) {
         fprintf(stderr, "morns-engine: instance root setup failed: %s\n", cli.root);
@@ -171,6 +210,7 @@ int main(int argc, char** argv) {
             return 1;
     }
     if (morns_time_source_start(cli.duration, cli.fast)) {
+        morns_wav_writer_stop();
         fprintf(stderr, "audio system fail.\n");
         return 1;
     }
@@ -232,6 +272,7 @@ int main(int argc, char** argv) {
     if (w_morns_load_script(cli.script))
         return 1;
     event_handle_pending();
+    morns_time_source_init_done(); // --fast: unpaced from here on
     int status = w_morns_init_status();
     if (status != 1) {
         fprintf(stderr, "morns-engine: %s: %s\n", cli.script,

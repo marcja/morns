@@ -54,6 +54,11 @@ int64_t morns_audio_loop_frames(void) MORNS_RT_NONBLOCKING;
 void morns_audio_loop_set_ring_enabled(bool on) MORNS_RT_NONBLOCKING;
 bool morns_audio_ring_enabled(void) MORNS_RT_NONBLOCKING;
 
+// The driver says when it runs. While it does, set_ring_enabled and
+// add_block_hook trap in debug builds (and add_block_hook fails in any build):
+// both are published only by thread start and join.
+void morns_audio_loop_set_driver_running(bool running) MORNS_RT_NONBLOCKING;
+
 // Free ring space in frames (producer view) and frames waiting to be read.
 size_t morns_audio_ring_space(void) MORNS_RT_NONBLOCKING;
 size_t morns_audio_ring_available(void) MORNS_RT_NONBLOCKING;
@@ -87,8 +92,8 @@ using BlockHook = void (*)(void* ctx, const AudioBlock& block) noexcept [[clang:
 inline constexpr int kMaxBlockHooks = 16;
 
 // Registers a hook before the driver starts (#114 input, #119 mixer, M2
-// scsynth). Returns false if the list is full. Not thread-safe against a
-// running driver: register first, then start. The hook list and the ring
+// scsynth). Returns false if the list is full or a driver is running:
+// register first, then start. The hook list and the ring
 // switch are plain globals published by thread start/join; a second driver
 // or live registration (M3 handover) must make them atomics first.
 bool add_block_hook(BlockHook hook, void* ctx) noexcept [[clang::nonblocking]];

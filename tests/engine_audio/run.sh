@@ -40,6 +40,30 @@ function init()
   print(string.format("DRIFT-MS %.3f", math.abs((s1 - s0) - (t1 - t0)) * 1000))
 end
 EOF
+# Samples the counter between two wall-clock reads, every ~7 ms for 0.3 s:
+# "ABS <wall before> <counter> <wall after>".
+cat >"$tmp/abs.lua" <<'EOF'
+local util = require("util")
+function init()
+  local t0 = util.time()
+  local next = t0
+  while util.time() - t0 < 0.3 do
+    if util.time() >= next then
+      local w1 = util.time()
+      local c = _morns.sample_time()
+      local w2 = util.time()
+      print(string.format("ABS %.6f %.9f %.6f", w1, c, w2))
+      next = next + 0.007
+    end
+  end
+end
+EOF
+# Prints the counter as init() sees it.
+cat >"$tmp/init_time.lua" <<'EOF'
+function init()
+  print(string.format("INIT-SAMPLE-TIME %.6f", _morns.sample_time()))
+end
+EOF
 cat >"$tmp/sample_time.lua" <<'EOF'
 function init()
   local s = _morns.sample_time()
@@ -52,8 +76,10 @@ now() { python3 -I -c 'import time; print(time.time())'; }
 # lt <a> <b>: a < b as floats.
 lt() { python3 -I -c "import sys; sys.exit(0 if float('$1') < float('$2') else 1)"; }
 
-# wavinfo <file>: prints "<format> <channels> <rate> <bits> <frames> <peak>"
-# from the RIFF chunks (format 3 is IEEE float), or "bad <reason>".
+# wavinfo <file>: prints "<format> <channels> <rate> <bits> <frames> <peak>
+# <header frames>" from the RIFF chunks (format 3 is IEEE float), or
+# "bad <reason>". <frames> counts the data bytes present in the file,
+# <header frames> what the data chunk header declares.
 wavinfo() {
   python3 -I - "$1" <<'EOF'
 import struct, sys
@@ -63,7 +89,7 @@ except OSError as e:
     print("bad", e.strerror.replace(" ", "_")); sys.exit()
 if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
     print("bad not_riff_wave"); sys.exit()
-pos, fmt, frames, peak = 12, None, None, 0.0
+pos, fmt, frames, peak, decl = 12, None, None, 0.0, None
 while pos + 8 <= len(data):
     cid, size = data[pos:pos + 4], struct.unpack("<I", data[pos + 4:pos + 8])[0]
     body = data[pos + 8:pos + 8 + size]
@@ -73,6 +99,9 @@ while pos + 8 <= len(data):
             tag = struct.unpack("<H", body[24:26])[0]
         fmt = (tag, ch, rate, bits, align)
     elif cid == b"data" and fmt:
+        decl = size // fmt[4]
+        # A header left at 0 by an unclean stop: the data runs to the end.
+        body = data[pos + 8:] if size == 0 else body
         frames = len(body) // fmt[4]
         if fmt[0] == 3 and fmt[3] == 32:
             vals = struct.unpack("<%df" % (len(body) // 4), body[:len(body) // 4 * 4])
@@ -80,13 +109,13 @@ while pos + 8 <= len(data):
     pos += 8 + size + (size & 1)
 if not fmt or frames is None:
     print("bad no_fmt_or_data"); sys.exit()
-print(fmt[0], fmt[1], fmt[2], fmt[3], frames, peak)
+print(fmt[0], fmt[1], fmt[2], fmt[3], frames, peak, decl)
 EOF
 }
 
-# wav <file>: sets wf wc wr wb wn wp from wavinfo (format channels rate bits
-# frames peak); wf is "bad" if unreadable.
-wav() { read -r wf wc wr wb wn wp <<<"$(wavinfo "$1")"; }
+# wav <file>: sets wf wc wr wb wn wp wh from wavinfo (format channels rate
+# bits frames peak header-frames); wf is "bad" if unreadable.
+wav() { read -r wf wc wr wb wn wp wh <<<"$(wavinfo "$1")"; }
 
 # run <name> <args...>: run the engine; sets rc and secs (wall seconds).
 run() {
@@ -106,6 +135,7 @@ if [ "$wf" = bad ]; then
 else
   [ "$wf $wc $wr $wb" = "3 2 48000 32" ] || err "--duration 2: format '$wf $wc $wr $wb', want '3 2 48000 32' (float, stereo, 48 kHz, 32-bit)"
   [ "$wn" = 96000 ] || err "--duration 2: $wn frames, want 96000"
+  [ "$wh" = 96000 ] || err "--duration 2: header says $wh frames, want 96000"
   [ "$wp" = 0.0 ] || err "--duration 2: peak $wp, want silence"
 fi
 # Paced: 2 sample-counter seconds take at least about 2 wall seconds.
@@ -135,6 +165,38 @@ done
 [ "$ok" -ge 2 ] || err "paced drift (ms):$drifts; want <= 20 in 2 of 3 runs"
 echo "engine_audio: paced drift over 2 s (ms):$drifts"
 
+# Absolute offset: the counter never runs ahead of the wall clock and lags it
+# by less than one block (64 frames = 1.333 ms), measured from the loop's
+# start ("audio start: wall=<epoch s>" on stderr). Tolerance: 0.1 ms ahead
+# (clock reads), 0.5 ms extra lag (wake-up latency). A run passes when 80%
+# of its samples do; 2 of 3 runs must pass.
+okruns=0; absinfo=""
+for i in 1 2 3; do
+  run abs$i --script "$tmp/abs.lua" --exit-after 0
+  start=$(sed -n 's/.*audio start: wall=\([0-9.]*\).*/\1/p' "$tmp/abs$i.err")
+  [ -n "$start" ] || { err "abs run $i: no 'audio start: wall=' line: $(tail -3 "$tmp/abs$i.err")"; continue; }
+  res=$(/usr/bin/grep '^ABS ' "$tmp/abs$i.out" | python3 -I -c "
+import sys
+start, block = float('$start'), 64 / 48000
+good = n = 0
+lo = hi = None
+for line in sys.stdin:
+    _, w1, c, w2 = line.split()
+    ahead = float(c) - (float(w2) - start)  # > 0: counter ahead of wall
+    lag = (float(w1) - start) - float(c)  # wall minus counter
+    n += 1
+    good += ahead <= 1e-4 and lag < block + 5e-4
+    lo = -ahead if lo is None else min(lo, -ahead)
+    hi = lag if hi is None else max(hi, lag)
+print(good, n, '%.3f' % ((lo or 0) * 1000), '%.3f' % ((hi or 0) * 1000))
+")
+  read -r good total lo hi <<<"$res"
+  absinfo="$absinfo [$good/$total ok, wall-counter $lo..$hi ms]"
+  [ "${total:-0}" -ge 10 ] && [ $((good * 5)) -ge $((total * 4)) ] && okruns=$((okruns + 1))
+done
+[ "$okruns" -ge 2 ] || err "absolute offset: want 0 <= wall-counter < 1 block; runs:$absinfo"
+echo "engine_audio: absolute offset runs:$absinfo"
+
 # _morns.sample_time() is a float in seconds.
 run st --script "$tmp/sample_time.lua"
 /usr/bin/grep -q '^SAMPLE-TIME-TYPE float number' "$tmp/st.out" ||
@@ -144,9 +206,33 @@ run st --script "$tmp/sample_time.lua"
 run f10 --script "$tmp/silent.lua" --out "$tmp/o10" --fast --duration 10
 [ "$rc" = 0 ] || err "--fast --duration 10 exit $rc, want 0; stderr: $(tail -5 "$tmp/f10.err")"
 lt "$secs" 10 || err "--fast --duration 10 took ${secs}s wall, want < 10"
+# --fast stays paced until init() is done, so init() sees an early counter.
+run f10i --script "$tmp/init_time.lua" --fast --duration 10
+it=$(sed -n 's/^INIT-SAMPLE-TIME //p' "$tmp/f10i.out")
+{ [ -n "$it" ] && lt "$it" 0.1; } || err "--fast: init() ran at counter '${it}' s, want < 0.1"
 wav "$tmp/o10/audio.wav"
 [ "$wn" = 480000 ] || err "--fast --duration 10: audio.wav '$wf $wc $wn', want 480000 frames"
 echo "engine_audio: --fast --duration 10 took ${secs}s wall"
+
+# SIGTERM ends a run cleanly: the WAV header matches the data on disk.
+"$bin" --headless --root "$tmp/root" --script "$tmp/silent.lua" --out "$tmp/osig" --duration 30 \
+  >"$tmp/sig.out" 2>"$tmp/sig.err" </dev/null &
+pid=$!
+sleep 1
+kill -TERM "$pid"
+( sleep 10; kill -9 "$pid" 2>/dev/null && touch "$tmp/sig.killed" ) >/dev/null 2>&1 &
+dog=$!
+wait "$pid"; rc=$?
+pkill -P "$dog" sleep 2>/dev/null; kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+if [ -e "$tmp/sig.killed" ]; then
+  err "SIGTERM: engine did not exit within 10 s"
+else
+  [ "$rc" = 0 ] || err "SIGTERM: exit $rc, want 0; stderr: $(tail -3 "$tmp/sig.err")"
+  wav "$tmp/osig/audio.wav"
+  if [ "$wf" = bad ] || [ "${wn:-0}" -lt 24000 ] || [ "$wn" != "$wh" ]; then
+    err "SIGTERM at 1 s: audio.wav has $wn frames, header says $wh; want equal and about 48000"
+  fi
+fi
 
 # --duration and --exit-after: the run ends at whichever comes first.
 run both1 --script "$tmp/silent.lua" --out "$tmp/ob1" --duration 0.5 --exit-after 30
