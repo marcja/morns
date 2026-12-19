@@ -15,6 +15,13 @@ body:
     validations:
       required: true
   - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and reproducing command
+      description: Every number cited above, with the exact command that reproduces it and the label the tool prints for it. Cite nothing the code can't reproduce; the coordinator sends the data to an adversarial review before filing.
+    validations:
+      required: true
+  - type: textarea
     id: recommendation
     attributes:
       label: Recommendation
