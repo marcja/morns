@@ -1,0 +1,9 @@
+{
+  "ticket": 126,
+  "time": "2026-12-19T22:20:31Z",
+  "start": "2026-12-19T22:00:00Z",
+  "end": "2026-12-19T22:20:31Z",
+  "outcome": "pr-open",
+  "pr": 174,
+  "notes": "rt suite: --bench-rt engine mode (thread CPU per block, Release engine in out/build-bench), goldens tests/golden/rt null exact; provisional baseline at load 2.9. BENCH rt.idle.p99_pct=0.2032 PASS; rt.softcut6.median_pct=1.009 PASS; rt.mixfx.median_pct=0.4437 PASS; rt.all.p99_pct=2.247 PASS; correctness PASS; RESULT PASS"
+}
