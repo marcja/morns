@@ -8,6 +8,7 @@
 
 #include "Commands.h"
 #include "MixerClient.h"
+#include "SoftcutClient.h"
 
 using namespace crone;
 
@@ -47,6 +48,14 @@ void Commands::handlePending(MixerClient* client) {
     CommandPacket p;
     // morns: at most one queue's worth per block, so a producer posting
     // during the drain cannot keep the audio thread here (upstream: unbounded).
+    for (int n = 0; n < COMMAND_Q_CAPACITY && q.try_dequeue(p); ++n) {
+        client->handleCommand(&p);
+    }
+}
+
+void Commands::handlePending(SoftcutClient* client) {
+    CommandPacket p;
+    // morns: bounded per block, as handlePending(MixerClient*) above.
     for (int n = 0; n < COMMAND_Q_CAPACITY && q.try_dequeue(p); ++n) {
         client->handleCommand(&p);
     }

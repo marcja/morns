@@ -70,6 +70,31 @@ target_include_directories(morns_crone PUBLIC
   ${PROJECT_SOURCE_DIR}/third_party/norns/crone/lib/readerwriterqueue)
 target_compile_options(morns_crone PRIVATE -ffast-math)
 
+# softcut-lib (ticket #120): built from the pinned norns v2.9.4 sources in
+# third_party/norns/crone/softcut/softcut-lib (never copied or edited), with
+# the flags of its wscript and crone's release -ffast-math, without its ARM32
+# NEON flags (arm64 has NEON). The SoftcutClient copy, its buffer worker
+# (BufDiskWorker, which reads and writes files with libsndfile) and the
+# softcut path table join morns_crone.
+set(MORNS_SOFTCUT_LIB ${PROJECT_SOURCE_DIR}/third_party/norns/crone/softcut/softcut-lib)
+add_library(morns_softcut_lib STATIC
+  ${MORNS_SOFTCUT_LIB}/src/FadeCurves.cpp
+  ${MORNS_SOFTCUT_LIB}/src/ReadWriteHead.cpp
+  ${MORNS_SOFTCUT_LIB}/src/SubHead.cpp
+  ${MORNS_SOFTCUT_LIB}/src/Svf.cpp
+  ${MORNS_SOFTCUT_LIB}/src/Voice.cpp)
+target_include_directories(morns_softcut_lib PUBLIC ${MORNS_SOFTCUT_LIB}/include)
+target_compile_options(morns_softcut_lib PRIVATE -O3 -ffast-math -w)
+# Commands.cpp includes SoftcutClient.h, so morns_crone always needs it.
+target_link_libraries(morns_crone PUBLIC morns_softcut_lib)
+if(MORNS_DEPS_BASE_FOUND)
+  target_sources(morns_crone PRIVATE
+    crone/BufDiskWorker.cpp
+    crone/SoftcutClient.cpp
+    crone/crone_softcut.cpp)
+  target_link_libraries(morns_crone PRIVATE morns::sndfile)
+endif()
+
 if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
   add_executable(morns-engine
     matron/main.c
@@ -102,6 +127,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
     platform/inputs.c
     platform/input_morns.c
     platform/oracle_mixer.c
+    platform/oracle_softcut.c
     platform/oracle_stub.c
     platform/screen_morns.c
     platform/stubs.c
