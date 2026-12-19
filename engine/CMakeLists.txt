@@ -36,6 +36,18 @@ if(APPLE)
   target_include_directories(morns_bridge_wake PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
+# Virtual norns home (ticket #115, ADR 0023): libmorns_interpose.dylib holds the
+# path translator and the libc interposers (a __DATA,__interpose section, which
+# dyld applies only from a loaded dylib, so morns-engine links it at build
+# time). morns_home (home_init) fills the instance root and turns it on.
+if(APPLE)
+  add_library(morns_interpose SHARED interpose/interpose.c platform/path_translate.c)
+  target_include_directories(morns_interpose PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+  add_library(morns_home STATIC platform/home.c)
+  target_link_libraries(morns_home PUBLIC morns_interpose)
+  target_compile_definitions(morns_home PUBLIC MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+endif()
+
 # morns-engine (ticket #110): headless matron (copied from norns v2.9.4
 # matron/src, ADR 0006) with stubs for every backend it does not have yet.
 # Sources are listed explicitly; tickets that add one list this file.
@@ -55,7 +67,6 @@ if(MORNS_DEPS_BASE_FOUND)
     platform/compat_log.c
     platform/inputs.c
     platform/input_morns.c
-    platform/root_setup.c
     platform/stubs.c
     platform/time_source.c
     platform/wav_writer.cpp
@@ -71,7 +82,7 @@ if(MORNS_DEPS_BASE_FOUND)
     HAVE_ABLETON_LINK=1 VERSION_MAJOR=2 VERSION_MINOR=9 VERSION_PATCH=4 VERSION_HASH="v2.9.4-morns"
     MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}"
     MORNS_OVERLAY_LUA_DIR="${PROJECT_SOURCE_DIR}/overlay/lua")
-  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile)
+  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile morns_home)
   # The audio loop (ticket #111) and the input hook (#114) are RT code: clang
   # checks their nonblocking annotations transitively.
   set_source_files_properties(rt/audio_loop.cpp rt/input_hook.c PROPERTIES
