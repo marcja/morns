@@ -1,6 +1,7 @@
 // morns-engine command line parsing; see cli.h for the flags.
 #include "platform/cli.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -77,8 +78,10 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
         }
         char* end = NULL;
         c->exit_after = strtod(v, &end);
-        if (end == v || *end != '\0' || c->exit_after < 0)
-            return usage("--exit-after needs seconds >= 0", v);
+        // Finite and at most 1e9 s (~31 years), so it fits a timespec.
+        if (end == v || *end != '\0' || !isfinite(c->exit_after) || c->exit_after < 0 ||
+            c->exit_after > 1e9)
+            return usage("--exit-after needs finite seconds in [0, 1e9]", v);
     }
     if (!c->headless)
         return usage("only --headless is supported", NULL);

@@ -637,7 +637,12 @@ void w_init(void) {
     fprintf(stderr, "running lua config file: %s", cmd);
     w_run_code(cmd);
     // morns: overlay/lua/ goes ahead of the vendored norns tree (overlay/CLAUDE.md).
-    w_run_code("package.path = '" MORNS_OVERLAY_LUA_DIR "/?.lua;' .. package.path");
+    lua_getglobal(lvm, "package");
+    lua_pushstring(lvm, MORNS_OVERLAY_LUA_DIR "/?.lua;");
+    lua_getfield(lvm, -2, "path");
+    lua_concat(lvm, 2);
+    lua_setfield(lvm, -2, "path");
+    lua_pop(lvm, 1);
     w_morns_init();
     w_run_code("require('core/norns')");
 }

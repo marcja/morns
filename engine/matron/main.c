@@ -5,10 +5,12 @@
 // morns does not have yet are stubs (platform/stubs.c). cleanup() no longer
 // calls exit(0), so the exit status survives.
 #include <errno.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -69,11 +71,23 @@ void cleanup(void) {
     fprintf(stderr, "matron shutdown complete\n");
 }
 
-// --exit-after: post EVENT_QUIT after the given wall-clock seconds.
+// --exit-after: post EVENT_QUIT once the given wall-clock seconds have passed
+// on the monotonic clock. The value is copied here at thread start, so the
+// thread never reads main's stack.
+static double g_exit_after;
+
+static double monotonic_seconds(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
 static void* exit_after_thread(void* arg) {
-    double s = *(const double*)arg;
-    struct timespec ts = {(time_t)s, (long)((s - (double)(time_t)s) * 1e9)};
-    while (nanosleep(&ts, &ts) != 0 && errno == EINTR) {
+    (void)arg;
+    const double deadline = monotonic_seconds() + g_exit_after;
+    for (double left = g_exit_after; left > 0; left = deadline - monotonic_seconds()) {
+        struct timespec ts = {(time_t)left, (long)((left - (double)(time_t)left) * 1e9)};
+        nanosleep(&ts, NULL); // EINTR or early return: the loop re-checks the deadline
     }
     event_post(event_data_new(EVENT_QUIT));
     return NULL;
@@ -96,7 +110,14 @@ int main(int argc, char** argv) {
         fprintf(stderr, "morns-engine: instance root setup failed: %s\n", cli.root);
         return 1;
     }
-    // Until path translation (#115), Lua sees the instance root as HOME.
+    // Until path translation (#115), Lua sees the instance root as HOME,
+    // as an absolute path without symlinks.
+    static char root_real[PATH_MAX];
+    if (!realpath(cli.root, root_real)) {
+        perror(cli.root);
+        return 1;
+    }
+    cli.root = root_real;
     setenv("HOME", cli.root, 1);
 
     char compat_path[1024];
@@ -200,8 +221,13 @@ int main(int argc, char** argv) {
     fflush(stdout);
 
     if (cli.exit_after >= 0) {
+        g_exit_after = cli.exit_after;
         pthread_t t;
-        pthread_create(&t, NULL, exit_after_thread, &cli.exit_after);
+        int err = pthread_create(&t, NULL, exit_after_thread, NULL);
+        if (err) {
+            fprintf(stderr, "morns-engine: cannot start --exit-after thread: %s\n", strerror(err));
+            return 1;
+        }
         pthread_detach(t);
         event_loop();
     }

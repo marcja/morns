@@ -16,11 +16,17 @@ trap 'rm -rf "$tmp"' EXIT
 fail=0
 err() { echo "tests/engine_boot/run.sh:1: error: $*"; fail=1; }
 
-# mkroot <dir>: a fresh instance root, as the ticket describes.
+# mkroot <dir> [bare]: a fresh instance root, as the ticket describes. With
+# "bare", norns/ is left out so root_setup creates every link itself.
 mkroot() {
-  mkdir -p "$1/dust/code" "$1/dust/data" "$1/dust/audio" "$1/norns"
+  mkdir -p "$1/dust/code" "$1/dust/data" "$1/dust/audio"
+  [ "${2:-}" = bare ] && return 0
+  mkdir -p "$1/norns"
   ln -s "$repo/third_party/norns/resources" "$1/norns/resources"
 }
+
+# tree <dir>: sorted list of every path under dir.
+tree() { (cd "$1" && /usr/bin/find . | LC_ALL=C sort); }
 
 # run <name> <args...>: run the engine; sets rc, out, errout.
 run() {
@@ -34,7 +40,8 @@ run() {
 line_of() { /usr/bin/grep -n -F -- "$2" "$1" | head -1 | cut -d: -f1; }
 
 # (a) + (d): init() runs, markers in order, exit 0, matronrc io types are no-ops.
-mkroot "$tmp/ra"
+mkroot "$tmp/ra" bare
+tree "$tmp/ra" >"$tmp/ra.before"
 run a --root "$tmp/ra" --script "$fx/init_ok.lua"
 [ "$rc" = 0 ] || err "(a) exit $rc, want 0; stderr: $(tail -5 "$tmp/a.err")"
 r=$(line_of "$tmp/a.out" "morns-engine: ready")
@@ -47,8 +54,11 @@ elif [ "$r" -ge "$i" ] || [ "$i" -ge "$d" ]; then
 fi
 case $errout in *"unknown io type"*) err "(d) matronrc io type not registered: $errout" ;; esac
 [ -L "$tmp/ra/norns/lua" ] || err "(a) root setup did not link norns/lua"
+[ -L "$tmp/ra/norns/resources" ] || err "(a) root setup did not link norns/resources"
 [ -f "$tmp/ra/norns/matronrc.lua" ] || err "(a) root setup did not copy norns/matronrc.lua"
-[ -d "$tmp/ra/compat.jsonl" ] && err "(a) wrote output without --out"
+# Without --out nothing new appears in the root except norns/ and dust/data/.
+extra=$(tree "$tmp/ra" | /usr/bin/grep -vxF -f "$tmp/ra.before" | /usr/bin/grep -v -e '^\./norns' -e '^\./dust/data/')
+[ -z "$extra" ] || err "(a) unexpected new paths in the root: $extra"
 
 # (b): a syntax error exits nonzero with the Lua error on stderr.
 # (The fixture is stored as *.lua.fixture so stylua skips it.)
@@ -91,8 +101,29 @@ run s --root "$tmp/re" --script "a/b"
 run s2 --script "$fx/init_ok.lua"
 [ "$rc" = 2 ] || err "--headless without --root exit $rc, want 2"
 
-# --exit-after keeps running, then exits cleanly.
-run t --root "$tmp/ra" --script "$fx/init_ok.lua" --exit-after 0.2
-[ "$rc" = 0 ] || err "--exit-after exit $rc, want 0"
+# --exit-after rejects values that are not finite or are above 1e9 s.
+for v in inf nan 1e30 -1 abc; do
+  run s3 --root "$tmp/re" --script "$fx/init_ok.lua" --exit-after "$v"
+  [ "$rc" = 2 ] || err "--exit-after $v exit $rc, want 2"
+done
+
+# --exit-after keeps running for at least the given time, then exits 0. A
+# watchdog kills it after 10 s, which counts as a fail.
+start=$(python3 -c 'import time; print(time.time())')
+"$bin" --headless --root "$tmp/ra" --script "$fx/init_ok.lua" --exit-after 0.2 \
+  >"$tmp/t.out" 2>"$tmp/t.err" </dev/null &
+pid=$!
+( sleep 10; kill -9 "$pid" 2>/dev/null && touch "$tmp/t.killed" ) &
+dog=$!
+wait "$pid"; rc=$?
+kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+elapsed=$(python3 -c "import time; print(time.time() - $start)")
+if [ -e "$tmp/t.killed" ]; then
+  err "--exit-after 0.2 did not exit within 10 s"
+else
+  [ "$rc" = 0 ] || err "--exit-after exit $rc, want 0"
+  python3 -c "import sys; sys.exit(0 if $elapsed >= 0.2 else 1)" ||
+    err "--exit-after 0.2 exited after ${elapsed}s, want >= 0.2"
+fi
 
 if [ $fail = 0 ]; then echo "engine_boot: PASS"; else exit 1; fi

@@ -26,6 +26,8 @@ Architecture: DESIGN §4–§5. Terms: docs/GLOSSARY.md.
   `crone/` and changing the copy. Linux-isms (evdev, udev, ALSA, JACK, `clock_nanosleep`)
   go behind `platform/`, never inline `#ifdef`s in ported code.
 - Keep ported code close to upstream (names, structure), so a re-pin to norns 3.x stays a diff.
+  The copies in `matron/` are clang-formatted by `just fmt`: clang-format the upstream files
+  first when diffing them against a re-pin.
 - The bridge header is the protocol spec. Docs and comments link to `bridge/protocol.h`
   rather than restating it.
 - The norns home path is translated in one place (path model ADR pending in PR #35);
