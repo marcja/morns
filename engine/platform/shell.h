@@ -32,9 +32,17 @@ extern "C" {
 //   '=' is not a path character) is not rewritten, so the tool sees the
 //   virtual path and fails.
 //
-// A matched path is checked up to the end of its shell word (whitespace, an
-// operator or a quote): if its ".." components leave the virtual home, as
-// morns_path_translate decides (EACCES), the whole command is refused.
+// A matched path is checked up to the end of its shell word (whitespace or
+// an operator; quotes are removed, as the shell joins quoted pieces): if its
+// ".." components leave the virtual home, as morns_path_translate decides
+// (EACCES), the whole command is refused.
+//
+// The check is lexical, so it is not containment. It does not see what the
+// shell expands or resolves later: $(...) and backticks, $VAR, escaped dots
+// (\.\.), brace expansion ({..,x}), globs such as .* that match "..",
+// symlinks inside the root that point out of it, and a relative ".." after a
+// cd (cd ~/dust && rm -r ../..). Real containment needs an OS sandbox
+// (a follow-up ticket).
 //
 // Before home_init, out is a copy. Returns the length written, or -1 with
 // errno EACCES (refused) or ENAMETOOLONG (out, with its NUL, is too small).

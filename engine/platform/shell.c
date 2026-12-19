@@ -18,20 +18,30 @@ static int path_char(char c) {
            (c != '\0' && strchr("/._-~+@%", c) != NULL);
 }
 
-// The end of the shell word starting at s: whitespace, an operator or a quote.
+// The end of the shell word starting at s: whitespace or an operator. Quotes
+// do not end it: the shell joins "<home>/a"/../.. into one word.
 static const char* word_end(const char* s) {
-    while (*s && !strchr(" \t\n;|&<>()'\"`", *s))
+    while (*s && !strchr(" \t\n;|&<>()`", *s))
         s++;
     return s;
 }
 
-// 1 if the virtual path <prefix><s..end) leaves the virtual home, as
-// morns_path_translate decides (EACCES).
+// 1 if the virtual path <prefix><s..end), quotes removed, leaves the virtual
+// home, as morns_path_translate decides (EACCES).
 static int escapes(const char* prefix, const char* s, const char* end) {
     char v[PATH_MAX], r[PATH_MAX];
-    int n = snprintf(v, sizeof v, "%s%.*s", prefix, (int)(end - s), s);
-    if (n < 0 || (size_t)n >= sizeof v)
-        return 0; // too long for the kernel anyway
+    size_t n = strlen(prefix);
+    if (n >= sizeof v)
+        return 0;
+    memcpy(v, prefix, n);
+    for (; s < end; s++) {
+        if (*s == '\'' || *s == '"')
+            continue;
+        if (n + 1 >= sizeof v)
+            return 0; // too long for the kernel anyway
+        v[n++] = *s;
+    }
+    v[n] = '\0';
     return morns_path_translate(v, r, sizeof r) < 0 && errno == EACCES;
 }
 
