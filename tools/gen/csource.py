@@ -105,7 +105,7 @@ def symbols(text, lookahead=12):
         if not line or not (line[0].isalpha() or line[0] in "_~"):
             continue
         first = re.match(r"[A-Za-z_]\w*", line)
-        if first and first.group(0) in _KEYWORDS:
+        if first and first.group(0) in _KEYWORDS - {"struct", "union", "enum", "class"}:
             continue
         # Join this line and the following ones up to the first { or ;.
         chunk = []
