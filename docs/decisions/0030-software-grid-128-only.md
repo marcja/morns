@@ -1,6 +1,6 @@
 # 0030. Software grid UI offers only the 128 layout
 
-- Status: Proposed (decided by Marc in the GUI design review on 2026-12-17; Marc flips it to Accepted on merge)
+- Status: Accepted (decided by Marc in the GUI design review on 2026-12-17)
 - Supersedes in part: 0019 (the panel's 64/128/256 size choice)
 - Date: 2026-12-17
 - Decided by: Marc

@@ -1,6 +1,6 @@
 # 0032. Engine supervisor stops after 3 consecutive failed restarts
 
-- Status: Proposed (decided by Marc in the GUI design review on 2026-12-17; Marc flips it to Accepted on merge)
+- Status: Accepted (decided by Marc in the GUI design review on 2026-12-17)
 - Date: 2026-12-17
 - Decided by: Marc
 - Design reference: `docs/DESIGN.md` §5.1 (D32); `docs/design/GUI-SPEC.md` §6.6
