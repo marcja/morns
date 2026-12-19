@@ -1,0 +1,4 @@
+-- engine_boot fixture (b): a syntax error.
+function init(
+  print("never")
+end
