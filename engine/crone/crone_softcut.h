@@ -54,7 +54,8 @@ void crone_softcut_write_stereo(const char* path, float start, float dur);
 
 // /softcut/buffer/render: on the worker thread, `samples` peaks of buffer
 // `ch` over [start, start + dur), then cb(ch, sec_per_sample, start, count,
-// data), still on the worker thread; data lives only for the call.
+// data), still on the worker thread; data lives only for the call. A bad
+// ch or samples < 1 does nothing; samples is capped at the buffer's frames.
 typedef void (*crone_softcut_render_cb)(int ch, float sec_per_sample, float start, size_t count,
                                         const float* data);
 void crone_softcut_render(int ch, float start, float dur, int samples, crone_softcut_render_cb cb);

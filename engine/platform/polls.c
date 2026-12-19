@@ -33,6 +33,8 @@ enum {
 #define NS_PER_S 1000000000ull
 // Shortest period (a poll time of 0 or below would spin the thread).
 #define MIN_PERIOD_NS 1000000ull
+// Longest period: one day.
+#define MAX_PERIOD_S 86400.0
 // When nothing runs, the thread sleeps this long between checks.
 #define IDLE_NS (3600ull * NS_PER_S)
 // SC's registerPoll default, crone's VU and phase periods (Poll.h, ms).
@@ -122,10 +124,9 @@ static void fire(int t) {
 
 static void* poll_thread(void* arg) {
     (void)arg;
-    // Default priority, as crone's and SC's poll threads: unlike the clock
-    // scheduler and the metro thread, a late poll only delays a value, and
-    // a timer-priority thread waking every 1 ms (the phase poll) would
-    // compete with them for the CPU on a small CI VM.
+    // Default priority, as crone's and SC's poll threads: a late poll only
+    // delays a value, so it need not compete with the clock scheduler and
+    // the metro thread at timer priority.
     pthread_mutex_lock(&sleeper.lock);
     while (!quit) {
         uint64_t now = morns_monotonic_ns();
@@ -189,7 +190,13 @@ void o_set_poll_time(int idx, float dt) {
         return;
     }
     pthread_once(&once, init_once);
-    uint64_t ns = dt > 0.f ? (uint64_t)((double)dt * (double)NS_PER_S) : 0;
+    // Capped at a day before the conversion: a huge time (math.huge) would
+    // overflow uint64, wrap the deadline and spin the thread. NaN is 0.
+    double sec = dt > 0.f ? (double)dt : 0.0;
+    if (sec > MAX_PERIOD_S) {
+        sec = MAX_PERIOD_S;
+    }
+    uint64_t ns = (uint64_t)(sec * (double)NS_PER_S);
     if (ns < MIN_PERIOD_NS) {
         ns = MIN_PERIOD_NS;
     }

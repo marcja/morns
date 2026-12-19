@@ -44,7 +44,7 @@ echo '{"format":"morns-inputs/1","events":[]}' >"$tmp/inputs.json"
 # - Callbacks are counted over [1, 3] s.
 cat >"$tmp/io.lua" <<'EOF'
 local A = _path.audio
-local n_phase, n_amp, last_amp = 0, 0, -1
+local n_phase, n_amp, last_amp, n_huge = 0, 0, -1, 0
 
 function init()
   print('FILEINFO', audio.file_info(A .. 'tone.wav'))
@@ -87,13 +87,27 @@ function init()
   p.time = 0.1
   p:start()
 
+  -- A period of math.huge is capped (1 day): one callback at the start, then
+  -- none, rather than a wrapped deadline spinning the poll thread.
+  local h = poll.set('amp_in_r', function(_)
+    n_huge = n_huge + 1
+  end)
+  h.time = math.huge
+  h:start()
+
   softcut.event_render(function(ch, start, spp, s)
     print('RENDER', ch, start, string.format('%.6f', spp), #s)
   end)
 
   clock.run(function()
     clock.sleep(0.5)
+    -- Bad channels and counts are dropped; a huge count is cut to the
+    -- frames in the range (48000).
+    softcut.render_buffer(3, 0, 1, 64)
+    softcut.render_buffer(0, 0, 1, 64)
+    softcut.render_buffer(1, 0, 1, -5)
     softcut.render_buffer(1, 0, 1, 64)
+    softcut.render_buffer(1, 0, 1, 2147483647)
     softcut.buffer_write_mono(A .. 'out.wav', 0, 1, 1)
     softcut.buffer_write_stereo(A .. 'out_click.wav', 2, 1)
     softcut.buffer_write_mono(A .. 'out_click_r.wav', 5, 0.6, 2)
@@ -102,6 +116,7 @@ function init()
     clock.sleep(2)
     print('PHASE', n_phase - np)
     print('AMP', n_amp - na, string.format('%.4f', last_amp))
+    print('HUGE', n_huge)
   end)
 end
 EOF
@@ -129,9 +144,17 @@ l=$(line AMPIN)
 
 # buffer_render: the callback gets channel 1, start 0, 1/64 s per sample and
 # the 64 samples asked for.
+# Only the two valid requests call back (the bad channels 3 and 0 and the
+# count -5 are dropped), in order; the huge count is cut to 48000 samples.
+r=$(/usr/bin/grep '^RENDER	' "$tmp/io.out" | cut -f2,5 | tr '\t\n' ', ')
+[ "$r" = "1,64 1,48000 " ] || err "render callbacks (ch,count): '$r', want '1,64 1,48000 '"
 l=$(line RENDER)
 [ "$l" = "$(printf 'RENDER\t1\t0.0\t0.015625\t64')" ] || [ "$l" = "$(printf 'RENDER\t1\t0\t0.015625\t64')" ] ||
   err "render callback: '$l', want RENDER 1 0 0.015625 64"
+
+# p.time = math.huge: one callback at the start, then none.
+l=$(line HUGE)
+[ "$l" = "$(printf 'HUGE\t1')" ] || err "poll with time math.huge: '$l', want HUGE 1 (capped period, no spin)"
 
 # Phase poll: 4 +/- 1 callbacks a second over 2 s.
 l=$(line PHASE)

@@ -228,8 +228,12 @@ extern "C" void crone_softcut_write_stereo(const char* path, float start, float 
 
 extern "C" void crone_softcut_render(int ch, float start, float dur, int samples,
                                      crone_softcut_render_cb cb) {
-    if (cb == nullptr)
+    if (cb == nullptr || !chan_ok(ch) || samples < 1)
         return;
+    // At most one sample per buffer frame (the worker clamps to the range
+    // too; this bounds the request itself).
+    if (samples > crone::SoftcutClient::BufFrames)
+        samples = crone::SoftcutClient::BufFrames;
     ensure_worker();
     g_softcut.renderSamples(ch, start, dur, samples,
                             [ch, cb](float secPerSample, float st, size_t count, float* data) {
