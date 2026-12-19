@@ -1,9 +1,9 @@
-# 0029. GUI input: encoder keys, drag sensitivity, key latching, shortcut hints
+# 0031. GUI input: encoder keys, drag sensitivity, key latching, shortcut hints
 
 - Status: Proposed (decided by Marc in the GUI design review on 2026-12-17; Marc flips it to Accepted on merge)
 - Date: 2026-12-17
 - Decided by: Marc
-- Design reference: `docs/DESIGN.md` §5.8 (D29); `docs/design/GUI-SPEC.md` §6
+- Design reference: `docs/DESIGN.md` §5.8 (D31); `docs/design/GUI-SPEC.md` §6
 
 ## Context
 

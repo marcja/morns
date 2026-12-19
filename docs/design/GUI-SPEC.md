@@ -1,6 +1,6 @@
 # morns — GUI spec (v1)
 
-Status: **final design, ready to implement; §10 and §11 agreed 2026-12-17.** Decisions: D27–D30 (ADRs 0027–0030). Source mockups: the "morns plugin window" design canvas, https://claude.ai/artifact/2JwqpEMZE6gMcy75rVjqMq (three pages: default 4×, minimum 3×, large 6×).
+Status: **final design, ready to implement; §10 and §11 agreed 2026-12-17.** Decisions: D29–D32 (ADRs 0029–0032). Source mockups: the "morns plugin window" design canvas, https://claude.ai/artifact/2JwqpEMZE6gMcy75rVjqMq (three pages: default 4×, minimum 3×, large 6×).
 
 This spec covers the **renderer** half of D18 (DESIGN.md §5.8): how the AppKit view draws the view model and turns mouse and keyboard input into view-model actions. The view model's existing behavior stays as specified in DESIGN.md. §10 lists the few view-model additions this design needs; they need Marc's approval before implementation, like any other change to DESIGN.md.
 
