@@ -1,6 +1,10 @@
 // morns-engine command line (ticket #110 defines it; later tickets add flags).
 //   morns-engine --headless --root <dir> --script <name|path> [--out <dir>]
 //                [--exit-after <s>] [--compat-log <path>]
+//                [--duration <s>] [--fast]
+// --duration (ticket #111) bounds the run in sample-counter seconds; with
+// --exit-after too, the run ends at whichever comes first. --fast runs the
+// audio blocks back to back instead of paced to the wall clock.
 #pragma once
 
 #include <stdbool.h>
@@ -17,6 +21,8 @@ struct morns_cli {
     const char* out;        // output dir, or NULL (write nothing)
     double exit_after;      // seconds after init(); < 0 means exit right away
     const char* compat_log; // compat log path, or NULL (stderr, or <out>/compat.jsonl)
+    double duration;        // sample-counter seconds; < 0 means unbounded
+    bool fast;              // no wall-clock pacing
 };
 
 // Parse argv into *cli. On a usage error prints to stderr and returns 2;

@@ -3,7 +3,9 @@
 // HOME, and after startup the engine loads --script, runs its init() and exits
 // (or keeps the event loop running for --exit-after seconds). Backends that
 // morns does not have yet are stubs (platform/stubs.c). cleanup() no longer
-// calls exit(0), so the exit status survives.
+// calls exit(0), so the exit status survives. After jack_client_init the audio
+// loop starts (platform/time_source.h, writing <out>/audio.wav), and
+// --duration bounds the run (ticket #111).
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -51,6 +53,8 @@
 #include "platform/cli.h"
 #include "platform/compat_log.h"
 #include "platform/root_setup.h"
+#include "platform/time_source.h"
+#include "platform/wav_writer.h"
 
 void print_version(void);
 
@@ -64,7 +68,8 @@ void cleanup(void) {
     i2c_deinit();
     battery_deinit();
     stat_deinit();
-    jack_client_deinit();
+    jack_client_deinit(); // stops the audio loop
+    morns_wav_writer_stop();
     ssd1322_deinit();
     screen_results_deinit();
     morns_compat_log_close();
@@ -153,6 +158,18 @@ int main(int argc, char** argv) {
         fprintf(stderr, "audio system fail.\n");
         return 1;
     }
+    // morns: start the audio loop (the M1 stand-in for the idle ticker, ADR
+    // 0025), so the sample counter runs from here on, init() included.
+    if (cli.out) {
+        char wav_path[1024];
+        snprintf(wav_path, sizeof wav_path, "%s/audio.wav", cli.out);
+        if (morns_wav_writer_start(wav_path))
+            return 1;
+    }
+    if (morns_time_source_start(cli.duration, cli.fast)) {
+        fprintf(stderr, "audio system fail.\n");
+        return 1;
+    }
     clock_init();
     clock_internal_init();
     clock_midi_init();
@@ -220,15 +237,20 @@ int main(int argc, char** argv) {
     printf("morns-engine: init done %s\n", cli.script);
     fflush(stdout);
 
-    if (cli.exit_after >= 0) {
+    // --duration alone runs until the audio loop has run that long (it posts
+    // EVENT_QUIT); with --exit-after too, whichever comes first ends the run.
+    if (cli.exit_after >= 0 || cli.duration >= 0) {
         g_exit_after = cli.exit_after;
-        pthread_t t;
-        int err = pthread_create(&t, NULL, exit_after_thread, NULL);
-        if (err) {
-            fprintf(stderr, "morns-engine: cannot start --exit-after thread: %s\n", strerror(err));
-            return 1;
+        if (cli.exit_after >= 0) {
+            pthread_t t;
+            int err = pthread_create(&t, NULL, exit_after_thread, NULL);
+            if (err) {
+                fprintf(stderr, "morns-engine: cannot start --exit-after thread: %s\n",
+                        strerror(err));
+                return 1;
+            }
+            pthread_detach(t);
         }
-        pthread_detach(t);
         event_loop();
     }
     return 0;

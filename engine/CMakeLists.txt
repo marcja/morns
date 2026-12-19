@@ -53,7 +53,10 @@ if(MORNS_DEPS_BASE_FOUND)
     platform/log.c
     platform/compat_log.c
     platform/root_setup.c
-    platform/stubs.c)
+    platform/stubs.c
+    platform/time_source.c
+    platform/wav_writer.cpp
+    rt/audio_loop.cpp)
   target_include_directories(morns-engine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     matron
@@ -64,7 +67,11 @@ if(MORNS_DEPS_BASE_FOUND)
     HAVE_ABLETON_LINK=1 VERSION_MAJOR=2 VERSION_MINOR=9 VERSION_PATCH=4 VERSION_HASH="v2.9.4-morns"
     MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}"
     MORNS_OVERLAY_LUA_DIR="${PROJECT_SOURCE_DIR}/overlay/lua")
-  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo)
+  target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile)
+  # The audio loop (ticket #111) is RT code: clang checks its nonblocking
+  # annotations transitively.
+  set_source_files_properties(rt/audio_loop.cpp PROPERTIES
+    COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 else()
   morns_deps_skip(morns-engine)
 endif()

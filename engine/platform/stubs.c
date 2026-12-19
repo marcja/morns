@@ -330,12 +330,10 @@ void input_init(void) {
 }
 
 // --- jack_client.h
+// init/deinit, time, CPU load and xruns: platform/time_source.c (#111).
 bool jack_client_connect(const char* source_name, const char* destination_name) {
     STUB("jack_client_connect");
     return 0;
-}
-void jack_client_deinit(void) {
-    STUB("jack_client_deinit");
 }
 bool jack_client_disconnect(const char* source_name, const char* destination_name) {
     STUB("jack_client_disconnect");
@@ -343,10 +341,6 @@ bool jack_client_disconnect(const char* source_name, const char* destination_nam
 }
 void jack_client_free_port_list(const char** list) {
     STUB("jack_client_free_port_list");
-}
-float jack_client_get_cpu_load(void) {
-    STUB("jack_client_get_cpu_load");
-    return 0;
 }
 const char** jack_client_get_input_ports(void) {
     STUB("jack_client_get_input_ports");
@@ -359,14 +353,6 @@ const char** jack_client_get_output_ports(void) {
 const char** jack_client_get_port_connections(const char* port_name) {
     STUB("jack_client_get_port_connections");
     return NULL;
-}
-uint32_t jack_client_get_xrun_count(void) {
-    STUB("jack_client_get_xrun_count");
-    return 0;
-}
-int jack_client_init(void) {
-    STUB("jack_client_init");
-    return 0;
 }
 
 // --- metro.h

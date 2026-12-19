@@ -15,9 +15,10 @@ const struct morns_cli* morns_cli(void) {
 
 static int usage(const char* msg, const char* arg) {
     fprintf(stderr, "morns-engine: %s%s%s\n", msg, arg ? ": " : "", arg ? arg : "");
-    fprintf(stderr,
-            "usage: morns-engine --headless --root <dir> --script <name|path> [--out <dir>]\n"
-            "                    [--exit-after <s>] [--compat-log <path>]\n");
+    fprintf(
+        stderr,
+        "usage: morns-engine --headless --root <dir> --script <name|path> [--out <dir>]\n"
+        "                    [--exit-after <s>] [--compat-log <path>] [--duration <s>] [--fast]\n");
     return 2;
 }
 
@@ -49,15 +50,29 @@ static int resolve_script(struct morns_cli* c) {
     return 0;
 }
 
+// Seconds for --exit-after and --duration: finite and in [0, 1e9] (~31
+// years), so they fit a timespec and a 64-bit frame count.
+static bool parse_seconds(const char* v, double* out) {
+    char* end = NULL;
+    *out = strtod(v, &end);
+    return end != v && *end == '\0' && isfinite(*out) && *out >= 0 && *out <= 1e9;
+}
+
 int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
     memset(c, 0, sizeof *c);
     c->exit_after = -1.0;
+    c->duration = -1.0;
     for (int i = 1; i < argc; i++) {
         const char* a = argv[i];
         if (strcmp(a, "--headless") == 0) {
             c->headless = true;
             continue;
         }
+        if (strcmp(a, "--fast") == 0) {
+            c->fast = true;
+            continue;
+        }
+        double* secs = NULL;
         const char** dst = NULL;
         if (strcmp(a, "--root") == 0)
             dst = &c->root;
@@ -67,7 +82,11 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
             dst = &c->out;
         else if (strcmp(a, "--compat-log") == 0)
             dst = &c->compat_log;
-        else if (strcmp(a, "--exit-after") != 0)
+        else if (strcmp(a, "--exit-after") == 0)
+            secs = &c->exit_after;
+        else if (strcmp(a, "--duration") == 0)
+            secs = &c->duration;
+        else
             return usage("unknown argument", a);
         if (i + 1 >= argc)
             return usage("missing value for", a);
@@ -76,12 +95,10 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
             *dst = v;
             continue;
         }
-        char* end = NULL;
-        c->exit_after = strtod(v, &end);
-        // Finite and at most 1e9 s (~31 years), so it fits a timespec.
-        if (end == v || *end != '\0' || !isfinite(c->exit_after) || c->exit_after < 0 ||
-            c->exit_after > 1e9)
-            return usage("--exit-after needs finite seconds in [0, 1e9]", v);
+        if (!parse_seconds(v, secs))
+            return usage(secs == &c->duration ? "--duration needs finite seconds in [0, 1e9]"
+                                              : "--exit-after needs finite seconds in [0, 1e9]",
+                         v);
     }
     if (!c->headless)
         return usage("only --headless is supported", NULL);
