@@ -1,0 +1,1 @@
+Executables here come first on the engine's script PATH (platform/home.c, ADR 0023): no-op stand-ins for norns system commands (sudo now; jack_* at M2). The bundled GNU tools come next.

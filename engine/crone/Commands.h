@@ -1,9 +1,9 @@
 //
 // Created by ezra on 11/3/18.
 //
-// morns (ticket #119): copied from norns v2.9.4 crone/src/Commands.h. Changes:
-// handlePending(SoftcutClient*) is left out until softcut is ported (#120).
-// The queue is moodycamel's, read from third_party/norns/crone/lib.
+// morns (ticket #119): copied from norns v2.9.4 crone/src/Commands.h. The
+// queue is moodycamel's, read from third_party/norns/crone/lib.
+// handlePending(SoftcutClient*) is back with the softcut port (#120).
 
 #ifndef CRONE_COMMANDS_H
 #define CRONE_COMMANDS_H
@@ -122,6 +122,7 @@ class Commands {
 
     // FIXME: i guess things would be cleaner with a non-templated Client base/interface class
     void handlePending(MixerClient* client);
+    void handlePending(SoftcutClient* client);
 
     static Commands mixerCommands;
     static Commands softcutCommands;

@@ -23,7 +23,6 @@
 #include "osc.h"
 #include "snd_file.h"
 #include "stat.h"
-#include "system_cmd.h"
 #include "time_since.h"
 
 #include "platform/log.h"
@@ -231,28 +230,8 @@ const char** jack_client_get_port_connections(const char* port_name) {
 }
 
 // --- oracle.h (engine paths, o_init and o_deinit: platform/oracle_stub.c;
-// mixer paths: platform/oracle_mixer.c, #119)
-void o_cut_buffer_clear(void) {
-    STUB("o_cut_buffer_clear");
-}
-void o_cut_buffer_clear_channel(int ch) {
-    STUB("o_cut_buffer_clear_channel");
-}
-void o_cut_buffer_clear_region(float start, float dur, float fade_time, float preserve) {
-    STUB("o_cut_buffer_clear_region");
-}
-void o_cut_buffer_clear_region_channel(int ch, float start, float dur, float fade_time,
-                                       float preserve) {
-    STUB("o_cut_buffer_clear_region_channel");
-}
-void o_cut_buffer_copy_mono(int src_ch, int dst_ch, float src_start, float dst_start, float dur,
-                            float fade_time, float preserve, int reverse) {
-    STUB("o_cut_buffer_copy_mono");
-}
-void o_cut_buffer_copy_stereo(float src_start, float dst_start, float dur, float fade_time,
-                              float preserve, int reverse) {
-    STUB("o_cut_buffer_copy_stereo");
-}
+// mixer paths: platform/oracle_mixer.c, #119; softcut voices, buffer clear
+// and copy: platform/oracle_softcut.c, #120)
 void o_cut_buffer_read_mono(char* file, float start_src, float start_dst, float dur, int ch_src,
                             int ch_dst, float preserve, float mix) {
     STUB("o_cut_buffer_read_mono");
@@ -270,14 +249,8 @@ void o_cut_buffer_write_mono(char* file, float start, float dur, int ch) {
 void o_cut_buffer_write_stereo(char* file, float start, float dur) {
     STUB("o_cut_buffer_write_stereo");
 }
-void o_cut_enable(int i, float value) {
-    STUB("o_cut_enable");
-}
 void o_cut_query_position(int i) {
     STUB("o_cut_query_position");
-}
-void o_cut_reset(void) {
-    STUB("o_cut_reset");
 }
 void o_poll_start_cut_phase(void) {
     STUB("o_poll_start_cut_phase");
@@ -314,27 +287,6 @@ void o_set_audio_pitch_off(void) {
 }
 void o_set_audio_pitch_on(void) {
     STUB("o_set_audio_pitch_on");
-}
-void o_set_cut_param(const char* name, int voice, float value) {
-    STUB("o_set_cut_param");
-}
-void o_set_cut_param_ii(const char* name, int voice, int value) {
-    STUB("o_set_cut_param_ii");
-}
-void o_set_cut_param_iif(const char* name, int a, int b, float v) {
-    STUB("o_set_cut_param_iif");
-}
-void o_set_level_cut(int index, float value) {
-    STUB("o_set_level_cut");
-}
-void o_set_level_cut_cut(int src, int dest, float value) {
-    STUB("o_set_level_cut_cut");
-}
-void o_set_level_input_cut(int src, int dst, float level) {
-    STUB("o_set_level_input_cut");
-}
-void o_set_pan_cut(int index, float value) {
-    STUB("o_set_pan_cut");
 }
 void o_set_poll_state(int idx, bool state) {
     STUB("o_set_poll_state");
@@ -382,11 +334,6 @@ void osc_send(const char* host, const char* port, const char* path, lo_message m
 }
 void osc_send_crone(const char* path, lo_message msg) {
     STUB("osc_send_crone");
-}
-
-// --- system_cmd.h
-void system_cmd(char* cmd) {
-    STUB("system_cmd");
 }
 
 // --- time_since.h

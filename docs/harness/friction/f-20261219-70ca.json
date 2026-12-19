@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-70ca",
+  "ticket": 116,
+  "time": "2026-12-19T19:21:43Z",
+  "kind": "wrong-assumption",
+  "what": "coreutils 9.12 failed to link (undefined _chdir_long) when built like lame.sh: CC=xcrun -f clang with -isysroot only in CFLAGS",
+  "cost": "~5 min (one cold 2-min deps build, diagnosis)",
+  "cause": "deps_init unsets SDKROOT, so configure's preprocessor-only checks (AC_EGREP_CPP, CFLAGS not passed) found no SDK headers and decided PATH_MAX is undefined",
+  "fix": "autotools deps pass CPPFLAGS=-isysroot <sdk> too (coreutils/findutils/sed.sh); lame.sh has the same latent gap"
+}

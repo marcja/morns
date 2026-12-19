@@ -5,6 +5,7 @@
  */
 
 // standard
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +59,7 @@
 #include "platform/home.h"
 #include "platform/inputs.h"
 #include "platform/path_translate.h"
+#include "platform/shell.h"
 #include "platform/time_source.h"
 
 // registered lua functions require the LVM state as a parameter.
@@ -3562,6 +3564,41 @@ static void w_morns_init_home(void) {
     lua_setfield(lvm, -2, "norns_home");
 }
 
+// --- shell commands (ticket #116, platform/shell.h)
+
+// Pushes s (freed here), or nil and the error message.
+static int push_rewritten(lua_State* l, char* s) {
+    if (!s) {
+        lua_pushnil(l);
+        lua_pushstring(l, strerror(errno));
+        return 2;
+    }
+    lua_pushstring(l, s);
+    free(s);
+    return 1;
+}
+
+/***
+ * the command with its home paths rewritten, nothing logged
+ * @function _morns.shell_rewrite
+ * @tparam string cmd
+ * @treturn string|nil the rewritten command, or nil and a message (refused)
+ */
+static int _morns_shell_rewrite(lua_State* l) {
+    return push_rewritten(l, morns_shell_rewritten(luaL_checkstring(l, 1)));
+}
+
+/***
+ * log a shell command (compat "shell") and rewrite it, for io.popen and
+ * os.execute (overlay/lua/morns/shell.lua)
+ * @function _morns.shell_prepare
+ * @tparam string cmd
+ * @treturn string|nil the command to run, or nil and a message (refused)
+ */
+static int _morns_shell_prepare(lua_State* l) {
+    return push_rewritten(l, morns_shell_prepare(luaL_checkstring(l, 1)));
+}
+
 // --- script run (ticket #110)
 
 void w_morns_init(void) {
@@ -3573,6 +3610,10 @@ void w_morns_init(void) {
     lua_setfield(lvm, -2, "sample_time");
     lua_pushcfunction(lvm, _morns_mono_time);
     lua_setfield(lvm, -2, "mono_time");
+    lua_pushcfunction(lvm, _morns_shell_rewrite);
+    lua_setfield(lvm, -2, "shell_rewrite");
+    lua_pushcfunction(lvm, _morns_shell_prepare);
+    lua_setfield(lvm, -2, "shell_prepare");
     lua_setglobal(lvm, "_morns");
 }
 

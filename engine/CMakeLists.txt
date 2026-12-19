@@ -39,20 +39,24 @@ endif()
 # Virtual norns home (ticket #115, ADR 0023): libmorns_interpose.dylib holds the
 # path translator and the libc interposers (a __DATA,__interpose section, which
 # dyld applies only from a loaded dylib, so morns-engine links it at build
-# time). morns_home (home_init) fills the instance root and turns it on.
+# time). morns_home (home_init) fills the instance root and turns it on, and
+# sets the script PATH: shims/bin, then the `gnutools` set's bin/ (GNU
+# coreutils, findutils, sed; ADR 0023 X, ticket #116).
+morns_deps(gnutools)
 if(APPLE)
   add_library(morns_interpose SHARED interpose/interpose.c platform/path_translate.c)
   target_include_directories(morns_interpose PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
   add_library(morns_home STATIC platform/home.c)
   target_link_libraries(morns_home PUBLIC morns_interpose)
-  target_compile_definitions(morns_home PUBLIC MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}")
+  target_compile_definitions(morns_home PUBLIC MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}"
+    MORNS_GNUTOOLS_BIN="${MORNS_DEPS_GNUTOOLS_DIR}/bin")
 endif()
 
 # morns-engine (ticket #110): headless matron (copied from norns v2.9.4
 # matron/src, ADR 0006) with stubs for every backend it does not have yet.
 # Sources are listed explicitly; tickets that add one list this file.
 # The screen (ticket #113) draws with the `cairo` set (cairo, pixman,
-# FreeType, libpng).
+# FreeType, libpng); scripts' shell commands need the `gnutools` set.
 morns_deps(cairo)
 # The crone mixer (ticket #119): copied from norns v2.9.4 crone/src, with its
 # Faust-generated effects (plain headers; the Faust architecture headers and
@@ -70,7 +74,33 @@ target_include_directories(morns_crone PUBLIC
   ${PROJECT_SOURCE_DIR}/third_party/norns/crone/lib/readerwriterqueue)
 target_compile_options(morns_crone PRIVATE -ffast-math)
 
-if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
+# softcut-lib (ticket #120): built from the pinned norns v2.9.4 sources in
+# third_party/norns/crone/softcut/softcut-lib (never copied or edited), with
+# the flags of its wscript and crone's release -ffast-math, without its ARM32
+# NEON flags (arm64 has NEON). The SoftcutClient copy, its buffer worker
+# (BufDiskWorker, which reads and writes files with libsndfile) and the
+# softcut path table join morns_crone.
+set(MORNS_SOFTCUT_LIB ${PROJECT_SOURCE_DIR}/third_party/norns/crone/softcut/softcut-lib)
+add_library(morns_softcut_lib STATIC
+  ${MORNS_SOFTCUT_LIB}/src/FadeCurves.cpp
+  ${MORNS_SOFTCUT_LIB}/src/ReadWriteHead.cpp
+  ${MORNS_SOFTCUT_LIB}/src/SubHead.cpp
+  ${MORNS_SOFTCUT_LIB}/src/Svf.cpp
+  ${MORNS_SOFTCUT_LIB}/src/Voice.cpp)
+target_include_directories(morns_softcut_lib PUBLIC ${MORNS_SOFTCUT_LIB}/include)
+# The wscript's -Wall -Wextra; the one warning upstream code raises is off.
+target_compile_options(morns_softcut_lib PRIVATE -O3 -ffast-math -Wall -Wextra -Wno-unused-parameter)
+# Commands.cpp includes SoftcutClient.h, so morns_crone always needs it.
+target_link_libraries(morns_crone PUBLIC morns_softcut_lib)
+if(MORNS_DEPS_BASE_FOUND)
+  target_sources(morns_crone PRIVATE
+    crone/BufDiskWorker.cpp
+    crone/SoftcutClient.cpp
+    crone/crone_softcut.cpp)
+  target_link_libraries(morns_crone PRIVATE morns::sndfile)
+endif()
+
+if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUND)
   add_executable(morns-engine
     matron/main.c
     matron/clock.c
@@ -85,6 +115,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
     matron/hello.c
     matron/screen_events.c
     matron/screen_results.c
+    matron/system_cmd.c
     matron/hardware/screen.c
     matron/hardware/io.c
     matron/hardware/input.c
@@ -102,8 +133,10 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND)
     platform/inputs.c
     platform/input_morns.c
     platform/oracle_mixer.c
+    platform/oracle_softcut.c
     platform/oracle_stub.c
     platform/screen_morns.c
+    platform/shell.c
     platform/stubs.c
     platform/time_source.c
     platform/wav_writer.cpp

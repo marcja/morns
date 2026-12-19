@@ -16,9 +16,9 @@ overrides the inferred status. Rules: `tools/gen/README.md`.
 
 | Kind | Count | Status |
 |---|---|---|
-| `_norns.*` functions | 173 | ported 103 · shimmed 0 · stubbed 70 · missing 0 |
+| `_norns.*` functions | 173 | ported 119 · shimmed 0 · stubbed 54 · missing 0 |
 | `_norns.*` callbacks | 43 | ported 43 · shimmed 0 · stubbed 0 · missing 0 |
-| Lua core modules | 94 | ported 0 · shimmed 6 · stubbed 0 · missing 88 |
+| Lua core modules | 94 | ported 0 · shimmed 8 · stubbed 0 · missing 86 |
 
 Survey: 28 of 350 catalog repos call `_norns.*` directly (listed at the end).
 The Survey column counts the catalog repos that mention that `_norns.` name in their Lua
@@ -69,30 +69,30 @@ C function line is its definition in `weaver.c`.
 | `_norns.level_tape_cut` | ported | cut | :435 | `_set_level_tape_cut` :3104 | `core/audio.lua` | 0 |
 | `_norns.level_cut_rev` | ported | cut | :436 | `_set_level_cut_rev` :3111 | `core/audio.lua` | 0 |
 | `_norns.level_cut_master` | ported | cut | :437 | `_set_level_cut_master` :3118 | `core/audio.lua` | 0 |
-| `_norns.level_cut` | stubbed | cut | :438 | `_set_level_cut` :3125 | `core/softcut.lua` | 0 |
-| `_norns.level_cut_cut` | stubbed | cut | :439 | `_set_level_cut_cut` :3133 | `core/softcut.lua` | 0 |
-| `_norns.pan_cut` | stubbed | cut | :440 | `_set_pan_cut` :3142 | `core/softcut.lua` | 0 |
-| `_norns.cut_enable` | stubbed | cut | :441 | `_cut_enable` :3082 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_clear` | stubbed | cut | :442 | `_cut_buffer_clear` :3150 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_clear_channel` | stubbed | cut | :443 | `_cut_buffer_clear_channel` :3155 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_clear_region` | stubbed | cut | :444 | `_cut_buffer_clear_region` :3162 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_clear_region_channel` | stubbed | cut | :445 | `_cut_buffer_clear_region_channel` :3172 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_copy_mono` | stubbed | cut | :446 | `_cut_buffer_copy_mono` :3183 | `core/softcut.lua` | 0 |
-| `_norns.cut_buffer_copy_stereo` | stubbed | cut | :447 | `_cut_buffer_copy_stereo` :3197 | `core/softcut.lua` | 0 |
+| `_norns.level_cut` | ported | cut | :438 | `_set_level_cut` :3125 | `core/softcut.lua` | 0 |
+| `_norns.level_cut_cut` | ported | cut | :439 | `_set_level_cut_cut` :3133 | `core/softcut.lua` | 0 |
+| `_norns.pan_cut` | ported | cut | :440 | `_set_pan_cut` :3142 | `core/softcut.lua` | 0 |
+| `_norns.cut_enable` | ported | cut | :441 | `_cut_enable` :3082 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear` | ported | cut | :442 | `_cut_buffer_clear` :3150 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_channel` | ported | cut | :443 | `_cut_buffer_clear_channel` :3155 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_region` | ported | cut | :444 | `_cut_buffer_clear_region` :3162 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_clear_region_channel` | ported | cut | :445 | `_cut_buffer_clear_region_channel` :3172 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_copy_mono` | ported | cut | :446 | `_cut_buffer_copy_mono` :3183 | `core/softcut.lua` | 0 |
+| `_norns.cut_buffer_copy_stereo` | ported | cut | :447 | `_cut_buffer_copy_stereo` :3197 | `core/softcut.lua` | 0 |
 | `_norns.cut_buffer_read_mono` | stubbed | cut | :448 | `_cut_buffer_read_mono` :3209 | `core/softcut.lua` | 0 |
 | `_norns.cut_buffer_read_stereo` | stubbed | cut | :449 | `_cut_buffer_read_stereo` :3223 | `core/softcut.lua` | 0 |
 | `_norns.cut_buffer_write_mono` | stubbed | cut | :450 | `_cut_buffer_write_mono` :3235 | `core/softcut.lua` | 0 |
 | `_norns.cut_buffer_write_stereo` | stubbed | cut | :451 | `_cut_buffer_write_stereo` :3245 | `core/softcut.lua` | 0 |
 | `_norns.cut_buffer_render` | stubbed | cut | :452 | `_cut_buffer_render` :3254 | `core/softcut.lua` | 0 |
 | `_norns.cut_query_position` | stubbed | cut | :453 | `_cut_query_position` :3264 | `core/softcut.lua` | 0 |
-| `_norns.cut_reset` | stubbed | cut | :454 | `_cut_reset` :3271 | `core/softcut.lua` | 0 |
-| `_norns.cut_param` | stubbed | cut | :455 | `_set_cut_param` :3276 | `core/softcut.lua` | 0 |
-| `_norns.cut_param_ii` | stubbed | cut | :456 | `_set_cut_param_ii` :3285 | `core/softcut.lua` | 0 |
-| `_norns.cut_param_iif` | stubbed | cut | :457 | `_set_cut_param_iif` :3294 | `core/softcut.lua` | 0 |
-| `_norns.level_input_cut` | stubbed | cut | :458 | `_set_level_input_cut` :3304 | `core/softcut.lua` | 0 |
+| `_norns.cut_reset` | ported | cut | :454 | `_cut_reset` :3271 | `core/softcut.lua` | 0 |
+| `_norns.cut_param` | ported | cut | :455 | `_set_cut_param` :3276 | `core/softcut.lua` | 0 |
+| `_norns.cut_param_ii` | ported | cut | :456 | `_set_cut_param_ii` :3285 | `core/softcut.lua` | 0 |
+| `_norns.cut_param_iif` | ported | cut | :457 | `_set_cut_param_iif` :3294 | `core/softcut.lua` | 0 |
+| `_norns.level_input_cut` | ported | cut | :458 | `_set_level_input_cut` :3304 | `core/softcut.lua` | 0 |
 | `_norns.crow_send` | stubbed | crow | :461 | `_crow_send` :1673 | `core/crow.lua` | 0 |
 | `_norns.serial_send` | stubbed | serial | :464 | `_serial_send` :1691 | `core/serial.lua` | 0 |
-| `_norns.system_cmd` | stubbed | util | :467 | `_system_cmd` :3407 | `core/norns.lua` | 0 |
+| `_norns.system_cmd` | ported | util | :467 | `_system_cmd` :3407 | `core/norns.lua` | 0 |
 | `_norns.system_glob` | ported | util | :468 | `_system_glob` :3414 | `core/norns.lua` | 0 |
 | `_norns.grid_set_led` | ported | low-level monome grid control | :471 | `_grid_set_led` :1766 | `core/grid.lua` | 2 |
 | `_norns.grid_all_led` | ported | low-level monome grid control | :472 | `_grid_all_led` :1798 | `core/grid.lua` | 1 |
@@ -387,10 +387,10 @@ Under `third_party/norns/lua/core/`. Survey: repos that `require` the module, th
 | `core/menu/mods` | missing | 114 | 0 (`require`) |
 | `core/menu/params` | missing | 761 | 0 (`require`) |
 | `core/menu/preview` | missing | 55 | 0 (`require`) |
-| `core/menu/reset` | missing | 33 | 0 (`require`) |
+| `core/menu/reset` | shimmed | 33 | 0 (`require`) |
 | `core/menu/restart` | missing | 28 | 0 (`require`) |
 | `core/menu/select` | missing | 160 | 0 (`require`) |
-| `core/menu/settings` | missing | 95 | 0 (`require`) |
+| `core/menu/settings` | shimmed | 95 | 0 (`require`) |
 | `core/menu/sleep` | shimmed | 44 | 0 (`require`) |
 | `core/menu/system` | missing | 42 | 0 (`require`) |
 | `core/menu/tape` | missing | 479 | 0 (`require`) |
