@@ -38,8 +38,10 @@ static mach_timebase_info_data_t g_tb;
 static uint64_t g_t0, g_t_end; // mach ticks: driver start, driver end
 static atomic_uint g_xruns;    // since the last jack_client_get_xrun_count()
 static atomic_uint g_xruns_total;
-static unsigned g_input_stalls; // --fast waits on an input handler cut off at 2 s
-static unsigned g_gate_stalls;  // --fast waits on a gate (#112) cut off at 2 s
+static unsigned g_input_stalls;                // --fast waits on an input handler cut off at 2 s
+static unsigned g_gate_stalls;                 // --fast waits on a gate (#112) cut off at 2 s
+static _Atomic(morns_paced_hold) g_paced_hold; // #160
+static unsigned g_holds, g_hold_timeouts;      // paced blocks held, holds cut off
 enum { MAX_FAST_GATES = 4 };
 static _Atomic(morns_fast_gate) g_gates[MAX_FAST_GATES];
 static atomic_int g_num_gates;
@@ -105,6 +107,33 @@ int morns_time_source_add_fast_gate(morns_fast_gate gate) {
     return 0;
 }
 
+void morns_time_source_set_paced_hold(morns_paced_hold hold) {
+    atomic_store_explicit(&g_paced_hold, hold, memory_order_release);
+}
+
+// Paced: holds the block starting at `frames` while the paced hold reports an
+// event due at the counter and not yet handed on (#160). Waits in 20 us
+// sleeps, not a spin, to stay inside the thread's computation budget; at most
+// 20 ms, since on the CI VM a signalled timer-priority thread sat 5 ms before
+// it ran. The counter falls behind the wall clock meanwhile and catches up.
+#define PACED_HOLD_MAX_FRAMES (MORNS_AUDIO_RATE / 50)
+static void paced_hold(int64_t frames) {
+    morns_paced_hold hold = atomic_load_explicit(&g_paced_hold, memory_order_acquire);
+    if (!hold || !hold(frames))
+        return;
+    g_holds++;
+    morns_time_source_signal_block();
+    const uint64_t give_up = mach_absolute_time() + frames_to_ticks(PACED_HOLD_MAX_FRAMES);
+    while (hold(frames)) {
+        const uint64_t now = mach_absolute_time();
+        if (now >= give_up) {
+            g_hold_timeouts++;
+            return;
+        }
+        mach_wait_until(now + frames_to_ticks(1)); // ~20 us
+    }
+}
+
 // Block waits (#112): a mach semaphore, which the driver may signal.
 static semaphore_t g_block_sem;
 static atomic_bool g_block_waiting;
@@ -123,6 +152,11 @@ bool morns_time_source_wait_block(double timeout_s) {
     pthread_once(&g_block_once, block_sem_create);
     mach_timespec_t ts = {(unsigned)timeout_s, (int)((timeout_s - (unsigned)timeout_s) * 1e9)};
     return semaphore_timedwait(g_block_sem, ts) == KERN_SUCCESS;
+}
+
+void morns_time_source_signal_block(void) {
+    pthread_once(&g_block_once, block_sem_create);
+    semaphore_signal(g_block_sem);
 }
 
 void morns_time_source_wake_block_waiter(void) {
@@ -172,6 +206,7 @@ static void* driver(void* arg) {
                 late = true;
                 atomic_fetch_add_explicit(&g_xruns, 1, memory_order_relaxed);
             }
+            paced_hold(frames);
         } else {
             g_went_fast = true;
             // Back to back, but never drop output: wait for the writer. Only
@@ -248,6 +283,8 @@ int morns_time_source_start(double duration_s, bool fast) {
     g_rt_kr = g_std_kr = KERN_SUCCESS;
     g_input_stalls = 0;
     g_gate_stalls = 0;
+    g_holds = 0;
+    g_hold_timeouts = 0;
     atomic_store(&g_fast_on, false);
     atomic_store(&g_stop, false);
     // The wall time of counter 0, for tests that compare util.time() with
@@ -293,6 +330,9 @@ void morns_time_source_stop(void) {
                   (int)g_rt_kr);
     if (g_std_kr != KERN_SUCCESS)
         morns_log("audio: could not drop real-time policy before quitting (%d)", (int)g_std_kr);
+    if (g_holds)
+        morns_log("audio: held %u paced block(s) for a due clock event; %u cut off after 20 ms",
+                  g_holds, g_hold_timeouts);
     if (g_gate_stalls)
         morns_log("audio: --fast gave up waiting for a clock event %u time(s) (2 s each)",
                   g_gate_stalls);

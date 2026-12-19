@@ -53,6 +53,21 @@ run() {
 
 }
 
+# run_stalled <name> <fixture> <duration>: as run (paced), stopping the engine
+# for 30 ms eight times from 0.8 s on (#160).
+run_stalled() {
+  "$bin" --headless --root "$tmp/root" --script "$fx/$2.lua" --inputs "$noinputs" --duration "$3" \
+    >"$tmp/$1.out" 2>"$tmp/$1.err" </dev/null &
+  pid=$!
+  sleep 0.8
+  for _ in 1 2 3 4 5 6 7 8; do
+    kill -STOP "$pid" 2>/dev/null; sleep 0.03; kill -CONT "$pid" 2>/dev/null; sleep 0.13
+  done
+  wait "$pid"
+  rc=$?
+  [ "$rc" = 0 ] || err "$2 (stalled): exit $rc; stderr: $(tail -5 "$tmp/$1.err")"
+}
+
 # (a) clock.sleep(1) inside init() completes, 1 s later on the sample counter
 # (wake within 3 blocks of the deadline). check_sleep <mode>: paced, or fast,
 # where the driver waits for due clock events and their Lua handlers, so the
@@ -86,8 +101,15 @@ check_sleep fast
 # boundaries. The grid is anchored at frame 0, 90 BPM.
 # check_sync <mode>: under --fast every wake is exactly on its boundary and
 # Lua resumes in that block, as paced on an idle machine.
+# stalled: paced, but the engine is stopped (SIGSTOP) for 30 ms eight times,
+# so the driver catches up in bursts of back-to-back blocks; the paced hold
+# (#160) keeps every wake exact, and must never give up on a block.
 check_sync() {
-if [ "$1" = fast ]; then run sync_fast sync 3 --fast; o=sync_fast; else run sync sync 3; o=sync; fi
+case $1 in
+  fast) run sync_fast sync 3 --fast; o=sync_fast ;;
+  stalled) run_stalled sync_stalled sync 3; o=sync_stalled ;;
+  *) run sync sync 3; o=sync ;;
+esac
 res=$(python3 -I - "$tmp/$o.out" "$1" <<'EOF'
 import math, sys
 grid = None
@@ -127,7 +149,9 @@ for i, called, beat, lua in wakes:
     late = frame - b
     late_max = max(late_max, late)
     lua_max = max(lua_max, lua * 48000 - frame)
-    if sys.argv[2] == "fast" and (late != 0 or lua * 48000 - frame > 1e-3):
+    if sys.argv[2] == "stalled" and late != 0:
+        errors.append("stalled: wake %d at frame %d, boundary %d (%+d frames): want exact" % (i, frame, b, late))
+    elif sys.argv[2] == "fast" and (late != 0 or lua * 48000 - frame > 1e-3):
         errors.append("--fast wake %d at frame %d, boundary %d, Lua at %.0f: want exact" % (i, frame, b, lua * 48000))
     elif not 0 <= late < 64:
         errors.append("wake %d at frame %d, boundary %d (%+d frames)" % (i, frame, b, late))
@@ -137,11 +161,27 @@ EOF
 )
 read -r verdict late_max lua_max detail <<<"$res"
 [ "$verdict" = OK ] || err "$1: clock.sync(1/4): $detail"
+if [ "$1" = stalled ]; then
+  held=$(/usr/bin/grep -o 'held [0-9]* paced block(s) for a due clock event; [0-9]* cut off' "$tmp/$o.err")
+  xr=$(/usr/bin/grep -o 'xruns=[0-9]*' "$tmp/$o.err")
+  case "$held" in
+    *"; 0 cut off") ;;
+    "")
+      if [ "$xr" = xruns=0 ]; then
+        echo "lua_clock: stalled: no xrun (the stops missed the driver)"
+      else
+        err "stalled: $xr but no paced hold"
+      fi ;;
+    *) err "stalled: the paced hold gave up: $held" ;;
+  esac
+  echo "lua_clock: stalled: $xr, $held"
+fi
 # Diagnostics: late scheduler wakes, a failed timer policy, driver xruns.
 /usr/bin/grep -E '^clock_scheduler:|audio stop' "$tmp/$o.err" | sed "s/^/lua_clock: $1: /"
 echo "lua_clock: $1: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max frames)"
 }
 check_sync paced
+check_sync stalled
 check_sync fast
 
 # (c) metro:stop() mid-period: no tick after the stop (the ticket allows one
@@ -229,7 +269,30 @@ for mode in paced fast; do
 import sys
 _, before, woke = sys.stdin.read().split()
 print('%.1f' % abs((float(woke) - float(before) - 0.5) * 48000))")
-  [ -n "$line" ] && [ "$late" = 0.0 ] || err "$mode spinner: clock.sleep(0.5) woke ${late} frames late, want 0"
+  if [ -z "$line" ] || [ "$late" != 0.0 ]; then
+    err "$mode spinner: clock.sleep(0.5) woke ${late} frames late, want 0"
+    # Diagnostics (#160): late scheduler wakes with its poll history, xruns.
+    /usr/bin/grep -E '^clock_scheduler:|audio stop' "$tmp/spin_$mode.err" | sed "s/^/lua_clock: $mode spinner: /"
+  fi
+  if [ "$mode" = paced ]; then
+    # #160: a clock.sleep(0) loop resumes at most once per block (upstream
+    # polls every 1 ms), so it cannot keep the timer-priority scheduler and
+    # the Lua thread in a busy ping-pong that starves the audio driver.
+    load=$(python3 -I - "$tmp/spin_$mode.err" <<'EOF'
+import re, sys
+t = open(sys.argv[1]).read()
+f = re.search(r"audio stop: frames=(\d+)", t)
+r = re.search(r"clock_scheduler: (\d+) polls, (\d+) resumes posted", t)
+if not f or not r:
+    print("bad no load summary")
+else:
+    blocks, polls, res = int(f.group(1)) // 64, int(r.group(1)), int(r.group(2))
+    print("ok" if res <= blocks + 16 and polls <= 4 * blocks + 64 else "bad",
+          "%d resumes and %d scheduler polls in %d blocks" % (res, polls, blocks))
+EOF
+)
+    [ "${load%% *}" = ok ] || err "paced spinner: ${load#* }; want at most one resume and 4 polls per block"
+  fi
   if [ "$mode" = fast ]; then
     # Paced through the boot (up to $boot s), then fast.
     python3 -I -c "import sys; sys.exit(0 if float('$secs') < 5 + $boot else 1)" ||
