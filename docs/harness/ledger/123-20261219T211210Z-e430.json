@@ -1,0 +1,13 @@
+{
+  "ticket": 123,
+  "time": "2026-12-19T21:12:10Z",
+  "start": "2026-12-19T23:55:00Z",
+  "end": "2026-12-19T21:12:10Z",
+  "outcome": "blocked",
+  "pr": 171,
+  "friction": [
+    "f-20261219-8b04",
+    "f-20261219-c97c"
+  ],
+  "notes": "Test written; red on main only on 5 softcut stubs awake's halfsecond hits; passes with #168 merged locally. Draft PR; rebase after #120 merges. WAV/stub assertions interpreted (see PR)."
+}
