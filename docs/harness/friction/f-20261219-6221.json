@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-6221",
+  "ticket": 111,
+  "time": "2026-12-19T05:57:07Z",
+  "kind": "docs",
+  "what": "Ticket asks for the _morns.sample_time binding 'in engine/platform/' and new .c/.cpp files, but Files expected lists no headers; added time_source.h and wav_writer.h as companions",
+  "cost": "1 min",
+  "cause": "Files-expected list omits headers for new C APIs",
+  "fix": "Ticket template: list new files as name.{h,c}"
+}
