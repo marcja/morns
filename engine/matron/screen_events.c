@@ -1,9 +1,11 @@
 // morns: copy of norns v2.9.4 matron/src/screen_events.c. Changes: the queue
 // lock and cond var are statically initialized; upstream leaves the lock
 // zeroed, which glibc takes as a valid mutex but macOS does not (lock and cond
-// wait fail with EINVAL). screen_events_deinit queues a stop sentinel and
-// joins the thread, so every queued draw lands before the screen io is
-// destroyed (ticket #113).
+// wait fail with EINVAL). screen_events_deinit sets a stop flag under the
+// queue lock and joins the thread, which exits once the queue is empty, so
+// every queued draw lands before the screen io is destroyed (ticket #113).
+// A flag rather than a queued sentinel: a full queue's emergency clear would
+// wipe a sentinel and leave the join hanging.
 #include <assert.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -35,6 +37,7 @@ static pthread_t screen_event_thread;
 static pthread_mutex_t screen_q_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t screen_q_nonempty = PTHREAD_COND_INITIALIZER;
 static bool screen_event_thread_started; // morns
+static bool screen_q_stop;               // morns: under screen_q_lock
 
 // clear out the Q, then populate it with a visible white flash
 // call with the Q locked
@@ -53,10 +56,10 @@ void screen_events_deinit(void) {
     if (!screen_event_thread_started) {
         return;
     }
-    struct screen_event_data ev;
-    screen_event_data_init(&ev);
-    ev.type = SCREEN_EVENT_MORNS_STOP;
-    screen_event_data_push(&ev);
+    pthread_mutex_lock(&screen_q_lock);
+    screen_q_stop = true;
+    pthread_cond_signal(&screen_q_nonempty);
+    pthread_mutex_unlock(&screen_q_lock);
     pthread_join(screen_event_thread, NULL);
     screen_event_thread_started = false;
 }
@@ -109,15 +112,16 @@ void* screen_event_loop(void* x) {
     while (1) {
         pthread_mutex_lock(&screen_q_lock);
         while (screen_q_rd == screen_q_wr) {
+            // morns: screen_events_deinit, once the queue is drained.
+            if (screen_q_stop) {
+                pthread_mutex_unlock(&screen_q_lock);
+                return NULL;
+            }
             pthread_cond_wait(&screen_q_nonempty, &screen_q_lock);
         }
         assert(screen_q_rd != screen_q_wr);
         screen_event_data_pop(&ev);
         pthread_mutex_unlock(&screen_q_lock);
-        if (ev.type == SCREEN_EVENT_MORNS_STOP) {
-            screen_event_data_free(&ev);
-            return NULL;
-        }
         handle_screen_event(&ev);
     }
 }

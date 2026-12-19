@@ -240,12 +240,13 @@ else
   fi
 fi
 
-# --duration and --exit-after: the run ends at whichever comes first.
-run both1 --script "$tmp/silent.lua" --out "$tmp/ob1" --duration 0.5 --exit-after 30
-[ "$rc" = 0 ] || err "--duration 0.5 --exit-after 30 exit $rc, want 0"
-lt "$secs" 5 || err "--duration 0.5 --exit-after 30 took ${secs}s, want the duration to end it"
+# --duration and --exit-after: the run ends at whichever comes first. (1.5 s:
+# longer than the boot, so the script runs; see the exit 3 case below.)
+run both1 --script "$tmp/silent.lua" --out "$tmp/ob1" --duration 1.5 --exit-after 30
+[ "$rc" = 0 ] || err "--duration 1.5 --exit-after 30 exit $rc, want 0"
+lt "$secs" 5 || err "--duration 1.5 --exit-after 30 took ${secs}s, want the duration to end it"
 wav "$tmp/ob1/audio.wav"
-[ "$wn" = 24000 ] || err "--duration 0.5: audio.wav '$wf $wc $wn', want 24000 frames"
+[ "$wn" = 72000 ] || err "--duration 1.5: audio.wav '$wf $wc $wn', want 72000 frames"
 run both2 --script "$tmp/silent.lua" --out "$tmp/ob2" --duration 30 --exit-after 0.3
 [ "$rc" = 0 ] || err "--duration 30 --exit-after 0.3 exit $rc, want 0"
 lt "$secs" 5 || err "--duration 30 --exit-after 0.3 took ${secs}s, want --exit-after to end it"
@@ -255,8 +256,12 @@ if [ "$wf" = bad ] || [ "${wn:-0}" -le 0 ] || [ "${wn:-0}" -ge 1440000 ]; then
 fi
 
 # Without --out nothing is written; bad --duration values exit 2.
-run noout --script "$tmp/silent.lua" --duration 0.1
-[ "$rc" = 0 ] || err "--duration 0.1 without --out exit $rc, want 0"
+run noout --script "$tmp/silent.lua" --duration 1.5
+[ "$rc" = 0 ] || err "--duration 1.5 without --out exit $rc, want 0"
+# A --duration shorter than the boot ends the run before the script loads:
+# exit 3, "script not run" (#113).
+run short --script "$tmp/silent.lua" --duration 0.1
+[ "$rc" = 3 ] || err "--duration 0.1 (shorter than the boot) exit $rc, want 3"
 for v in inf nan 1e30 -1 abc ""; do
   run bad --script "$tmp/silent.lua" --duration "$v"
   [ "$rc" = 2 ] || err "--duration '$v' exit $rc, want 2"

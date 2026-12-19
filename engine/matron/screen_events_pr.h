@@ -1,5 +1,4 @@
-// morns: copy of norns v2.9.4 matron/src/screen_events_pr.h. Change:
-// SCREEN_EVENT_MORNS_STOP ends the screen event thread (ticket #113).
+// morns: verbatim copy of norns v2.9.4 matron/src/screen_events_pr.h.
 // screen events: private data types
 // (separate from screen_events.c only for readability)
 
@@ -57,7 +56,6 @@ typedef enum {
     SCREEN_EVENT_BRIGHTNESS,
     SCREEN_EVENT_CONTRAST,
     SCREEN_EVENT_INVERT,
-    SCREEN_EVENT_MORNS_STOP, // morns: screen_events_deinit's sentinel
 } screen_event_id_t;
 
 //----------------

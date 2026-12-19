@@ -120,7 +120,7 @@ The script loads once startup is ready, as on norns: the boot animation fades ou
 after the audio loop starts; the fade-out is 64-128 ticks of a 5 ms sleep plus drawing, so
 it is longer on a loaded machine. `startup_status.ok` does not resume a saved script
 (`overlay/lua/core/startup.lua`). A run that ends before startup is ready (a signal, or a
-`--duration` shorter than the boot) does not load the script; it exits 0 (or 128 + the
-signal) and `screen-final.png` is the blank screen the boot animation ends on. At exit the
+`--duration` shorter than the boot) does not load the script: exit 3, "script not run"
+(or 128 + the signal), and `screen-final.png` is the blank screen the boot animation ends on. At exit the
 screen thread draws everything queued before `screen-final.png` is written. `--fast` with
 `--png-every` prints a warning (see above).

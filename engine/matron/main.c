@@ -358,11 +358,12 @@ int main(int argc, char** argv) {
     // resume a saved script (#113). hello.c's 12 s timeout bounds the wait.
     wait_startup_ready();
     if (quit) {
-        // Ended before startup was ready: no script, screen-final.png is the
-        // blank screen the boot animation leaves.
+        // Ended before startup was ready: the script did not run (exit 3, or
+        // 128 + the signal); screen-final.png is the blank screen the boot
+        // animation leaves.
         fprintf(stderr, "morns-engine: the run ended before startup was ready; %s not loaded\n",
                 cli.script);
-        return quit_status();
+        return quit_status() ? quit_status() : 3;
     }
 
     // Load the script; the engine-loaded event it triggers runs init().

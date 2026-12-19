@@ -178,23 +178,65 @@ for d in 0.3 0.7 1.5; do
     [ $mode = fast ] && flag=--fast
     name="short-$d-$mode"
     # shellcheck disable=SC2086 # $flag is empty or one word
-    if run "$name" --script "$here/fixtures/draw.lua" --out "$tmp/$name" --duration $d $flag; then
-      if /usr/bin/grep -q '^# script init' "$tmp/$name.log"; then
-        loaded=$((loaded + 1))
-        same "$tmp/$name/screen-final.png" "$golden" ||
-          err "$name: script ran but screen-final.png is not its screen: $(cat "$tmp/cmp.txt")"
-      elif /usr/bin/grep -q 'not loaded' "$tmp/$name.log"; then
-        blank "$tmp/$name/screen-final.png" || err "$name: no script, but screen-final.png is not blank"
-      else
-        err "$name: neither init() nor 'not loaded' in the log"
-      fi
+    run "$name" --script "$here/fixtures/draw.lua" --out "$tmp/$name" --duration $d $flag
+    rc=$?
+    if [ $rc = 0 ] && /usr/bin/grep -q '^# script init' "$tmp/$name.log"; then
+      loaded=$((loaded + 1))
+      same "$tmp/$name/screen-final.png" "$golden" ||
+        err "$name: script ran but screen-final.png is not its screen: $(cat "$tmp/cmp.txt")"
+    elif [ $rc = 3 ] && /usr/bin/grep -q 'not loaded' "$tmp/$name.log"; then
+      # Script not run (exit 3): the blank screen the boot animation ends on.
+      blank "$tmp/$name/screen-final.png" || err "$name: no script, but screen-final.png is not blank"
     else
-      err "$name: engine failed: $(tail -3 "$tmp/$name.log")"
+      err "$name: exit $rc, want 0 with init() run or 3 'not loaded': $(tail -3 "$tmp/$name.log")"
     fi
   done
 done
 [ $loaded -ge 2 ] || err "short runs: the script ran in $loaded of 6 runs, want at least the two 1.5 s ones"
 [ $fail = 0 ] && pass "short runs ($loaded of 6 loaded the script)"
+
+# 4c. A flooded screen queue at exit: init() posts slow text events faster
+# than the screen thread draws them, so the queue (16384) fills and its
+# emergency clear resets it (upstream behavior, which may drop part of the
+# redraw too), and --fast ends the run right after init(). The screen thread
+# must still stop (no hang in the exit join) and screen-final.png is written.
+cat >"$tmp/flood.lua" <<'EOF'
+dofile(FIXTURE)
+local draw_init = init
+function init()
+  for _ = 1, 60000 do
+    screen.text("flood the screen queue with slow text events")
+  end
+  draw_init()
+end
+EOF
+sed "s|FIXTURE|'$here/fixtures/draw.lua'|" "$tmp/flood.lua" >"$tmp/flood2.lua"
+newroot
+"$bin" --headless --root "$tmp/root" --script "$tmp/flood2.lua" --out "$tmp/fl" --duration 1.5 --fast \
+  >"$tmp/flood.log" 2>&1 &
+pid=$!
+waited=0
+while kill -0 $pid 2>/dev/null && [ $waited -lt 300 ]; do
+  sleep 0.1
+  waited=$((waited + 1))
+done
+if kill -0 $pid 2>/dev/null; then
+  kill -9 $pid 2>/dev/null
+  err "flood: the engine did not exit within 30 s (screen thread join hung?)"
+else
+  wait $pid
+  rc=$?
+  clears=$(/usr/bin/grep -c 'screen event Q full' "$tmp/flood.log")
+  if [ $rc != 0 ]; then
+    err "flood: exit $rc, want 0: $(tail -3 "$tmp/flood.log")"
+  elif [ "$clears" -lt 1 ]; then
+    err "flood: the queue never filled; the test no longer floods it"
+  elif [ ! -s "$tmp/fl/screen-final.png" ] || blank "$tmp/fl/screen-final.png"; then
+    err "flood: screen-final.png missing or blank"
+  else
+    pass "flooded queue at exit ($clears emergency clears, exit join returned)"
+  fi
+fi
 
 # 5. CLI: --png-every needs --out and whole milliseconds >= 1.
 "$bin" --headless --root "$tmp/root" --script "$here/fixtures/draw.lua" --png-every 100 >/dev/null 2>&1
