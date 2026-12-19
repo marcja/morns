@@ -48,6 +48,16 @@ void morns_time_source_init_done(int64_t init_frame);
 typedef bool (*morns_fast_gate)(int64_t frame);
 int morns_time_source_add_fast_gate(morns_fast_gate gate);
 
+// The paced hold (ticket #160): before each paced block the driver asks the
+// hold whether an event is due at the counter (`frame`) and not yet handed
+// on; while it says yes the driver signals the block waiter and waits, at
+// most one block period. A late driver runs blocks back to back to catch up,
+// faster than the clock scheduler can poll between them, so without the hold
+// an event due inside a catch-up burst is posted blocks late. The hold must
+// not block or take locks: it runs on the real-time driver thread.
+typedef bool (*morns_paced_hold)(int64_t frame);
+void morns_time_source_set_paced_hold(morns_paced_hold hold);
+
 // Block waits (ticket #112): a timer thread that must see the counter at a
 // given block (the clock scheduler near a due event) waits for each block to
 // be published instead of on a timer, whose wake-up can overshoot by more
@@ -59,6 +69,10 @@ int morns_time_source_add_fast_gate(morns_fast_gate gate);
 void morns_time_source_block_waiting(bool on);
 bool morns_time_source_wait_block(double timeout_s);
 void morns_time_source_wake_block_waiter(void);
+// Signals the block semaphore whether or not a thread has declared itself
+// waiting (#160): the paced hold, a stop, or a new event wakes a timer wait on
+// it too. A signal nobody waits for makes the next wait return at once.
+void morns_time_source_signal_block(void);
 
 // --fast was asked for (whether or not init() is done yet).
 bool morns_time_source_fast(void);
