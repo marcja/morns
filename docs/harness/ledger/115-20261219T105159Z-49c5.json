@@ -1,0 +1,15 @@
+{
+  "ticket": 115,
+  "time": "2026-12-19T10:51:59Z",
+  "start": "2026-12-19T08:25:17Z",
+  "end": "2026-12-19T08:54:49Z",
+  "outcome": "merged",
+  "pr": 145,
+  "rework": 1,
+  "friction": [
+    "f-20261219-7ebe",
+    "f-20261219-18f3",
+    "f-20261219-6351"
+  ],
+  "notes": "Path translator, libc interposer and virtual norns home, PR #145 (1650+/100-, 4 commits, merged 08:54Z). 1 review round (virtual script path, more intercepted calls, main-image gating). Accepted deviation: tests/engine_boot/run.sh changed outside the ticket's list; popen/system/posix_spawn left to #116. Models and tokens not recorded."
+}

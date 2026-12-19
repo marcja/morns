@@ -1,0 +1,10 @@
+{
+  "ticket": 122,
+  "time": "2026-12-19T10:51:59Z",
+  "start": "2026-12-19T08:10:40Z",
+  "end": "2026-12-19T08:26:58Z",
+  "outcome": "merged",
+  "pr": 144,
+  "rework": 1,
+  "notes": "Virtual 128 grid driven from --inputs, PR #144 (1476+/66-, 2 commits, merged 08:27Z). 1 review round (bound boot records, backend seam file, upstream device ids). Accepted deviation: libmonome backend seam (ops table) in device_monome.c with the virtual grid as only backend until M4. No friction. Models and tokens not recorded."
+}
