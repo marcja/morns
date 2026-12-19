@@ -49,10 +49,10 @@ function init()
   local next = t0
   while util.time() - t0 < 0.3 do
     if util.time() >= next then
-      local w1 = util.time()
+      local w1, m1 = util.time(), _morns.mono_time()
       local c = _morns.sample_time()
-      local w2 = util.time()
-      print(string.format("ABS %.6f %.9f %.6f", w1, c, w2))
+      local m2, w2 = _morns.mono_time(), util.time()
+      print(string.format("ABS %.6f %.9f %.6f %.9f %.9f", w1, c, w2, m1, m2))
       next = next + 0.007
     end
   end
@@ -166,11 +166,16 @@ done
 [ "$ok" -ge 2 ] || err "paced drift (ms):$drifts; want <= 20 in 2 of 3 runs"
 echo "engine_audio: paced drift over 2 s (ms):$drifts"
 
-# Absolute offset: the counter never runs ahead of the wall clock and lags it
-# by less than one block (64 frames = 1.333 ms), measured from the loop's
-# start ("audio start: wall=<epoch s>" on stderr). Tolerance: 0.1 ms ahead
-# (clock reads), 0.5 ms extra lag (wake-up latency). A run passes when 80%
-# of its samples do; 2 of 3 runs must pass.
+# Absolute offset: the counter never runs ahead of the pacer's clock and lags
+# it by less than one block (64 frames = 1.333 ms). The clock is the one the
+# paced loop schedules on (mach_absolute_time since counter 0,
+# _morns.mono_time), not the wall clock: on the CI VM gettimeofday is slewed
+# against mach time (NTP), so a wall-clock offset grows with the time since
+# the loop started (init() now runs ~2 s in, after the boot animation; #113)
+# and measures the VM, not the counter. The wall clock is still read and its
+# drift against mach time reported, in ppm. Tolerance: 0.1 ms ahead (clock
+# reads), 0.5 ms extra lag (wake-up latency). A run passes when 80% of its
+# samples do; 2 of 3 runs must pass.
 okruns=0; absinfo=""
 for i in 1 2 3; do
   run abs$i --script "$tmp/abs.lua" --exit-after 0
@@ -181,21 +186,26 @@ import sys
 start, block = float('$start'), 64 / 48000
 good = n = 0
 lo = hi = None
+walls = []
 for line in sys.stdin:
-    _, w1, c, w2 = line.split()
-    ahead = float(c) - (float(w2) - start)  # > 0: counter ahead of wall
-    lag = (float(w1) - start) - float(c)  # wall minus counter
+    _, w1, c, w2, m1, m2 = line.split()
+    c, m1, m2 = float(c), float(m1), float(m2)
+    ahead = c - m2  # > 0: counter ahead of the pacer's clock
+    lag = m1 - c  # clock minus counter
     n += 1
     good += ahead <= 1e-4 and lag < block + 5e-4
     lo = -ahead if lo is None else min(lo, -ahead)
     hi = lag if hi is None else max(hi, lag)
-print(good, n, '%.3f' % ((lo or 0) * 1000), '%.3f' % ((hi or 0) * 1000))
+    walls.append((m1, (float(w1) - start) - m1))  # wall minus mono since start
+t, d = walls[-1] if walls else (1, 0)
+ppm = d / t * 1e6 if t > 0 else 0
+print(good, n, '%.3f' % ((lo or 0) * 1000), '%.3f' % ((hi or 0) * 1000), '%.3f' % (d * 1000), '%.2f' % t, '%.0f' % ppm)
 ")
-  read -r good total lo hi <<<"$res"
-  absinfo="$absinfo [$good/$total ok, wall-counter $lo..$hi ms]"
+  read -r good total lo hi wd wt ppm <<<"$res"
+  absinfo="$absinfo [$good/$total ok, mono-counter $lo..$hi ms; wall-mono $wd ms at ${wt} s = $ppm ppm]"
   [ "${total:-0}" -ge 10 ] && [ $((good * 5)) -ge $((total * 4)) ] && okruns=$((okruns + 1))
 done
-[ "$okruns" -ge 2 ] || err "absolute offset: want 0 <= wall-counter < 1 block; runs:$absinfo"
+[ "$okruns" -ge 2 ] || err "absolute offset: want 0 <= mono-counter < 1 block; runs:$absinfo"
 echo "engine_audio: absolute offset runs:$absinfo"
 
 # _morns.sample_time() is a float in seconds.

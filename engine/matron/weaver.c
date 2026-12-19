@@ -3525,6 +3525,18 @@ static int _morns_sample_time(lua_State* l) {
     return 1;
 }
 
+/***
+ * morns: seconds on the pacer's monotonic clock since counter 0 (debug
+ * binding for the counter-vs-clock tests, #113)
+ * @function _morns.mono_time
+ * @treturn number seconds
+ */
+static int _morns_mono_time(lua_State* l) {
+    lua_check_num_args(0);
+    lua_pushnumber(l, morns_mono_time());
+    return 1;
+}
+
 // --- virtual home (ticket #115)
 
 // _morns.real_root: the instance root behind the virtual home (the real
@@ -3548,6 +3560,8 @@ void w_morns_init(void) {
     lua_setfield(lvm, -2, "compat_log");
     lua_pushcfunction(lvm, _morns_sample_time);
     lua_setfield(lvm, -2, "sample_time");
+    lua_pushcfunction(lvm, _morns_mono_time);
+    lua_setfield(lvm, -2, "mono_time");
     lua_setglobal(lvm, "_morns");
 }
 

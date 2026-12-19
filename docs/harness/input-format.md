@@ -127,3 +127,12 @@ meant to exercise the script needs a `--duration` well past the boot (tests use 
 (or 128 + the signal), and `screen-final.png` is the blank screen the boot animation ends on. At exit the
 screen thread draws everything queued before `screen-final.png` is written. `--fast` with
 `--png-every` prints a warning (see above).
+
+### Which clock frames are compared against
+
+The paced loop schedules blocks on mach time (`mach_absolute_time`, from counter 0).
+Tests that check the counter against "real" time compare it with that clock, exposed to Lua
+as `_morns.mono_time()` (seconds since counter 0), not with the wall clock (`util.time`,
+`gettimeofday`): on a VM, NTP slews the wall clock against mach time, so a wall-clock offset
+grows with the time since the loop started and measures the VM instead of the counter
+(#113). `tests/engine_audio` still reports the wall clock's drift against mach time, in ppm.
