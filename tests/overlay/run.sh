@@ -95,7 +95,17 @@ want menus "BATTERY 100 warning=false"
 want menus "RESTART returned script=menus"
 [ "$(compat menus restart-requested)" = 1 ] || err "menus: want one compat restart-requested record"
 [ "$(compat menus reset-requested)" = 1 ] || err "menus: want one compat reset-requested record"
-[ "$(compat menus shell)" = 0 ] || err "menus: compat log has a shell record"
+# Since #116 every shell command is a compat "shell" record; loading a script
+# runs one (util.make_dir of its data dir). The pages add none.
+others=$(python3 -I - "$tmp/menus/compat.jsonl" <<'EOF'
+import json, sys
+for l in open(sys.argv[1]):
+    r = json.loads(l)
+    if r.get("category") == "shell" and not r.get("detail", "").startswith("mkdir -p "):
+        print(r["detail"])
+EOF
+)
+[ -z "$others" ] || err "menus: shell commands besides the script's mkdir: $(echo "$others" | head -3 | tr '\n' ';')"
 
 # --- system.state is per instance: each root keeps its own
 for r in a b; do

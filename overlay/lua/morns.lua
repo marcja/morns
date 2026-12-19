@@ -3,6 +3,9 @@
 -- script loads. Per-module changes live in core/ next to the module they
 -- replace; this file holds what has no upstream module of its own.
 
+-- Shell commands from Lua: home paths rewritten, each logged (#116).
+require("morns/shell")
+
 local battery = require("core/battery")
 
 --- true on morns (ADR 0022): scripts can detect morns without knowing the
