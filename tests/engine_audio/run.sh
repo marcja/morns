@@ -207,11 +207,14 @@ run f10 --script "$tmp/silent.lua" --out "$tmp/o10" --fast --duration 10
 [ "$rc" = 0 ] || err "--fast --duration 10 exit $rc, want 0; stderr: $(tail -5 "$tmp/f10.err")"
 lt "$secs" 10 || err "--fast --duration 10 took ${secs}s wall, want < 10"
 # --fast stays paced until init() is done, so init() sees an early counter:
-# the boot, which since #113 includes the boot animation's fade-out (up to
-# about 0.7 s), not the 10 s an unpaced run would reach.
+# the boot, not the 10 s an unpaced run would reach. Since #113 the boot
+# includes the boot animation's fade-out (hello.c: up to 128 ticks of a 5 ms
+# usleep plus drawing; measured 0.84-0.91 s on an idle M-series Mac). The
+# 2 s bound allows for that, but it is load-sensitive: a busy machine
+# stretches every tick.
 run f10i --script "$tmp/init_time.lua" --fast --duration 10
 it=$(sed -n 's/^INIT-SAMPLE-TIME //p' "$tmp/f10i.out")
-{ [ -n "$it" ] && lt "$it" 1.5; } || err "--fast: init() ran at counter '${it}' s, want < 1.5"
+{ [ -n "$it" ] && lt "$it" 2; } || err "--fast: init() ran at counter '${it}' s, want < 2 (load-sensitive)"
 wav "$tmp/o10/audio.wav"
 [ "$wn" = 480000 ] || err "--fast --duration 10: audio.wav '$wf $wc $wn', want 480000 frames"
 echo "engine_audio: --fast --duration 10 took ${secs}s wall"

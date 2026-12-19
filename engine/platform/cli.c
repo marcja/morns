@@ -131,6 +131,10 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
         return usage("--script is required", NULL);
     if (c->png_every_ms > 0 && !c->out)
         return usage("--png-every needs --out", NULL);
+    if (c->png_every_ms > 0 && c->fast)
+        fprintf(stderr, "morns-engine: warning: with --fast the sample counter outruns "
+                        "--png-every; png/ frames show the screen when written, not at their "
+                        "frame\n");
     if (resolve_script(c))
         return 2;
     if (c != &g_cli)

@@ -1,9 +1,12 @@
-// morns: copy of norns v2.9.4 matron/src/screen_events.c. Change: the queue
-// lock is statically initialized; upstream leaves it zeroed, which glibc takes
-// as a valid mutex but macOS does not (lock and cond wait fail with EINVAL)
-// (ticket #113).
+// morns: copy of norns v2.9.4 matron/src/screen_events.c. Changes: the queue
+// lock and cond var are statically initialized; upstream leaves the lock
+// zeroed, which glibc takes as a valid mutex but macOS does not (lock and cond
+// wait fail with EINVAL). screen_events_deinit queues a stop sentinel and
+// joins the thread, so every queued draw lands before the screen io is
+// destroyed (ticket #113).
 #include <assert.h>
 #include <pthread.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,17 +33,32 @@ static void handle_screen_event(struct screen_event_data* ev);
 
 static pthread_t screen_event_thread;
 static pthread_mutex_t screen_q_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t screen_q_nonempty;
+static pthread_cond_t screen_q_nonempty = PTHREAD_COND_INITIALIZER;
+static bool screen_event_thread_started; // morns
 
 // clear out the Q, then populate it with a visible white flash
 // call with the Q locked
 static void screen_events_emergency_clear();
 
 void screen_events_init() {
-    pthread_cond_init(&screen_q_nonempty, NULL);
     if (pthread_create(&screen_event_thread, NULL, screen_event_loop, 0)) {
         fprintf(stderr, "SCREEN: error creating thread\n");
+    } else {
+        screen_event_thread_started = true;
     }
+}
+
+// morns: handles every event queued so far, then stops the thread.
+void screen_events_deinit(void) {
+    if (!screen_event_thread_started) {
+        return;
+    }
+    struct screen_event_data ev;
+    screen_event_data_init(&ev);
+    ev.type = SCREEN_EVENT_MORNS_STOP;
+    screen_event_data_push(&ev);
+    pthread_join(screen_event_thread, NULL);
+    screen_event_thread_started = false;
 }
 
 void screen_event_data_init(struct screen_event_data* ev) {
@@ -96,6 +114,10 @@ void* screen_event_loop(void* x) {
         assert(screen_q_rd != screen_q_wr);
         screen_event_data_pop(&ev);
         pthread_mutex_unlock(&screen_q_lock);
+        if (ev.type == SCREEN_EVENT_MORNS_STOP) {
+            screen_event_data_free(&ev);
+            return NULL;
+        }
         handle_screen_event(&ev);
     }
 }

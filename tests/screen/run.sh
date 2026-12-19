@@ -4,8 +4,9 @@
 # and <out>/screen-final.png at exit; screen.text_extents and
 # _norns.screen_export_png work; the boot animation ends before the script
 # loads and startup_status keeps the --script-loaded script.
-# PNGs compare by level (compare_png.py): per pixel within 1 of 16, at most
-# 0.5% of pixels further off. Never builds: run `just build morns-engine`
+# PNGs compare by level (compare_png.py). Engine output against the
+# engine-made golden must match exactly; the ticket's tolerance (per pixel
+# within 1 of 16, at most 0.5% of pixels further off) is for reference norns. Never builds: run `just build morns-engine`
 # first. Portable: bash 3.2/5.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -36,7 +37,9 @@ run() {
   newroot
   "$bin" --headless --root "$tmp/root" "$@" >"$tmp/$name.log" 2>&1
 }
-same() { python3 -I "$cmp" "$1" "$2" >"$tmp/cmp.txt" 2>&1; }
+same() { python3 -I "$cmp" "$1" "$2" --max-diff 0 --max-frac 0 >"$tmp/cmp.txt" 2>&1; }
+# blank <png>: every pixel at level 0.
+blank() { ! python3 -I "$cmp" "$1" --ascii | /usr/bin/grep -q '[^.]'; }
 
 # 1. The golden fixture, PNGs every 100 ms, the final screen.
 if run draw --script "$here/fixtures/draw.lua" --out "$tmp/o1" --duration 2 --png-every 100; then
@@ -45,11 +48,15 @@ if run draw --script "$here/fixtures/draw.lua" --out "$tmp/o1" --duration 2 --pn
   [ -f "$tmp/o1/png/000004800.png" ] && [ -f "$tmp/o1/png/000096000.png" ] \
     || err "draw: png/ names are not 9-digit multiples of 4800 frames: $(/bin/ls "$tmp/o1/png" | head -3)"
   if [ -f "$tmp/o1/screen-final.png" ]; then
-    levels=$(python3 -I "$cmp" "$tmp/o1/screen-final.png" --level 64 32 --level 2 2 --level 127 2 | tr '\n' ' ')
+    levels=$(python3 -I "$cmp" "$tmp/o1/screen-final.png" --level 64 32 --level 2 2 --level 127 2 \
+      --level 10 26 --level 10 27 --level 11 27 | tr '\n' ' ')
     # (64,32) circle center at 8, (2,2) inside the border at 0, (127,2) the
     # right edge of the level-15 border (see the PR: with aa off, as after
-    # the boot animation on norns, x=0 of the stroke falls outside).
-    [ "$levels" = "8 0 15 " ] || err "draw: levels at (64,32) (2,2) (127,2) are $levels, want 8 0 15"
+    # the boot animation on norns, x=0 of the stroke falls outside), and the
+    # top-left of the "m" of the text at level 8 ((10,26), (10,27) lit,
+    # (11,27) not).
+    [ "$levels" = "8 0 15 8 8 0 " ] ||
+      err "draw: levels at (64,32) (2,2) (127,2) (10,26) (10,27) (11,27) are $levels, want 8 0 15 8 8 0"
     same "$tmp/o1/screen-final.png" "$tmp/o1/png/000096000.png" \
       || err "draw: screen-final.png differs from the last png/ frame: $(cat "$tmp/cmp.txt")"
     if [ "${MORNS_RECORD_GOLDEN:-0}" = 1 ]; then
@@ -111,6 +118,30 @@ else
   err "export: engine failed: $(tail -5 "$tmp/export.log")"
 fi
 
+# 3b. screen.peek reads levels back (screen_results without sem_init).
+cat >"$tmp/peek.lua" <<'EOF'
+function init()
+  screen.level(15)
+  screen.rect(10, 10, 4, 4)
+  screen.fill()
+  screen.level(5)
+  screen.rect(14, 10, 2, 4)
+  screen.fill()
+  local s = screen.peek(12, 11, 5, 1)
+  print("PEEK " .. table.concat({ s:byte(1, -1) }, " "))
+end
+EOF
+if run peek --script "$tmp/peek.lua"; then
+  got=$(/usr/bin/grep '^PEEK ' "$tmp/peek.log" | head -1)
+  if [ "$got" = "PEEK 15 15 5 5 0" ]; then
+    pass "screen.peek"
+  else
+    err "peek: got '$got', want 'PEEK 15 15 5 5 0'"
+  fi
+else
+  err "peek: engine failed: $(tail -5 "$tmp/peek.log")"
+fi
+
 # 4. Boot handshake: 13 s of wall time (past matron's 12 s startup timeout).
 # The script stays loaded and the boot animation is gone: every png/ frame
 # from 2 s on is the fixture's screen.
@@ -136,6 +167,35 @@ else
   err "boot: engine failed: $(tail -5 "$tmp/boot.log")"
 fi
 
+# 4b. Short runs, paced and --fast: the screen thread drains before the
+# screen io is destroyed, so screen-final.png shows the script's drawing; a
+# run that ends before startup is ready skips the script and leaves the blank
+# screen the boot animation ends on.
+loaded=0
+for d in 0.3 0.7 1.5; do
+  for mode in paced fast; do
+    flag=""
+    [ $mode = fast ] && flag=--fast
+    name="short-$d-$mode"
+    # shellcheck disable=SC2086 # $flag is empty or one word
+    if run "$name" --script "$here/fixtures/draw.lua" --out "$tmp/$name" --duration $d $flag; then
+      if /usr/bin/grep -q '^# script init' "$tmp/$name.log"; then
+        loaded=$((loaded + 1))
+        same "$tmp/$name/screen-final.png" "$golden" ||
+          err "$name: script ran but screen-final.png is not its screen: $(cat "$tmp/cmp.txt")"
+      elif /usr/bin/grep -q 'not loaded' "$tmp/$name.log"; then
+        blank "$tmp/$name/screen-final.png" || err "$name: no script, but screen-final.png is not blank"
+      else
+        err "$name: neither init() nor 'not loaded' in the log"
+      fi
+    else
+      err "$name: engine failed: $(tail -3 "$tmp/$name.log")"
+    fi
+  done
+done
+[ $loaded -ge 2 ] || err "short runs: the script ran in $loaded of 6 runs, want at least the two 1.5 s ones"
+[ $fail = 0 ] && pass "short runs ($loaded of 6 loaded the script)"
+
 # 5. CLI: --png-every needs --out and whole milliseconds >= 1.
 "$bin" --headless --root "$tmp/root" --script "$here/fixtures/draw.lua" --png-every 100 >/dev/null 2>&1
 [ $? = 2 ] || err "cli: --png-every without --out should exit 2"
@@ -144,13 +204,9 @@ fi
 "$bin" --headless --root "$tmp/root" --script "$here/fixtures/draw.lua" --out "$tmp/o5" --png-every 1.5 >/dev/null 2>&1
 [ $? = 2 ] || err "cli: --png-every 1.5 should exit 2"
 
-# 6. Reference norns (Docker): tools/reference-norns/run.sh loads only scripts
-# installed in its image, so the fixture cannot run there yet.
-if [ "${MORNS_TEST_DOCKER:-0}" != 1 ]; then
-  echo "SKIP screen_reference (set MORNS_TEST_DOCKER=1; needs Docker)"
-else
-  echo "SKIP screen_reference (reference-norns/run.sh cannot load a fixture script yet)"
-fi
+# 6. Reference norns (Docker): not implemented. tools/reference-norns/run.sh
+# loads only scripts installed in its image, so the fixture cannot run there.
+echo "NOT IMPLEMENTED screen_reference (reference-norns cannot run a fixture script; see #150)"
 
 if [ $fail = 0 ]; then
   echo "screen: PASS"

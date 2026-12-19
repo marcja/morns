@@ -115,6 +115,12 @@ reference norns' `screen-final.png`, morns does not call `redraw()` first. With 
 the counter outruns the PNG thread, so a file shows the screen when it was written; at exit
 every due frame up to the final counter has a file.
 
-The script loads once startup is ready, as on norns: the boot animation fades out (up to
-about 0.6 s after the audio loop starts), then `--script` loads. `startup_status.ok` does
-not resume a saved script (`overlay/lua/core/startup.lua`).
+The script loads once startup is ready, as on norns: the boot animation fades out, then
+`--script` loads. On an idle Mac, `init()` starts about 0.84-0.91 s of sample-counter time
+after the audio loop starts; the fade-out is 64-128 ticks of a 5 ms sleep plus drawing, so
+it is longer on a loaded machine. `startup_status.ok` does not resume a saved script
+(`overlay/lua/core/startup.lua`). A run that ends before startup is ready (a signal, or a
+`--duration` shorter than the boot) does not load the script; it exits 0 (or 128 + the
+signal) and `screen-final.png` is the blank screen the boot animation ends on. At exit the
+screen thread draws everything queued before `screen-final.png` is written. `--fast` with
+`--png-every` prints a warning (see above).

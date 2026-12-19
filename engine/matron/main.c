@@ -87,6 +87,9 @@ void cleanup(void) {
     w_deinit();
     morns_virtual_grid_close();
 
+    // morns: draw what is queued, stop the screen thread, then destroy the
+    // screen io (screen-final.png) with nothing painting into it (#113).
+    screen_events_deinit();
     config_deinit();
     i2c_deinit();
     battery_deinit();
@@ -165,14 +168,14 @@ static int quit_status(void) {
     return sig ? 128 + sig : 0;
 }
 
-// Handles events until startup_status ok or timeout has run, or the run has
-// been ended (EVENT_QUIT: a signal or a --duration shorter than the boot);
-// the script still loads then and init() runs, as before #113.
+// Handles events until startup_status ok or timeout has run, so the boot
+// animation (hello.c) no longer draws. An EVENT_QUIT meanwhile (a signal or a
+// --duration shorter than the boot) does not cut the wait short: the caller
+// then skips the script, and nothing else draws while the screen io is torn
+// down.
 static void wait_startup_ready(void) {
     for (;;) {
         event_handle_pending();
-        if (quit)
-            return;
         int ready = w_morns_startup_ready();
         if (ready) {
             if (ready == 2)
@@ -354,6 +357,13 @@ int main(int argc, char** argv) {
     // posts EVENT_STARTUP_READY_OK; the overlay's startup_status.ok does not
     // resume a saved script (#113). hello.c's 12 s timeout bounds the wait.
     wait_startup_ready();
+    if (quit) {
+        // Ended before startup was ready: no script, screen-final.png is the
+        // blank screen the boot animation leaves.
+        fprintf(stderr, "morns-engine: the run ended before startup was ready; %s not loaded\n",
+                cli.script);
+        return quit_status();
+    }
 
     // Load the script; the engine-loaded event it triggers runs init().
     if (w_morns_load_script(cli.script))
