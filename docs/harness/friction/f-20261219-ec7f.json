@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-ec7f",
+  "ticket": 109,
+  "time": "2026-12-19T04:39:45Z",
+  "kind": "tooling",
+  "what": "just check failed once in sc_host_polyperc (note onset error +-36 ms) with machine load around 10 from concurrent agents; passed on rerun with no change",
+  "cost": "~2 min",
+  "cause": "timing assertion in tests/sc_host too tight under CPU load (same family as the #72 spin-deadline flake)",
+  "fix": "widen or make the onset tolerance load-aware; separate ticket"
+}
