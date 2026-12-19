@@ -7,7 +7,9 @@
 // metro's generation and signals it. A thread only bangs while its generation
 // is current, checked under the metro's lock, so no tick is posted after
 // metro_stop returns, and a restart never races the old thread. The sleeper's
-// lock replaces the stage and status mutexes.
+// lock replaces the stage and status mutexes. Under --fast, metros stay on
+// wall time while the counter runs free: the first metro_start logs a
+// fast-metro-unsupported compat record (gating --fast on metros: follow-up).
 /*
  * metro.c
  *
@@ -31,6 +33,8 @@
 #include "metro.h"
 
 #include "platform/cancellable_sleep.h"
+#include "platform/compat_log.h"
+#include "platform/time_source.h"
 
 #define MAX_NUM_METROS_OK 36
 // morns: PTHREAD_STACK_MIN is 16 KiB on macOS; leave room for event_post.
@@ -85,6 +89,13 @@ void metros_init(void) {
 void metro_start(int idx, double seconds, int count, int stage) {
     if ((idx >= 0) && (idx < MAX_NUM_METROS_OK)) {
         struct metro* t = &metros[idx];
+        static bool fast_logged = false; // morns: Lua thread only
+        if (morns_time_source_fast() && !fast_logged) {
+            fast_logged = true;
+            morns_compat_log(
+                "fast-metro-unsupported",
+                "metros run on wall time; under --fast the sample counter outruns them");
+        }
         pthread_mutex_lock(&t->sleeper.lock);
         // morns: a new generation stops any running thread of this metro.
         uint64_t gen = morns_sleeper_cancel_locked(&t->sleeper);

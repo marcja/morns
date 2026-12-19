@@ -28,9 +28,10 @@ err() { echo "tests/lua_clock/run.sh:1: error: $*"; fail=1; }
 
 mkdir -p "$tmp/root/dust/code" "$tmp/root/dust/data" "$tmp/root/dust/audio"
 
-# run <name> <fixture> <duration>: run the engine paced; sets rc.
+# run <name> <fixture> <duration> [--fast]: run the engine (paced unless
+# --fast); sets rc.
 run() {
-  "$bin" --headless --root "$tmp/root" --script "$fx/$2.lua" --duration "$3" \
+  "$bin" --headless --root "$tmp/root" --script "$fx/$2.lua" --duration "$3" ${4:+"$4"} \
     >"$tmp/$1.out" 2>"$tmp/$1.err" </dev/null
   rc=$?
   [ "$rc" = 0 ] || err "$2: exit $rc; stderr: $(tail -5 "$tmp/$1.err")"
@@ -41,29 +42,41 @@ run() {
 }
 
 # (a) clock.sleep(1) inside init() completes, 1 s later on the sample counter
-# (wake within 3 blocks of the deadline).
-run sleep sleep_init 2
-line=$(/usr/bin/grep '^SLEEP-DONE ' "$tmp/sleep.out")
-if [ -z "$line" ]; then
-  err "clock.sleep(1) in init() never completed; out: $(tail -3 "$tmp/sleep.out")"
-else
+# (wake within 3 blocks of the deadline). check_sleep <mode>: paced, or fast,
+# where the driver waits for due clock events and their Lua handlers, so the
+# wake is exact (0 frames late) and Lua resumes in the same block.
+check_sleep() {
+  if [ "$1" = fast ]; then run sleep_fast sleep_init 2 --fast; o="sleep_fast"; else run sleep sleep_init 2; o="sleep"; fi
+  line=$(/usr/bin/grep '^SLEEP-DONE ' "$tmp/$o.out")
+  if [ -z "$line" ]; then
+    err "$1: clock.sleep(1) in init() never completed; out: $(tail -3 "$tmp/$o.out")"
+    return
+  fi
   res=$(echo "$line" | python3 -I -c "
 import sys
 _, before, woke, lua = sys.stdin.read().split()
 late = (float(woke) - float(before) - 1.0) * 48000
-print('ok' if -1e-3 <= late < 3 * 64 else 'bad', '%.1f' % late,
-      '%.1f' % ((float(lua) - float(woke)) * 48000))
+lua_late = (float(lua) - float(woke)) * 48000
+ok = -1e-3 <= late < 3 * 64
+if '$1' == 'fast':
+    ok = ok and abs(late) < 1e-3 and abs(lua_late) < 1e-3
+print('ok' if ok else 'bad', '%.1f' % late, '%.1f' % lua_late)
 ")
   read -r verdict late lua_late <<<"$res"
-  [ "$verdict" = ok ] || err "clock.sleep(1) woke $late frames after its deadline, want 0..191"
-  echo "lua_clock: clock.sleep(1) woke $late frames late (Lua resumed +$lua_late frames)"
-fi
+  [ "$verdict" = ok ] || err "$1: clock.sleep(1) woke $late frames after its deadline, Lua +$lua_late (want 0..191; --fast: 0 and 0)"
+  echo "lua_clock: $1: clock.sleep(1) woke $late frames late (Lua resumed +$lua_late frames)"
+}
+check_sleep paced
+check_sleep fast
 
 # (b) clock.sync(1/4) wakes on the quarter-beat grid: each wake frame is in
 # [b, b+64) for the next boundary b, and consecutive wakes hit consecutive
 # boundaries. The grid is anchored at frame 0, 90 BPM.
-run sync sync 3
-res=$(python3 -I - "$tmp/sync.out" <<'EOF'
+# check_sync <mode>: under --fast every wake is exactly on its boundary and
+# Lua resumes in that block, as paced on an idle machine.
+check_sync() {
+if [ "$1" = fast ]; then run sync_fast sync 3 --fast; o=sync_fast; else run sync sync 3; o=sync; fi
+res=$(python3 -I - "$tmp/$o.out" "$1" <<'EOF'
 import math, sys
 grid = None
 wakes = []
@@ -102,18 +115,23 @@ for i, called, beat, lua in wakes:
     late = frame - b
     late_max = max(late_max, late)
     lua_max = max(lua_max, lua * 48000 - frame)
-    if not 0 <= late < 64:
+    if sys.argv[2] == "fast" and (late != 0 or lua * 48000 - frame > 1e-3):
+        errors.append("--fast wake %d at frame %d, boundary %d, Lua at %.0f: want exact" % (i, frame, b, lua * 48000))
+    elif not 0 <= late < 64:
         errors.append("wake %d at frame %d, boundary %d (%+d frames)" % (i, frame, b, late))
     prev = b
 print("ERR" if errors else "OK", late_max, "%.0f" % lua_max, "; ".join(errors[:4]))
 EOF
 )
 read -r verdict late_max lua_max detail <<<"$res"
-[ "$verdict" = OK ] || err "clock.sync(1/4): $detail"
-echo "lua_clock: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max frames)"
+[ "$verdict" = OK ] || err "$1: clock.sync(1/4): $detail"
+echo "lua_clock: $1: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max frames)"
+}
+check_sync paced
+check_sync fast
 
-# (c) metro:stop() mid-period: no tick later than the stop + one period + 5 ms;
-# the metro then restarts and ticks its count of 3.
+# (c) metro:stop() mid-period: no tick after the stop (the ticket allows one
+# period + 5 ms); the metro then restarts and ticks its count of 3.
 run mstop metro_stop 1.5
 res=$(python3 -I - "$tmp/mstop.out" <<'EOF'
 import sys
@@ -136,9 +154,10 @@ if stop is None or restart is None:
 else:
     if len(before) < 2:
         errors.append("%d ticks before stop, want >= 2" % len(before))
-    late = [t - stop for t in after if t > stop + period + 0.005]
-    if late:
-        errors.append("tick %.1f ms after stop (limit %.0f ms)" % (late[0] * 1000, (period + 0.005) * 1000))
+    # The ticket allows one period + 5 ms; with the generation check under the
+    # metro's lock no tick may be posted once metro_stop has returned.
+    if after:
+        errors.append("%d tick(s) after stop, first +%.1f ms; want none" % (len(after), (after[0] - stop) * 1000))
     if len(again) != 3:
         errors.append("%d ticks after restart with count 3, want 3" % len(again))
 worst = max([t - stop for t in after], default=0) * 1000 if stop is not None else 0
@@ -155,5 +174,12 @@ line=$(/usr/bin/grep '^METRO32 ' "$tmp/m32.out")
 read -r _ lo hi <<<"${line:-x 0 0}"
 [ -n "$line" ] && [ "$lo" -ge 95 ] || err "32 metros at 10 ms: min ticks in 1 s '${lo}', want >= 95"
 echo "lua_clock: 32 metros at 10 ms: $lo..$hi ticks in 1 s"
+
+# (e) --fast gates clocks but not metros yet: a metro started under --fast
+# logs one fast-metro-unsupported compat record.
+"$bin" --headless --root "$tmp/root" --script "$fx/metro_stop.lua" --duration 1 --fast \
+  --out "$tmp/mfast" >"$tmp/mfast.out" 2>"$tmp/mfast.err" </dev/null
+n=$(/usr/bin/grep -c '"category":"fast-metro-unsupported"' "$tmp/mfast/compat.jsonl" 2>/dev/null)
+[ "${n:-0}" = 1 ] || err "--fast metro: ${n:-0} fast-metro-unsupported compat records, want 1"
 
 if [ $fail = 0 ]; then echo "lua_clock: PASS"; else exit 1; fi

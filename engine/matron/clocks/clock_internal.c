@@ -9,7 +9,9 @@
 //   (norns.state.clock.tempo; the CLOCK params set it again at script load),
 //   with beat 0 at counter 0, so the beat does not run at 120 BPM until then.
 // - Catch-up after a time jump (or --fast, where the counter outruns the wall
-//   clock) counts the ticks it skips, so the beat never steps backwards.
+//   clock) counts the ticks it skips, so catch-up never steps the beat
+//   backwards. A tempo change still can, as upstream: the beat jumps to
+//   ticks/24 at the next tick (about -0.6 beat for a large tempo drop).
 // - The sleep is platform/cancellable_sleep.h instead of clock_nanosleep.
 #include <math.h>
 #include <pthread.h>

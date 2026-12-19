@@ -39,6 +39,18 @@ void morns_time_source_limit_from_init(void);
 // by its end before posting EVENT_QUIT.
 void morns_time_source_init_done(int64_t init_frame);
 
+// --fast gates (ticket #112): before each unpaced block the driver asks every
+// gate whether it may run the block starting at `frame`, and waits (at most
+// 2 s of wall time per block) while one says no. The clock scheduler holds
+// the counter at a due event until its Lua handler has run, so --fast clocks
+// wake on the same frames as paced ones. Gates may be added while the driver
+// runs; at most 4.
+typedef bool (*morns_fast_gate)(int64_t frame);
+int morns_time_source_add_fast_gate(morns_fast_gate gate);
+
+// --fast was asked for (whether or not init() is done yet).
+bool morns_time_source_fast(void);
+
 // Stops and joins the driver thread (idempotent) and logs one
 // "audio stop: frames=.. wall=.. drift=.." line.
 void morns_time_source_stop(void);
