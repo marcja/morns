@@ -93,6 +93,10 @@ void events_init(void) {
     evq.head = NULL;
     evq.tail = NULL;
     pthread_cond_init(&evq.nonempty, NULL);
+    // morns: upstream never initializes the queue lock. A zeroed mutex works
+    // on glibc, but on macOS pthread_mutex_lock returns EINVAL and does not
+    // lock, so concurrent event_post calls corrupted the queue (#114).
+    pthread_mutex_init(&evq.lock, NULL);
 }
 
 MATRON_API union event_data* event_data_new(event_t type) {

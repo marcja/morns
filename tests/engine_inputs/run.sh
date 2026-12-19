@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# `just test engine_inputs` (ticket #114): --inputs plays a morns-inputs/1 file
+# (docs/harness/input-format.md) through the input:morns io type. key and enc
+# events reach the script's handlers at the next 64-frame block boundary after
+# their frame (frame 0 = init() returned), and both sides are recorded in
+# <out>/trace.jsonl; midi and grid go to the compat log as input-unsupported;
+# invalid files exit 2, with the same verdict as tools/reference-norns/drive.py.
+# Never builds: run `just build morns-engine` first. Portable: bash 3.2/5.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(cd "$here/../.." && pwd)
+bin="$repo/build/engine/morns-engine"
+fx="$here/fixtures"
+drive="$repo/tools/reference-norns/drive.py"
+# The engine builds only on macOS arm64 (ADR 0015); the portable subset skips it.
+if [ "${MORNS_PORTABLE:-0}" = 1 ] || [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
+  echo "SKIP engine_inputs (needs macOS arm64)"
+  exit 0
+fi
+if [ ! -x "$bin" ]; then
+  echo "tests/engine_inputs/run.sh:1: error: $bin missing; run just build morns-engine"
+  exit 1
+fi
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/engine_inputs.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+fail=0
+err() { echo "tests/engine_inputs/run.sh:1: error: $*"; fail=1; }
+
+mkdir -p "$tmp/root/dust/code" "$tmp/root/dust/data" "$tmp/root/dust/audio"
+# Fixture script, written here so stylua and the docs checks never see it.
+cat >"$tmp/handlers.lua" <<'EOF'
+-- engine_inputs fixture: prints what the key and enc handlers receive.
+function init() end
+function key(n, z) print(string.format("KEY %d %d", n, z)) end
+function enc(n, d) print(string.format("ENC %d %d", n, d)) end
+EOF
+# The same, after a 0.5 s busy-wait in init(): frame 0 comes late.
+cat >"$tmp/slow.lua" <<'EOF'
+-- engine_inputs fixture: init() takes 0.5 s of wall (and sample) time.
+local util = require("util")
+function init()
+  local t0 = util.time()
+  while util.time() - t0 < 0.5 do
+  end
+end
+function key(n, z) print(string.format("KEY %d %d", n, z)) end
+EOF
+
+# run <name> <args...>: run the engine on handlers.lua; sets rc.
+# runs <name> <script> <args...>: the same with another script.
+run() {
+  n=$1; shift
+  runs "$n" "$tmp/handlers.lua" "$@"
+}
+runs() {
+  n=$1; s=$2; shift 2
+  "$bin" --headless --root "$tmp/root" --script "$s" "$@" \
+    >"$tmp/$n.out" 2>"$tmp/$n.err" </dev/null
+  rc=$?
+}
+
+# check_trace <out dir> <inputs file>: prints "OK <worst latency>" or
+# "BAD <reason>" for the trace and compat log of a run. Checks: start/end
+# brackets (end at duration_frames, counted from init done), one driver and
+# one lua record per key/enc/screen event in file order (same-frame events
+# included), key/enc lua frame - scheduled in 0..63, driver records sent in
+# the delivery block, one compat input-unsupported per midi/grid event.
+check_trace() {
+  python3 -I - "$1" "$2" <<'EOF'
+import json, sys
+out, inputs = sys.argv[1], sys.argv[2]
+doc = json.load(open(inputs))
+want = doc["events"]
+dur = doc.get("duration_frames", (want[-1]["frame"] if want else 0) + 48000)
+try:
+    recs = [json.loads(l) for l in open(out + "/trace.jsonl")]
+except (OSError, ValueError) as e:
+    print("BAD trace.jsonl unreadable:", e); sys.exit()
+def bad(msg):
+    print("BAD", msg); sys.exit()
+if not recs or recs[0].get("type") != "start" or recs[-1].get("type") != "end":
+    bad("trace not bracketed by start/end records")
+if recs[0].get("frame") != 0 or recs[0].get("sample_rate") != 48000 or recs[0].get("duration_frames") != dur:
+    bad("start record %r" % recs[0])
+if recs[-1]["frame"] != dur:
+    bad("end record at frame %d, want duration_frames %d (from init done)" % (recs[-1]["frame"], dur))
+drv = [r for r in recs if r.get("src") == "driver" and r["type"] not in ("start", "end")]
+lua = [r for r in recs if r.get("src") == "lua"]
+sent = [e for e in want if e["type"] in ("key", "enc", "screen")]
+if len(drv) != len(sent):
+    bad("%d driver records, want %d (key, enc, screen)" % (len(drv), len(sent)))
+shots = 0
+for d, e in zip(drv, sent):
+    exp = dict(e); exp["scheduled"] = exp.pop("frame")
+    if e["type"] == "screen":
+        shots += 1
+        exp["file"] = "screen-%03d.png" % shots
+    got = {k: v for k, v in d.items() if k not in ("frame", "src")}
+    if got != exp:
+        bad("driver record %r, want fields %r" % (d, exp))
+if len(lua) != len(sent):
+    bad("%d lua records, want %d" % (len(lua), len(sent)))
+worst, late = 0, []
+for d, l in zip(drv, lua):
+    f = {"key": ("type", "n", "z"), "enc": ("type", "n", "d"), "screen": ("type", "file")}[d["type"]]
+    if any(l.get(k) != d.get(k) for k in f):
+        bad("lua record %r does not match driver record %r (order)" % (l, d))
+    if d["type"] != "screen":
+        for lat in (l["frame"] - d["scheduled"], d["frame"] - d["scheduled"]):
+            worst = max(worst, lat)
+            if not 0 <= lat <= 63:
+                late.append(lat)
+if late:
+    bad("%d of %d key/enc records outside 0..63 frames: %r" % (len(late), 2 * (len(sent) - shots), late[:10]))
+compat = [json.loads(l) for l in open(out + "/compat.jsonl")]
+unsup = [c for c in compat if c.get("category") == "input-unsupported"]
+nun = len([e for e in want if e["type"] in ("midi", "grid")])
+if len(unsup) != nun or not all(c["detail"].split()[0] in ("midi", "grid") for c in unsup):
+    bad("compat log has %r, want %d midi/grid input-unsupported" % (unsup, nun))
+print("OK", worst)
+EOF
+}
+
+# trace_ok <name> <out dir> <inputs file>: check_trace, failing on BAD.
+trace_ok() {
+  res=$(check_trace "$2" "$3")
+  case "$res" in
+    OK*) echo "engine_inputs: $1: worst latency ${res#OK } frames" ;;
+    *) err "$1: $res" ;;
+  esac
+}
+
+# smoke.json, paced (real time). A busy Mac can delay a handler past one
+# block (about 1 in 300 events under full CPU load, accepted for M1 on #114),
+# so a result of only late records (BAD ... outside 0..63) gets one retry,
+# logged; any other failure fails at once.
+run smoke --out "$tmp/s" --inputs "$repo/tests/inputs/smoke.json"
+if [ "$rc" = 0 ]; then
+  res=$(check_trace "$tmp/s" "$repo/tests/inputs/smoke.json")
+  case "$res" in
+    *"outside 0..63"*)
+      echo "engine_inputs: RETRY smoke.json paced once: $res"
+      run smoke --out "$tmp/s2" --inputs "$repo/tests/inputs/smoke.json"
+      s_out="$tmp/s2" ;;
+    *) s_out="$tmp/s" ;;
+  esac
+fi
+if [ "$rc" != 0 ]; then
+  err "smoke.json exit $rc, want 0; stderr: $(tail -5 "$tmp/smoke.err")"
+else
+  trace_ok "smoke.json paced" "$s_out" "$repo/tests/inputs/smoke.json"
+  # The script's key() saw the key events. Its enc() sees none: norns'
+  # encoders module (sensitivity 2 for scripts) swallows single steps,
+  # upstream behavior; the lua trace records show _norns.enc got them.
+  got=$(/usr/bin/grep -E '^(KEY|ENC) ' "$tmp/smoke.out" | tr '\n' ',')
+  [ "$got" = "KEY 2 1,KEY 2 0," ] || err "handlers saw '$got'"
+  # The screen event called _norns.screen_export_png (a stub until #113).
+  /usr/bin/grep -q 'stub: screen_event_export_png' "$tmp/smoke.err" ||
+    err "screen event: screen_export_png never called"
+fi
+
+# --fast is deterministic: the driver waits for each due event's handler
+# before running past its block. A dense file (an event every 50-150
+# frames, some on the same frame) is handled in full, in order, in bound.
+python3 -I - "$tmp/dense.json" <<'EOF'
+import json, sys
+ev, fr = [], 0
+for k in range(400):
+    fr += (50, 150, 0, 97)[k % 4]
+    ev.append({"frame": fr, "type": "key", "n": 2 + k % 2, "z": k % 2} if k % 3
+              else {"frame": fr, "type": "enc", "n": 1 + k % 3, "d": k % 7 - 3})
+json.dump({"format": "morns-inputs/1", "events": ev}, open(sys.argv[1], "w"))
+EOF
+run fast --out "$tmp/f" --fast --inputs "$tmp/dense.json"
+[ "$rc" = 0 ] || err "dense --fast exit $rc, want 0; stderr: $(tail -5 "$tmp/fast.err")"
+trace_ok "dense.json --fast" "$tmp/f" "$tmp/dense.json"
+
+# The run limit counts from init done: an event at frame == duration_frames
+# is delivered; same-frame events run in file order.
+run edge --out "$tmp/e" --inputs "$fx/edge.json"
+[ "$rc" = 0 ] || err "edge.json exit $rc, want 0; stderr: $(tail -5 "$tmp/edge.err")"
+trace_ok "edge.json paced" "$tmp/e" "$fx/edge.json"
+run edgef --out "$tmp/ef" --fast --inputs "$fx/edge.json"
+trace_ok "edge.json --fast" "$tmp/ef" "$fx/edge.json"
+# A slow init() (0.5 s) does not eat the run: its frame-0 key still arrives.
+runs slow "$tmp/slow.lua" --out "$tmp/sl" --inputs "$fx/short.json"
+[ "$rc" = 0 ] || err "slow init exit $rc, want 0; stderr: $(tail -5 "$tmp/slow.err")"
+trace_ok "short.json, slow init()" "$tmp/sl" "$fx/short.json"
+
+# duration_frames sets the run length (from init done); --duration wins.
+run short --out "$tmp/short" --inputs "$fx/short.json"
+[ "$rc" = 0 ] || err "short.json exit $rc, want 0; stderr: $(tail -5 "$tmp/short.err")"
+trace_ok "short.json paced" "$tmp/short" "$fx/short.json"
+run shortd --out "$tmp/shortd" --inputs "$fx/short.json" --duration 0.1
+[ "$rc" = 0 ] || err "short.json --duration 0.1 exit $rc, want 0"
+end=$(tail -1 "$tmp/shortd/trace.jsonl")
+[ "$end" = '{"frame":4800,"src":"driver","type":"end"}' ] ||
+  err "--duration 0.1 with --inputs: end record '$end', want frame 4800 from init done"
+
+# Invalid files exit 2 before the engine starts, with a message naming the
+# problem; drive.py rejects them too, except the engine-only M1 rules.
+expect() {
+  case "$1" in
+    backwards) echo "events[1].frame goes backwards" ;;
+    bad_format) echo "'format' must be 'morns-inputs/1'" ;;
+    duration_short) echo "duration_frames must be an integer >= the last event frame" ;;
+    duration_2p53) echo "duration_frames must be <= 2^53" ;;
+    enc_n_range) echo "events[0] (enc) has bad fields" ;;
+    events_missing) echo "'events' must be an array" ;;
+    frame_bool | frame_float | frame_negative) echo "events[0].frame must be an integer >= 0" ;;
+    frame_2p53) echo "events[0].frame must be <= 2^53" ;;
+    grid_zero) echo "events[0] (grid) has bad fields" ;;
+    key_z_range) echo "events[0] (key) has bad fields" ;;
+    midi_long) echo "events[0] (midi) has bad fields" ;;
+    not_json) echo "not valid JSON: unexpected character at byte 37" ;;
+    nul_key | nul_type | nul_format) echo "not valid JSON: \\u0000 in a string" ;;
+    rate_44100) echo "sample_rate must be 48000 in M1 (got 44100)" ;;
+    trailing) echo "not valid JSON: extra data after the document" ;;
+    unknown_field) echo "events[0] (enc) has unknown field(s): 'dd'" ;;
+    unknown_top) echo "unknown top-level key(s): 'evnets'" ;;
+    unknown_type) echo "events[0] has unknown type 'knob'" ;;
+    *) echo "?" ;;
+  esac
+}
+for f in "$fx"/*.json; do
+  name=$(basename "$f" .json)
+  case "$name" in
+    short | edge) continue ;;
+    ok_*)
+      # Valid for both: the engine runs it (no time after init) and exits 0.
+      run "$name" --inputs "$f" --duration 0
+      [ "$rc" = 0 ] || err "$name.json: exit $rc, want 0: $(/usr/bin/grep 'input' "$tmp/$name.err" | head -2)"
+      python3 -I "$drive" --validate "$f" >/dev/null 2>&1 || err "$name.json: drive.py rejects it"
+      continue ;;
+  esac
+  run "bad_$name" --inputs "$f"
+  [ "$rc" = 2 ] || err "$name.json: exit $rc, want 2"
+  want="morns-engine: input: $(expect "$name")"
+  got=$(head -1 "$tmp/bad_$name.err")
+  case "$got" in
+    "$want"*) ;;
+    *) err "$name.json: message '$got', want '$want'" ;;
+  esac
+  case "$name" in
+    rate_44100 | frame_2p53 | duration_2p53) ;; # M1 rules; drive.py accepts these
+    *)
+      python3 -I "$drive" --validate "$f" >/dev/null 2>&1 &&
+        err "$name.json: drive.py accepts it, the engine rejects it" ;;
+  esac
+done
+python3 -I "$drive" --validate "$fx/short.json" || err "drive.py rejects short.json"
+run missing --inputs "$tmp/nope.json"
+[ "$rc" = 2 ] || err "missing inputs file: exit $rc, want 2"
+run noval --inputs
+[ "$rc" = 2 ] || err "--inputs without a value: exit $rc, want 2"
+
+if [ $fail = 0 ]; then echo "engine_inputs: PASS"; else exit 1; fi

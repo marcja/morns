@@ -18,7 +18,8 @@ static int usage(const char* msg, const char* arg) {
     fprintf(
         stderr,
         "usage: morns-engine --headless --root <dir> --script <name|path> [--out <dir>]\n"
-        "                    [--exit-after <s>] [--compat-log <path>] [--duration <s>] [--fast]\n");
+        "                    [--exit-after <s>] [--compat-log <path>] [--duration <s>] [--fast]\n"
+        "                    [--inputs <file>]\n");
     return 2;
 }
 
@@ -82,6 +83,8 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
             dst = &c->out;
         else if (strcmp(a, "--compat-log") == 0)
             dst = &c->compat_log;
+        else if (strcmp(a, "--inputs") == 0)
+            dst = &c->inputs;
         else if (strcmp(a, "--exit-after") == 0)
             secs = &c->exit_after;
         else if (strcmp(a, "--duration") == 0)

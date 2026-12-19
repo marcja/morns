@@ -1,0 +1,376 @@
+// engine/platform/input_morns.c: the input:morns io type (ticket #114); see
+// inputs.h. It plays a morns-inputs/1 file against the sample counter:
+//
+// - A block hook on the audio thread (rt/input_hook.c) wakes the delivery
+//   thread once per event when it falls due by the end of the current block.
+// - The delivery thread (input_setup's poll thread, hardware/input.c; QoS
+//   user-interactive) waits until the counter reaches init_frame + the
+//   event's frame, so an event is delivered at the first 64-frame block
+//   boundary at or after its frame, and posts it to the matron event queue.
+//   Events run in file order.
+// - Each handled event moves the handled mark (input_hook.h) to the next
+//   posted event's due frame; the --fast driver waits on it, and the end of a
+//   bounded run waits for events due by then (platform/time_source.c).
+// - key and enc call _norns.key/_norns.enc through weaver's w_handle_key and
+//   w_handle_enc (as /remote/key and /remote/enc do on norns, with the full
+//   integer delta); screen redraws and calls _norns.screen_export_png with
+//   <out>/screen-NNN.png. midi and grid are not delivered in M1: each goes to
+//   the compat log as input-unsupported (grid #122, MIDI M4).
+//
+// <out>/trace.jsonl gets drive.py's records: {"src":"driver","scheduled"} as
+// an event is posted, {"src":"lua"} as the handler is called (weaver.c for
+// key and enc, the screen event here), and start/end brackets. Frames are
+// sample-counter frames since frame 0 (the first block boundary after init()
+// returned). Without --out there is no trace and screen events are skipped.
+#include <lauxlib.h>
+#include <lua.h>
+#include <mach/mach.h>
+#include <mach/mach_time.h>
+#include <mach/semaphore.h>
+#include <mach/thread_policy.h>
+#include <pthread.h>
+#include <pthread/qos.h>
+#include <sched.h>
+#include <stdarg.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "event_custom.h"
+#include "events.h"
+#include "hardware/input.h"
+#include "platform/compat_log.h"
+#include "platform/inputs.h"
+#include "rt/audio_loop.h"
+#include "rt/input_hook.h"
+#include "weaver.h"
+
+static const struct morns_inputs* g_in;
+static const char* g_out_dir;
+
+static semaphore_t g_sem;
+static atomic_bool g_sem_made;
+static atomic_bool g_stop;
+static atomic_bool g_thread_running;
+static _Atomic int64_t g_frame0 = -1; // counter at frame 0 of the file
+
+static pthread_mutex_t g_trace_lock = PTHREAD_MUTEX_INITIALIZER;
+static FILE* g_trace;
+static int g_screens_posted; // delivery thread
+static int g_screens_run;    // main thread
+
+// Posted to the event queue (and so handled by weave()): key, enc, and
+// screen when there is an --out dir.
+static bool posted(const struct morns_input_event* e) {
+    return e->type == MORNS_INPUT_KEY || e->type == MORNS_INPUT_ENC ||
+           (e->type == MORNS_INPUT_SCREEN && g_out_dir);
+}
+
+// Counter frame of the first posted event at index >= k, or INT64_MAX.
+static int64_t posted_due_from(size_t k) {
+    for (; k < g_in->count; k++)
+        if (posted(&g_in->events[k]))
+            return atomic_load(&g_frame0) + g_in->events[k].frame;
+    return INT64_MAX;
+}
+
+static int64_t now_frame(void) {
+    return morns_audio_loop_frames() - atomic_load(&g_frame0);
+}
+
+// One trace line; fmt is the record between the braces.
+static void trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+static void trace(const char* fmt, ...) {
+    pthread_mutex_lock(&g_trace_lock);
+    if (g_trace) {
+        va_list ap;
+        va_start(ap, fmt);
+        fputc('{', g_trace);
+        vfprintf(g_trace, fmt, ap);
+        fputs("}\n", g_trace);
+        fflush(g_trace);
+        va_end(ap);
+    }
+    pthread_mutex_unlock(&g_trace_lock);
+}
+
+void morns_input_trace_lua(const char* type, int n, int v) {
+    if (atomic_load(&g_frame0) < 0)
+        return;
+    const bool key = strcmp(type, "key") == 0;
+    trace("\"frame\":%lld,\"src\":\"lua\",\"type\":\"%s\",\"n\":%d,\"%s\":%d",
+          (long long)now_frame(), type, n, key ? "z" : "d", v);
+}
+
+// --- main thread: the event handler
+
+static void weave(lua_State* l, void* value, void* context) {
+    (void)context;
+    const struct morns_input_event* e = value;
+    switch (e->type) {
+    case MORNS_INPUT_KEY:
+        w_handle_key(e->n, e->v);
+        break;
+    case MORNS_INPUT_ENC:
+        w_handle_enc(e->n, e->v);
+        break;
+    case MORNS_INPUT_SCREEN: {
+        // As drive.py: redraw first, so a lazily redrawing script shows its
+        // current state (docs/harness/input-format.md, "Limits for M1").
+        char name[32], path[1100];
+        snprintf(name, sizeof name, "screen-%03d.png", ++g_screens_run);
+        snprintf(path, sizeof path, "%s/%s", g_out_dir, name);
+        lua_getglobal(l, "redraw");
+        if (lua_isfunction(l, -1) && lua_pcall(l, 0, 0, 0) != LUA_OK)
+            fprintf(stderr, "redraw: %s\n", lua_tostring(l, -1));
+        lua_settop(l, 0);
+        lua_getglobal(l, "_norns");
+        lua_getfield(l, -1, "screen_export_png");
+        lua_pushstring(l, path);
+        if (lua_pcall(l, 1, 0, 0) != LUA_OK)
+            fprintf(stderr, "screen_export_png: %s\n", lua_tostring(l, -1));
+        lua_settop(l, 0);
+        trace("\"frame\":%lld,\"src\":\"lua\",\"type\":\"screen\",\"file\":\"%s\"",
+              (long long)now_frame(), name);
+        break;
+    }
+    default:
+        break;
+    }
+    // Handled: the --fast driver may now run past this event's block.
+    morns_input_hook_set_unhandled_due(posted_due_from((size_t)(e - g_in->events) + 1));
+}
+
+static struct event_custom_ops g_event_ops = {
+    .type_name = "input:morns",
+    .weave = weave,
+    .free = NULL, // value points into the loaded file, kept until exit
+};
+
+// --- delivery thread
+
+static void deliver(const struct morns_input_event* e) {
+    const long long fr = (long long)now_frame(), at = (long long)e->frame;
+    char detail[96];
+    switch (e->type) {
+    case MORNS_INPUT_KEY:
+        trace("\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"key\","
+              "\"z\":%d",
+              fr, e->n, at, e->v);
+        break;
+    case MORNS_INPUT_ENC:
+        trace("\"d\":%d,\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\","
+              "\"type\":\"enc\"",
+              e->v, fr, e->n, at);
+        break;
+    case MORNS_INPUT_SCREEN:
+        if (!g_out_dir)
+            return;
+        trace("\"file\":\"screen-%03d.png\",\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\","
+              "\"type\":\"screen\"",
+              ++g_screens_posted, fr, at);
+        break;
+    case MORNS_INPUT_MIDI:
+        snprintf(detail, sizeof detail, "midi event at frame %lld not delivered (MIDI is M4)", at);
+        morns_compat_log("input-unsupported", detail);
+        return;
+    case MORNS_INPUT_GRID:
+        snprintf(detail, sizeof detail,
+                 "grid x=%d y=%d z=%d at frame %lld not delivered (grid is #122)", e->x, e->y, e->z,
+                 at);
+        morns_compat_log("input-unsupported", detail);
+        return;
+    }
+    event_post(event_custom_new(&g_event_ops, (void*)e, NULL));
+}
+
+// Waits until the counter reaches due; false if stopped first. Within one
+// block of due it rechecks every 100 us (the hook's counter store follows its
+// signal at once); further away it waits for the hook's signal, with a 10 ms
+// backstop. A run that ends before due (the last block can be short) leaves
+// it waiting at that rate until morns_destroy stops it.
+static uint64_t g_spin_ticks; // 120 us in mach ticks, set by setup
+static uint32_t g_period;     // one block in mach ticks, set by setup
+static bool g_rt;             // the delivery thread runs time-constraint
+
+// Time-constraint scheduling (like the audio thread) only for the timing
+// wait: QoS user-interactive was not enough on the CI runner (a 3-vCPU VM),
+// where the thread sat 8 ms unscheduled while the audio thread ran. The
+// budget, a quarter block, covers the 120 us yield below. deliver() takes
+// locks shared with the main thread, writes files and allocates, so it runs
+// under the standard policy (QoS user-interactive).
+static void set_rt(bool on) {
+    if (on == g_rt)
+        return;
+    g_rt = on;
+    const thread_act_t self = pthread_mach_thread_np(pthread_self());
+    if (on) {
+        thread_time_constraint_policy_data_t p = {
+            .period = g_period,
+            .computation = g_period / 4,
+            .constraint = g_period,
+            .preemptible = 1,
+        };
+        thread_policy_set(self, THREAD_TIME_CONSTRAINT_POLICY, (thread_policy_t)&p,
+                          THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    } else {
+        thread_standard_policy_data_t p = {0};
+        thread_policy_set(self, THREAD_STANDARD_POLICY, (thread_policy_t)&p,
+                          THREAD_STANDARD_POLICY_COUNT);
+    }
+}
+
+static bool wait_for(int64_t due) {
+    int64_t last = -1;
+    while (!atomic_load(&g_stop)) {
+        const int64_t now = morns_audio_loop_frames();
+        if (now >= due)
+            return true;
+        // The counter stood still for a whole backstop wait: the run ended
+        // (its last block can stop short of due) or the driver is paused.
+        // Wait under the standard policy until it moves again.
+        set_rt(now != last);
+        last = now;
+        if (due - now <= MORNS_AUDIO_BLOCK) {
+            // The hook has signalled and its counter store follows within
+            // microseconds. Yield for up to 120 us rather than sleep: a short
+            // timed wait can overshoot a whole block on a loaded or virtual
+            // Mac (CI), which made deliveries one block late.
+            const uint64_t until = mach_absolute_time() + g_spin_ticks;
+            while (morns_audio_loop_frames() < due && mach_absolute_time() < until &&
+                   !atomic_load(&g_stop))
+                sched_yield();
+            if (morns_audio_loop_frames() >= due)
+                return true;
+        }
+        mach_timespec_t ts = {0, due - now <= MORNS_AUDIO_BLOCK ? 100000 : 10000000};
+        semaphore_timedwait(g_sem, ts);
+    }
+    return false;
+}
+
+static void* deliver_thread(void* input) {
+    (void)input;
+    // Delivery latency is bounded by this thread's wake-up: QoS
+    // user-interactive always, time-constraint while waiting (set_rt).
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    // Until init() has returned (morns_input_morns_start signals).
+    while (atomic_load(&g_frame0) < 0) {
+        if (atomic_load(&g_stop))
+            return NULL;
+        mach_timespec_t ts = {0, 10000000};
+        semaphore_timedwait(g_sem, ts);
+    }
+    const int64_t f0 = atomic_load(&g_frame0);
+    for (size_t k = 0; k < g_in->count; k++) {
+        const struct morns_input_event* e = &g_in->events[k];
+        const int64_t due = f0 + e->frame;
+        morns_input_hook_set_next_due(due);
+        const bool ok = wait_for(due);
+        set_rt(false);
+        if (!ok)
+            break;
+        deliver(e);
+    }
+    set_rt(false);
+    morns_input_hook_set_next_due(INT64_MAX);
+    return NULL;
+}
+
+// --- io ops
+
+static int morns_config(matron_io_t* io, lua_State* l) {
+    (void)io;
+    (void)l;
+    return g_in ? 0 : -1;
+}
+
+static int morns_setup(matron_io_t* io) {
+    if (semaphore_create(mach_task_self(), &g_sem, SYNC_POLICY_FIFO, 0) != KERN_SUCCESS) {
+        fprintf(stderr, "input:morns: cannot create semaphore\n");
+        return -1;
+    }
+    atomic_store(&g_sem_made, true);
+    mach_timebase_info_data_t tb;
+    mach_timebase_info(&tb);
+    g_spin_ticks = 120000ull * tb.denom / tb.numer;
+    g_period = (uint32_t)((uint64_t)MORNS_AUDIO_BLOCK * 1000000000u / MORNS_AUDIO_RATE * tb.denom /
+                          tb.numer);
+    morns_input_hook_set_semaphore(g_sem);
+    if (!morns_audio_loop_add_hook(morns_input_hook_block, NULL)) {
+        fprintf(stderr, "input:morns: cannot add the block hook\n");
+        return -1;
+    }
+    if (g_out_dir) {
+        char path[1100];
+        snprintf(path, sizeof path, "%s/trace.jsonl", g_out_dir);
+        g_trace = fopen(path, "w");
+        if (!g_trace) {
+            perror(path);
+            return -1;
+        }
+    }
+    int err = input_setup(io);
+    if (!err)
+        atomic_store(&g_thread_running, true);
+    return err;
+}
+
+void morns_input_morns_start(int64_t frame0) {
+    // Called on the main thread, which runs the handlers: it gets the same
+    // QoS as the delivery thread, or under load the handler lags the boundary.
+    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    trace("\"duration_frames\":%lld,\"frame\":0,\"sample_rate\":%d,\"src\":\"driver\","
+          "\"type\":\"start\"",
+          (long long)g_in->duration_frames, g_in->sample_rate);
+    atomic_store(&g_frame0, frame0);
+    morns_input_hook_set_unhandled_due(posted_due_from(0));
+    if (atomic_load(&g_sem_made))
+        semaphore_signal(g_sem);
+}
+
+// Stops and joins the delivery thread (input_destroy would cancel it, which
+// semaphore waits do not honour), then closes the trace with the end record.
+static void morns_destroy(matron_io_t* io) {
+    atomic_store(&g_stop, true);
+    if (atomic_exchange(&g_thread_running, false)) {
+        semaphore_signal(g_sem);
+        pthread_join(((matron_input_t*)io)->poll_thread, NULL);
+    }
+    if (atomic_load(&g_frame0) >= 0)
+        trace("\"frame\":%lld,\"src\":\"driver\",\"type\":\"end\"", (long long)now_frame());
+    pthread_mutex_lock(&g_trace_lock);
+    if (g_trace)
+        fclose(g_trace);
+    g_trace = NULL;
+    pthread_mutex_unlock(&g_trace_lock);
+}
+
+static input_ops_t input_morns_ops = {
+    .io_ops.name = "input:morns",
+    .io_ops.type = IO_INPUT,
+    .io_ops.data_size = 1,
+    .io_ops.config = morns_config,
+    .io_ops.setup = morns_setup,
+    .io_ops.destroy = morns_destroy,
+    .poll = deliver_thread,
+};
+
+// As io_create (hardware/io.c) does for matronrc's devices, without a Lua
+// state: config cannot fail here, and io_destroy_all frees both blocks.
+int morns_input_morns_register(const struct morns_inputs* in, const char* out_dir) {
+    g_in = in;
+    g_out_dir = out_dir;
+    matron_input_t* input = calloc(1, sizeof *input);
+    void* data = calloc(1, input_morns_ops.io_ops.data_size);
+    if (!input || !data) {
+        free(input);
+        free(data);
+        return -1;
+    }
+    input->io.ops = (io_ops_t*)&input_morns_ops;
+    input->io.data = data;
+    TAILQ_INSERT_TAIL(&io_queue, &input->io, entries);
+    return 0;
+}

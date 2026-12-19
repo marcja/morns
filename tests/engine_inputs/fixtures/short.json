@@ -1,0 +1,8 @@
+{
+  "format": "morns-inputs/1",
+  "duration_frames": 9600,
+  "events": [
+    { "frame": 0, "type": "key", "n": 1, "z": 1 },
+    { "frame": 100, "type": "enc", "n": 1, "d": -3 }
+  ]
+}

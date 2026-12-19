@@ -7,6 +7,9 @@
 // loop starts (platform/time_source.h, writing <out>/audio.wav), and
 // --duration bounds the run (ticket #111). SIGINT/SIGTERM end the run
 // cleanly through EVENT_QUIT, and cleanup() stops the audio loop first.
+// --inputs registers the input:morns io type with the file's events and
+// starts it once init() has returned; the run's duration then counts from
+// that moment (ticket #114, platform/inputs.h).
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -55,6 +58,7 @@
 
 #include "platform/cli.h"
 #include "platform/compat_log.h"
+#include "platform/inputs.h"
 #include "platform/root_setup.h"
 #include "platform/time_source.h"
 #include "platform/wav_writer.h"
@@ -152,6 +156,18 @@ int main(int argc, char** argv) {
     int rc = morns_cli_parse(&cli, argc, argv);
     if (rc)
         return rc;
+    // --inputs: an invalid file exits 2 before anything starts, as drive.py.
+    // duration_frames bounds the run unless --duration is given.
+    static struct morns_inputs inputs;
+    if (cli.inputs) {
+        char err[512];
+        if (morns_inputs_load(cli.inputs, &inputs, err, sizeof err)) {
+            fprintf(stderr, "morns-engine: %s\n", err);
+            return 2;
+        }
+        if (cli.duration < 0)
+            cli.duration = (double)inputs.duration_frames / inputs.sample_rate;
+    }
     if (start_signal_thread())
         return 1;
 
@@ -187,6 +203,14 @@ int main(int argc, char** argv) {
     printf("platform: %s (%d)\n", platform_name(), platform());
 
     events_init(); // <-- must come first!
+    if (cli.inputs) {
+        // input:morns goes on the io queue ahead of matronrc's devices;
+        // config_init sets it up (its thread waits for init() to return).
+        if (morns_input_morns_register(&inputs, cli.out)) {
+            fprintf(stderr, "morns-engine: cannot create input:morns\n");
+            return 1;
+        }
+    }
     if (config_init()) {
         fprintf(stderr, "configuration failed\n");
         return 1;
@@ -213,6 +237,9 @@ int main(int argc, char** argv) {
         if (morns_wav_writer_start(wav_path))
             return 1;
     }
+    // --inputs: the duration counts from init done, frame 0 of the file.
+    if (cli.inputs)
+        morns_time_source_limit_from_init();
     if (morns_time_source_start(cli.duration, cli.fast)) {
         morns_wav_writer_stop();
         fprintf(stderr, "audio system fail.\n");
@@ -276,7 +303,16 @@ int main(int argc, char** argv) {
     if (w_morns_load_script(cli.script))
         return 1;
     event_handle_pending();
-    morns_time_source_init_done(); // --fast: unpaced from here on
+    // Frame 0 of --inputs: the first block boundary after init() returned.
+    // The counter still reads the boundary the current block started from,
+    // so an event at frame 0 gets a whole block to reach its handler, as
+    // every later event does, instead of whatever is left of this one.
+    const int64_t init_frame = morns_audio_loop_frames() + MORNS_AUDIO_BLOCK;
+    // Inputs first: --fast must see the first event's due frame before it
+    // runs unpaced.
+    if (cli.inputs)
+        morns_input_morns_start(init_frame);
+    morns_time_source_init_done(init_frame); // --fast: unpaced from here on
     int status = w_morns_init_status();
     if (status != 1) {
         fprintf(stderr, "morns-engine: %s: %s\n", cli.script,

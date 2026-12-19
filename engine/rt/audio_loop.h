@@ -70,6 +70,15 @@ size_t morns_audio_ring_read(float* dst, size_t max_frames) MORNS_RT_NONBLOCKING
 // Frames dropped because the ring was full when a block was pushed.
 uint64_t morns_audio_ring_dropped(void) MORNS_RT_NONBLOCKING;
 
+// A block hook for C callers (#114 input:morns): called once per block on the
+// audio thread, after the C++ hooks registered before it, with the counter at
+// the block's first frame. It must be nonblocking, as morns::rt::BlockHook.
+typedef void (*morns_block_hook_c)(void* ctx, int64_t frame) __attribute__((nonblocking));
+
+// Registers a C block hook; the rules of morns::rt::add_block_hook apply
+// (register before the driver starts; false when full or running).
+bool morns_audio_loop_add_hook(morns_block_hook_c hook, void* ctx) MORNS_RT_NONBLOCKING;
+
 #ifdef __cplusplus
 } // extern "C"
 

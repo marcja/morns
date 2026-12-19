@@ -11,6 +11,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -24,10 +25,19 @@ extern "C" {
 // "audio start: wall=<epoch s>", the wall time of counter 0. Returns 0, or -1.
 int morns_time_source_start(double duration_s, bool fast);
 
-// main.c calls this once init() is done. With --fast the driver is paced
-// until then, so init() runs near the start of the counter, and runs back to
-// back after.
-void morns_time_source_init_done(void);
+// --inputs (ticket #114): call before morns_time_source_start to count the
+// duration from init done (frame 0 of the input file) instead of from the
+// loop start. Until init_done the run is then unbounded.
+void morns_time_source_limit_from_init(void);
+
+// main.c calls this once init() is done, with frame 0 of --inputs (the next
+// block boundary).
+// With --fast the driver is paced until then, so init() runs near the start
+// of the counter, and runs back to back after. With --inputs, --fast also
+// never runs a block past a due input event until its handler has run
+// (rt/input_hook.h), and a bounded run waits for the handlers of events due
+// by its end before posting EVENT_QUIT.
+void morns_time_source_init_done(int64_t init_frame);
 
 // Stops and joins the driver thread (idempotent) and logs one
 // "audio stop: frames=.. wall=.. drift=.." line.

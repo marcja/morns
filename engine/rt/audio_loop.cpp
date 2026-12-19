@@ -22,6 +22,20 @@ struct Hook {
 Hook g_hooks[morns::rt::kMaxBlockHooks];
 int g_hook_count = 0;
 
+// C hooks (morns_audio_loop_add_hook), each called through c_hook with its
+// slot as the context.
+struct CHook {
+    morns_block_hook_c fn;
+    void* ctx;
+};
+CHook g_c_hooks[morns::rt::kMaxBlockHooks];
+int g_c_hook_count = 0;
+
+void c_hook(void* ctx, const morns::rt::AudioBlock& block) noexcept [[clang::nonblocking]] {
+    const CHook* h = static_cast<const CHook*>(ctx);
+    h->fn(h->ctx, block.frame);
+}
+
 // The block buffer the hooks see (non-interleaved).
 float g_buf[kCh][kBlock];
 float* const g_out[kCh] = {g_buf[0], g_buf[1]};
@@ -135,6 +149,19 @@ uint64_t morns_audio_ring_dropped(void) noexcept [[clang::nonblocking]] {
     return g_dropped.load(std::memory_order_relaxed);
 }
 
+bool morns_audio_loop_add_hook(morns_block_hook_c hook, void* ctx) noexcept [[clang::nonblocking]] {
+    if (!hook || g_c_hook_count >= morns::rt::kMaxBlockHooks)
+        return false;
+    // No driver runs while hooks are added, so the slot can be filled after
+    // add_block_hook has accepted it, and stays untouched when it refuses.
+    CHook* slot = &g_c_hooks[g_c_hook_count];
+    if (!morns::rt::add_block_hook(c_hook, slot))
+        return false;
+    *slot = CHook{hook, ctx};
+    g_c_hook_count++;
+    return true;
+}
+
 } // extern "C"
 
 namespace morns::rt {
@@ -149,6 +176,7 @@ bool add_block_hook(BlockHook hook, void* ctx) noexcept [[clang::nonblocking]] {
 
 void clear_block_hooks() noexcept [[clang::nonblocking]] {
     g_hook_count = 0;
+    g_c_hook_count = 0;
 }
 
 } // namespace morns::rt

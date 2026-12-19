@@ -49,14 +49,18 @@ if(MORNS_DEPS_BASE_FOUND)
     matron/config.c
     matron/hello.c
     matron/hardware/io.c
+    matron/hardware/input.c
     platform/cli.c
     platform/log.c
     platform/compat_log.c
+    platform/inputs.c
+    platform/input_morns.c
     platform/root_setup.c
     platform/stubs.c
     platform/time_source.c
     platform/wav_writer.cpp
-    rt/audio_loop.cpp)
+    rt/audio_loop.cpp
+    rt/input_hook.c)
   target_include_directories(morns-engine PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     matron
@@ -68,9 +72,9 @@ if(MORNS_DEPS_BASE_FOUND)
     MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}"
     MORNS_OVERLAY_LUA_DIR="${PROJECT_SOURCE_DIR}/overlay/lua")
   target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile)
-  # The audio loop (ticket #111) is RT code: clang checks its nonblocking
-  # annotations transitively.
-  set_source_files_properties(rt/audio_loop.cpp PROPERTIES
+  # The audio loop (ticket #111) and the input hook (#114) are RT code: clang
+  # checks their nonblocking annotations transitively.
+  set_source_files_properties(rt/audio_loop.cpp rt/input_hook.c PROPERTIES
     COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 else()
   morns_deps_skip(morns-engine)
