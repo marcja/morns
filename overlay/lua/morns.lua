@@ -26,6 +26,14 @@ _norns.restart = function()
   _morns.compat_log("restart-requested", "")
 end
 
+-- Shutdown (SLEEP, or a script): on norns it runs the script's cleanup,
+-- saves the state, mutes the DAC and powers off. The engine keeps running
+-- in the DAW, so it only leaves a compat record (#116).
+norns.shutdown = function()
+  print("morns: shutdown requested (not on morns)")
+  _morns.compat_log("shutdown-requested", "")
+end
+
 -- system.state: restore the instance's saved state when startup is ready,
 -- as upstream startup_status.ok did with norns.state.resume (the overlay's
 -- core/startup no longer does, #113). The script comes from morns-engine.

@@ -19,10 +19,17 @@ extern "C" {
 // third_party/norns), norns/matronrc.lua (a copy) and version.txt. Existing
 // entries are kept. Then it sets the real environ HOME=<real root>,
 // PATH=<repo>/shims/bin:<gnutools bin>:/usr/bin:/bin and MORNS_GNUTOOLS_BIN
-// (the script PATH, ADR 0023 X; command strings: platform/shell.h), and maps the virtual home to
-// the root, so the interposed in-process getenv("HOME") returns the virtual home while children
-// inherit the real root. Call before Lua starts and before other threads run. Returns 0, or -1
-// after printing the error to stderr.
+// (the script PATH, ADR 0023 X; command strings: platform/shell.h), and
+// maps the virtual home to the root, so the interposed in-process
+// getenv("HOME") returns the virtual home while children inherit the real
+// root. Call before Lua starts and before other threads run. Returns 0, or
+// -1 after printing the error to stderr, or -2 (also printed) if the
+// canonical root holds a character outside [A-Za-z0-9/._+@%,:-]: the root
+// goes into shell commands unquoted (shell.h).
+//
+// The script PATH has no /usr/sbin, /sbin, /usr/local/bin or Homebrew: tools
+// a norns script may call that macOS lacks or keeps there (wget, iw, nmcli,
+// systemctl, aplay, ...) are "command not found" unless shims/bin has one.
 int home_init(const char* root);
 
 // The canonical real root, or NULL before home_init() succeeds. The pointer

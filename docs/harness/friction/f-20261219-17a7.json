@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-17a7",
+  "ticket": 116,
+  "time": "2026-12-19T20:23:10Z",
+  "kind": "tooling",
+  "what": "Scripted str.replace edits on a Lua fixture silently did nothing after just fmt (stylua) had reflowed the target line; a test then failed for a missing block",
+  "cost": "~10 min",
+  "cause": "python str.replace has no 'not found' failure; the format hook reflows files between edits",
+  "fix": "assert the old text is present in scripted edits (or use Edit), especially after just fmt"
+}

@@ -109,6 +109,8 @@ static int set_path(void) {
     return 0;
 }
 
+#define HOME_ROOT_CHARS "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/._+@%,:-"
+
 int home_init(const char* root) {
     if (ensure_dirs(root))
         return -1;
@@ -118,6 +120,17 @@ int home_init(const char* root) {
     if (!realpath(root, c) || morns_path_translate(c, r, sizeof r) < 0) {
         perror(root);
         return -1;
+    }
+    // The root goes into shell command strings unquoted (platform/shell.h),
+    // so it may hold no character a shell would split or expand.
+    for (const char* p = r; *p; p++) {
+        if (!strchr(HOME_ROOT_CHARS, *p)) {
+            fprintf(stderr,
+                    "%s: the instance root holds characters a shell would split or expand "
+                    "('%c'); use a path of letters, digits and / . _ + @ %% , : -\n",
+                    r, *p);
+            return -2;
+        }
     }
     const char* active = morns_path_root();
     if (active && strcmp(active, r) != 0) {

@@ -1,7 +1,14 @@
 #!/bin/sh
 # morns shim (ticket #116): scripts never run anything as root on the host.
-# norns.shutdown ("sudo shutdown now"), the UPDATE and SETTINGS pages and
-# some scripts call sudo; here it only says so on stderr and succeeds. The
-# command was already logged as a compat "shell" record by whoever ran it.
-echo "morns: sudo $* ignored" >&2
+# norns.shutdown, the UPDATE and SETTINGS pages and some scripts call sudo;
+# here it runs nothing, says so on stderr, appends a compat "sudo" record to
+# the engine's compat log (MORNS_COMPAT_LOG, platform/compat_log.h) and
+# succeeds. Arguments naming passwd are redacted as in platform/shell.h.
+args=$*
+case $args in *passwd*) args="[redacted: password command]" ;; esac
+echo "morns: sudo $args ignored" >&2
+if [ -n "${MORNS_COMPAT_LOG:-}" ]; then
+  detail=$(printf '%s' "$args" | tr -d '\000-\037' | /usr/bin/sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')
+  printf '{"category":"sudo","detail":"%s","frame":0}\n' "$detail" >>"$MORNS_COMPAT_LOG"
+fi
 exit 0

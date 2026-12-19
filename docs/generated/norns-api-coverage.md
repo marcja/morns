@@ -18,7 +18,7 @@ overrides the inferred status. Rules: `tools/gen/README.md`.
 |---|---|---|
 | `_norns.*` functions | 173 | ported 104 · shimmed 0 · stubbed 69 · missing 0 |
 | `_norns.*` callbacks | 43 | ported 43 · shimmed 0 · stubbed 0 · missing 0 |
-| Lua core modules | 94 | ported 0 · shimmed 7 · stubbed 0 · missing 87 |
+| Lua core modules | 94 | ported 0 · shimmed 8 · stubbed 0 · missing 86 |
 
 Survey: 28 of 350 catalog repos call `_norns.*` directly (listed at the end).
 The Survey column counts the catalog repos that mention that `_norns.` name in their Lua
@@ -390,7 +390,7 @@ Under `third_party/norns/lua/core/`. Survey: repos that `require` the module, th
 | `core/menu/reset` | shimmed | 33 | 0 (`require`) |
 | `core/menu/restart` | missing | 28 | 0 (`require`) |
 | `core/menu/select` | missing | 160 | 0 (`require`) |
-| `core/menu/settings` | missing | 95 | 0 (`require`) |
+| `core/menu/settings` | shimmed | 95 | 0 (`require`) |
 | `core/menu/sleep` | shimmed | 44 | 0 (`require`) |
 | `core/menu/system` | missing | 42 | 0 (`require`) |
 | `core/menu/tape` | missing | 479 | 0 (`require`) |

@@ -5,7 +5,9 @@
 // morns: copy of norns v2.9.4 matron/src/system_cmd.c (ticket #116). Changes:
 // system_cmd logs the command and rewrites its home paths
 // (platform/shell.h) on the caller's thread, into a copy the worker owns and
-// frees (upstream passed the Lua string itself to the worker thread).
+// frees (upstream passed the Lua string itself to the worker thread). A
+// command that is refused or cannot start posts an empty capture, so the Lua
+// queue in norns.system_cmd moves on instead of staying busy.
 
 #include <errno.h>
 #include <fcntl.h>
@@ -30,18 +32,32 @@ static const size_t CMD_LINE_BYTES = 64;
 
 void* run_cmd(void*);
 
+static void post_capture(const char* capture) {
+    size_t len = strlen(capture) + 1;
+    char* cap = malloc(len);
+    if (cap == NULL) {
+        return;
+    }
+    memcpy(cap, capture, len);
+    union event_data* ev = event_data_new(EVENT_SYSTEM_CMD);
+    // this will get freed when the event is handled
+    ev->system_cmd.capture = cap;
+    event_post(ev);
+}
+
 // extern def
 
 void system_cmd(char* cmd) {
     pthread_t p;
     char* run = morns_shell_prepare(cmd);
     if (run == NULL) {
-        fprintf(stderr, "system_cmd: out of memory\n");
+        post_capture("");
         return;
     }
     if (pthread_create(&p, NULL, run_cmd, run)) {
         fprintf(stderr, "system_cmd: error in pthread_create() \n");
         free(run);
+        post_capture("");
         return;
     }
     // by default, a pthread is created in "joinable" state,
@@ -58,6 +74,7 @@ void* run_cmd(void* cmd) {
     free(cmd);
     if (f == NULL) {
         fprintf(stderr, "system_cmd: command failed\n");
+        post_capture("");
         return NULL;
     }
 

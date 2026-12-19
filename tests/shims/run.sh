@@ -25,7 +25,7 @@ if [ ! -x "$bin" ]; then
   exit 1
 fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/shims.XXXXXX")
-trap 'rm -rf "$tmp"' EXIT
+trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT
 fail=0
 err() { echo "tests/shims/run.sh:1: error: $*"; fail=1; }
 
@@ -99,6 +99,18 @@ is SYSTEM_CMD_REWRITE "$want"
 # sudo: the shim, which runs nothing.
 is SUDO "$repo/shims/bin/sudo"
 
+# The rewrite table and escapes (refused through io.popen, os.execute and
+# norns.system_cmd, as path_translate refuses them with EACCES).
+for i in 1 2 3 4 5 6 7 8 9; do
+  /usr/bin/grep -qx "REWRITE_CASE $i ok" "$tmp/run.out" || err "rewrite case $i: $(/usr/bin/grep -m1 "^REWRITE_CASE $i " "$tmp/run.out")"
+done
+is POPEN_ESCAPE "nil true"
+has EXECUTE_ESCAPE "nil*"
+is REWRITE_ESCAPE "nil"
+is SYSTEM_CMD_ESCAPE "[]"
+/usr/bin/grep -q ESCAPED "$tmp/run.out" && err "an escaping command ran: $(/usr/bin/grep -m1 ESCAPED "$tmp/run.out")"
+is SHUTDOWN "cleanup=false state=false"
+
 # SELECT lists both fixture scripts.
 sel=$(get SELECT)
 case "$sel" in
@@ -120,10 +132,31 @@ for want in ("find ~/dust/code/ -mindepth 2", "sed --version | grep -q 'GNU sed'
     n = sum(1 for d in shell if d.startswith(want))
     if n < 1:
         print("tests/shims/run.sh:1: error: no compat shell record starting %r; have %r" % (want, shell[:8])); bad = 1
+def count(cat):
+    return sum(1 for r in recs if r.get("category") == cat)
+for cat, n in (("shell-escape", 3), ("password-change-requested", 1), ("shutdown-requested", 1)):
+    if count(cat) != n:
+        print("tests/shims/run.sh:1: error: want %d compat %s records, got %d" % (n, cat, count(cat))); bad = 1
+sudo = [r.get("detail") for r in recs if r.get("category") == "sudo"]
+if "echo ran" not in sudo:
+    print("tests/shims/run.sh:1: error: no compat sudo record 'echo ran' from the shim; have %r" % sudo); bad = 1
+text = open(sys.argv[1]).read()
+if "supersecret-116" in text:
+    print("tests/shims/run.sh:1: error: a password reached the compat log"); bad = 1
+if not any("passwd" not in d and "redacted" in d for d in shell):
+    print("tests/shims/run.sh:1: error: no redacted shell record for the chpasswd command"); bad = 1
 probe = [d for d in shell if d.startswith("echo ~/a x~/b ")]
 if len(probe) != 2:
     print("tests/shims/run.sh:1: error: want 2 shell records of the rewrite probe (popen, system_cmd), got %d" % len(probe)); bad = 1
 sys.exit(bad)
 PY
+
+# A root that would split or expand in a shell command is refused (exit 2).
+mkdir -p "$tmp/a b"
+"$bin" --headless --root "$tmp/a b" --script shims --exit-after 0 >"$tmp/space.out" 2>"$tmp/space.err" </dev/null
+rc=$?
+[ "$rc" = 2 ] || err "root with a space: exit $rc, want 2; stderr: $(tail -3 "$tmp/space.err")"
+/usr/bin/grep -q "characters a shell" "$tmp/space.err" || err "root with a space: no clear error; stderr: $(tail -3 "$tmp/space.err")"
+[ -e "$tmp/a b/dust" ] && err "root with a space: the root was filled anyway"
 
 if [ $fail = 0 ]; then echo "shims: PASS"; else exit 1; fi
