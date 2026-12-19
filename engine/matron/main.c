@@ -197,6 +197,28 @@ static int wait_startup_ready(void) {
     }
 }
 
+// morns: <out>/run.json, facts about the run a test cannot derive from the
+// other outputs (ticket #123): init_frame is the audio-loop frame that is
+// frame 0 of --inputs and --in-wav, so audio.wav holds init_frame +
+// duration frames. Written once init() has returned; tmp + rename.
+static int write_run_json(const char* out, int64_t init_frame) {
+    char path[1024], tmp[1040];
+    snprintf(path, sizeof path, "%s/run.json", out);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE* f = fopen(tmp, "w");
+    int bad = !f;
+    if (f) {
+        bad = fprintf(f, "{\"init_frame\":%lld,\"sample_rate\":%d}\n", (long long)init_frame,
+                      (int)MORNS_AUDIO_RATE) < 0;
+        bad = (fclose(f) != 0) || bad;
+    }
+    if (bad || rename(tmp, path) != 0) {
+        fprintf(stderr, "morns-engine: cannot write %s: %s\n", path, strerror(errno));
+        return 1;
+    }
+    return 0;
+}
+
 static int make_dir(const char* path) {
     if (mkdir(path, 0755) == 0 || errno == EEXIST)
         return 0;
@@ -422,6 +444,8 @@ int main(int argc, char** argv) {
                 status == 0 ? "init() failed" : "script did not load");
         return 1;
     }
+    if (cli.out && write_run_json(cli.out, init_frame))
+        return 1;
     printf("morns-engine: init done %s\n", cli.script);
     fflush(stdout);
 
