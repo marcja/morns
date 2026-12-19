@@ -218,7 +218,7 @@ static void* clock_scheduler_tick_thread_run(void* p) {
     double clock_time;
 
     // morns: wake within a block of the due time even on a loaded machine.
-    if (morns_thread_set_timer_priority() != 0) {
+    if (morns_thread_set_timer_priority(200, 1000) != 0) {
         fprintf(stderr, "clock_scheduler: timer priority not set; running at normal priority\n");
     }
     // morns: diagnostics for wakes after the block their target falls in.
