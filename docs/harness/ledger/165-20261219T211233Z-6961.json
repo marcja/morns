@@ -1,0 +1,11 @@
+{
+  "ticket": 165,
+  "time": "2026-12-19T21:12:33Z",
+  "outcome": "pr-open",
+  "pr": 172,
+  "rework": 1,
+  "friction": [
+    "f-20261219-41f5"
+  ],
+  "notes": "hang = Lua error in _startup before start_audio -> hello never starts -> wait_startup_ready spins forever; fail fast + 30 s backstop; bare root alone does not hang; fmt miss on first check"
+}

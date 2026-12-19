@@ -130,7 +130,9 @@ meant to exercise the script needs a `--duration` well past the boot (tests use 
 `--inputs` it counts from init done, as above. `startup_status.ok` does not resume a saved script
 (`overlay/lua/core/startup.lua`). A run that ends before startup is ready (a signal, or a
 `--duration` shorter than the boot) does not load the script: exit 3, "script not run"
-(or 128 + the signal), and `screen-final.png` is the blank screen the boot animation ends on. At exit the
+(or 128 + the signal), and `screen-final.png` is the blank screen the boot animation ends on. A Lua error in
+`_startup` (core/startup.lua) also does not load the script: exit 1, "startup failed"
+(#165). At exit the
 screen thread draws everything queued before `screen-final.png` is written. `--fast` with
 `--png-every` prints a warning (see above).
 
