@@ -126,30 +126,31 @@ run() {
   secs=$(python3 -I -c "import time; print(time.time() - $t0)")
 }
 
-# --duration 2 writes exactly 96000 frames of stereo 48 kHz 32-bit float.
-run d2 --script "$tmp/silent.lua" --out "$tmp/o2" --duration 2
-[ "$rc" = 0 ] || err "--duration 2 exit $rc, want 0; stderr: $(tail -5 "$tmp/d2.err")"
-wav "$tmp/o2/audio.wav"
+# --duration 6 writes exactly 288000 frames of stereo 48 kHz 32-bit float
+# (6 s: --duration counts from the loop start and must clear the boot).
+run d6 --script "$tmp/silent.lua" --out "$tmp/o6" --duration 6
+[ "$rc" = 0 ] || err "--duration 6 exit $rc, want 0; stderr: $(tail -5 "$tmp/d6.err")"
+wav "$tmp/o6/audio.wav"
 if [ "$wf" = bad ]; then
-  err "--duration 2: audio.wav unreadable ($wc)"
+  err "--duration 6: audio.wav unreadable ($wc)"
 else
-  [ "$wf $wc $wr $wb" = "3 2 48000 32" ] || err "--duration 2: format '$wf $wc $wr $wb', want '3 2 48000 32' (float, stereo, 48 kHz, 32-bit)"
-  [ "$wn" = 96000 ] || err "--duration 2: $wn frames, want 96000"
-  [ "$wh" = 96000 ] || err "--duration 2: header says $wh frames, want 96000"
-  [ "$wp" = 0.0 ] || err "--duration 2: peak $wp, want silence"
+  [ "$wf $wc $wr $wb" = "3 2 48000 32" ] || err "--duration 6: format '$wf $wc $wr $wb', want '3 2 48000 32' (float, stereo, 48 kHz, 32-bit)"
+  [ "$wn" = 288000 ] || err "--duration 6: $wn frames, want 288000"
+  [ "$wh" = 288000 ] || err "--duration 6: header says $wh frames, want 288000"
+  [ "$wp" = 0.0 ] || err "--duration 6: peak $wp, want silence"
 fi
-# Paced: 2 sample-counter seconds take at least about 2 wall seconds.
-lt "$secs" 1.9 && err "--duration 2 (paced) took ${secs}s wall, want >= 2"
+# Paced: 6 sample-counter seconds take at least about 6 wall seconds.
+lt "$secs" 5.9 && err "--duration 6 (paced) took ${secs}s wall, want >= 6"
 # The engine's own stop line: counter against the monotonic clock since the
 # loop started.
-stop=$(/usr/bin/grep 'audio stop: frames=96000 ' "$tmp/d2.err")
+stop=$(/usr/bin/grep 'audio stop: frames=288000 ' "$tmp/d6.err")
 if [ -z "$stop" ]; then
-  err "--duration 2: no 'audio stop: frames=96000' line: $(tail -3 "$tmp/d2.err")"
+  err "--duration 6: no 'audio stop: frames=288000' line: $(tail -3 "$tmp/d6.err")"
 else
   d=$(printf '%s\n' "$stop" | sed -n 's/.* drift=\([-+0-9.]*\) ms.*/\1/p')
   python3 -I -c "import sys; sys.exit(0 if abs(float('${d:-1e9}')) <= 20 else 1)" ||
-    err "--duration 2: loop drift ${d} ms, want <= 20"
-  echo "engine_audio: --duration 2 loop drift ${d} ms"
+    err "--duration 6: loop drift ${d} ms, want <= 20"
+  echo "engine_audio: --duration 6 loop drift ${d} ms"
 fi
 
 # Paced: the counter tracks the wall clock within 20 ms over 2 s. Three
