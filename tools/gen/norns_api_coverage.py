@@ -198,13 +198,27 @@ STUB_FILES = ("stubs.c", "oracle_stub.c")
 _CALL = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
 
 
+_STUB_CALL = re.compile(r"\b(?:STUB|morns_stub_once)\s*\(")
+
+
 def stub_functions(root):
-    """Names of the non-static functions engine/platform/{stubs,oracle_stub}.c define."""
+    """Names of functions in engine/platform/{stubs,oracle_stub}.c whose body calls STUB( or morns_stub_once(.
+
+    A function defined there without such a call is a real implementation (e.g. platform()).
+    Static helpers are included; they are never registered, so they never match a body call.
+    """
     names = set()
     for f in STUB_FILES:
         p = os.path.join(root, "engine", "platform", f)
-        if os.path.isfile(p):
-            names.update(n for _, k, n in csource.symbols(_read(p)) if k == "func")
+        if not os.path.isfile(p):
+            continue
+        text = _read(p)
+        lines = csource.strip_comments(text).split("\n")
+        funcs = [(ln, n) for ln, k, n in csource.symbols(text) if k == "func"]
+        for i, (ln, name) in enumerate(funcs):
+            end = funcs[i + 1][0] - 1 if i + 1 < len(funcs) else len(lines)
+            if _STUB_CALL.search("\n".join(lines[ln - 1:end])):
+                names.add(name)
     return names
 
 
@@ -358,7 +372,7 @@ def render(root, pin):
     w("(its `test/` directories are left out).")
     w("")
     w("Status: **ported** (engine/ registers or invokes it), **shimmed** (overlay/lua replaces it),")
-    w("**stubbed** (registered, but its C backend is a stub in `engine/platform/stubs.c`), **missing**. A marker comment")
+    w("**stubbed** (registered, but its C backend is a stub in `engine/platform/stubs.c` or `oracle_stub.c`), **missing**. A marker comment")
     w("`@morns <status> _norns.<name>` or `@morns <status> core/<module>` in overlay/ or engine/")
     w("overrides the inferred status. Rules: `tools/gen/README.md`.")
     w("")

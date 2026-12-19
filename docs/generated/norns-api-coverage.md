@@ -8,7 +8,7 @@ Line numbers point into `third_party/norns/matron/src/weaver.c` unless a path is
 (its `test/` directories are left out).
 
 Status: **ported** (engine/ registers or invokes it), **shimmed** (overlay/lua replaces it),
-**stubbed** (registered, but its C backend is a stub in `engine/platform/stubs.c`), **missing**. A marker comment
+**stubbed** (registered, but its C backend is a stub in `engine/platform/stubs.c` or `oracle_stub.c`), **missing**. A marker comment
 `@morns <status> _norns.<name>` or `@morns <status> core/<module>` in overlay/ or engine/
 overrides the inferred status. Rules: `tools/gen/README.md`.
 
@@ -16,7 +16,7 @@ overrides the inferred status. Rules: `tools/gen/README.md`.
 
 | Kind | Count | Status |
 |---|---|---|
-| `_norns.*` functions | 173 | ported 78 · shimmed 0 · stubbed 95 · missing 0 |
+| `_norns.*` functions | 173 | ported 80 · shimmed 0 · stubbed 93 · missing 0 |
 | `_norns.*` callbacks | 43 | ported 43 · shimmed 0 · stubbed 0 · missing 0 |
 | Lua core modules | 94 | ported 0 · shimmed 1 · stubbed 0 · missing 93 |
 
@@ -173,7 +173,7 @@ C function line is its definition in `weaver.c`.
 | `_norns.audio_pitch_off` | stubbed | audio context controls | :571 | `_set_audio_pitch_off` :2965 | `core/audio.lua` | 0 |
 | `_norns.start_audio` | ported | audio context controls | :574 | `_start_audio` :3386 | `core/startup.lua` | 0 |
 | `_norns.restart_audio` | stubbed | audio context controls | :576 | `_restart_audio` :3391 | `core/audio.lua` | 0 |
-| `_norns.sound_file_inspect` | ported | returns channels, frames, samplerate | :579 | `_sound_file_inspect` :3397 | `core/audio.lua` | 1 |
+| `_norns.sound_file_inspect` | stubbed | returns channels, frames, samplerate | :579 | `_sound_file_inspect` :3397 | `core/audio.lua` | 1 |
 | `_norns.clock_schedule_sleep` | ported | clock | :582 | `_clock_schedule_sleep` :2096 | `core/clock.lua` | 1 |
 | `_norns.clock_schedule_sync` | ported | clock | :583 | `_clock_schedule_sync` :2110 | `core/clock.lua` | 2 |
 | `_norns.clock_cancel` | ported | clock | :584 | `_clock_cancel` :2124 | `core/clock.lua` | 1 |
@@ -201,9 +201,9 @@ C function line is its definition in `weaver.c`.
 | `_norns.cpu_time_get_delta` | stubbed | clock | :611 | `_cpu_time_get_delta` :2275 | — | 0 |
 | `_norns.wall_time_start_timer` | stubbed | clock | :612 | `_wall_time_start_timer` :2280 | — | 0 |
 | `_norns.wall_time_get_delta` | stubbed | clock | :613 | `_wall_time_get_delta` :2285 | — | 0 |
-| `_norns.platform` | stubbed | platform | :616 | `_platform` :3441 | `core/norns.lua` | 0 |
-| `_norns.platform_factory` | stubbed | platform | :617 | `_platform_factory` :3447 | `core/norns.lua` | 0 |
-| `_norns.platform_shield` | stubbed | platform | :618 | `_platform_shield` :3453 | `core/norns.lua` | 0 |
+| `_norns.platform` | ported | platform | :616 | `_platform` :3441 | `core/norns.lua` | 0 |
+| `_norns.platform_factory` | ported | platform | :617 | `_platform_factory` :3447 | `core/norns.lua` | 0 |
+| `_norns.platform_shield` | ported | platform | :618 | `_platform_shield` :3453 | `core/norns.lua` | 0 |
 
 ### Methods of classes registered with `lua_register_norns_class`
 
