@@ -7,6 +7,11 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 bin="$repo/build/engine/morns-engine"
 fx="$here/fixtures"
+# The engine builds only on macOS arm64 (ADR 0015); the portable subset skips it.
+if [ "${MORNS_PORTABLE:-0}" = 1 ] || [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
+  echo "SKIP engine_boot (needs macOS arm64)"
+  exit 0
+fi
 if [ ! -x "$bin" ]; then
   echo "tests/engine_boot/run.sh:1: error: $bin missing; run just build morns-engine"
   exit 1
@@ -113,10 +118,10 @@ start=$(python3 -c 'import time; print(time.time())')
 "$bin" --headless --root "$tmp/ra" --script "$fx/init_ok.lua" --exit-after 0.2 \
   >"$tmp/t.out" 2>"$tmp/t.err" </dev/null &
 pid=$!
-( sleep 10; kill -9 "$pid" 2>/dev/null && touch "$tmp/t.killed" ) &
+( sleep 10; kill -9 "$pid" 2>/dev/null && touch "$tmp/t.killed" ) >/dev/null 2>&1 &
 dog=$!
 wait "$pid"; rc=$?
-kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+pkill -P "$dog" sleep 2>/dev/null; kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
 elapsed=$(python3 -c "import time; print(time.time() - $start)")
 if [ -e "$tmp/t.killed" ]; then
   err "--exit-after 0.2 did not exit within 10 s"
