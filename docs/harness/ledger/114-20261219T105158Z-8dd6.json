@@ -1,0 +1,13 @@
+{
+  "ticket": 114,
+  "time": "2026-12-19T10:51:58Z",
+  "start": "2026-12-19T06:43:15Z",
+  "end": "2026-12-19T08:00:50Z",
+  "outcome": "merged",
+  "pr": 143,
+  "rework": 3,
+  "friction": [
+    "f-20261219-bf33"
+  ],
+  "notes": "input:morns plays morns-inputs/1, PR #143 (1704+/26-, 6 commits, merged 08:00Z). 3 fix rounds (run limit from init and rt hook move; bounded --fast wait and LATE-only retry; RT policy only for timing wait). Accepted deviations: scope amendment adding time_source.{c,h} and engine/rt/input_hook.c; 0-63 frame delivery bound accepted as failing ~1 in 300 events under yes x10 saturation (max ~190 frames), M3 revisits; fixed upstream events.c uninitialized mutex outside the file list. Models and tokens not recorded."
+}

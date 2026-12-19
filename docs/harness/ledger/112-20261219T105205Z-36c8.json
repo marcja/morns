@@ -1,0 +1,15 @@
+{
+  "ticket": 112,
+  "time": "2026-12-19T10:52:05Z",
+  "start": "2026-12-19T08:42:07Z",
+  "end": "2026-12-19T10:40:37Z",
+  "outcome": "merged",
+  "pr": 146,
+  "rework": 3,
+  "friction": [
+    "f-20261219-8484",
+    "f-20261219-1e02",
+    "f-20261219-31a8"
+  ],
+  "notes": "Clocks on the sample counter and cancellable metros, PR #146 (1855+/58-, 9 commits, merged 10:40Z). 3 fix rounds (--fast gates clocks; per-block --fast hold and script-only metros; CI timing fix with driver-signalled wakeups). lua_clock failed twice from another agent's yes x20 load; CI timers overshot up to 2.3 ms. Accepted deviations: --fast metros stay on wall time and log fast-metro-unsupported (gating is a follow-up); internal clock anchored at counter 0 not init(); Link/MIDI/crow stubs added out of scope until M4. engine_inputs paced latency failure on CI was pre-existing (seen on ticket/142). Models and tokens not recorded."
+}
