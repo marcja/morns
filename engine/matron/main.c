@@ -369,14 +369,14 @@ int main(int argc, char** argv) {
     // A Lua error in startup before _norns.start_audio() means the boot
     // animation never runs and startup never becomes ready (#165): fail now.
     if (!w_morns_audio_started()) {
-        fprintf(stderr, "morns-engine: startup failed before _norns.start_audio() (see the Lua "
-                        "error above); %s not loaded\n",
+        fprintf(stderr,
+                "morns-engine: startup failed before _norns.start_audio() (see the Lua "
+                "error above); %s not loaded\n",
                 cli.script);
         return 1;
     }
     if (wait_startup_ready()) {
-        fprintf(stderr,
-                "morns-engine: startup failed: not ready after %.0f s; %s not loaded\n",
+        fprintf(stderr, "morns-engine: startup failed: not ready after %.0f s; %s not loaded\n",
                 MORNS_STARTUP_WAIT_MAX_S, cli.script);
         return 1;
     }
