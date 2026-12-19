@@ -122,9 +122,10 @@ static void fire(int t) {
 
 static void* poll_thread(void* arg) {
     (void)arg;
-    // A 1 ms timer: as the metro thread, ask for timer priority (a failure
-    // only makes it late).
-    morns_thread_set_timer_priority(500, 1000);
+    // Default priority, as crone's and SC's poll threads: unlike the clock
+    // scheduler and the metro thread, a late poll only delays a value, and
+    // a timer-priority thread waking every 1 ms (the phase poll) would
+    // compete with them for the CPU on a small CI VM.
     pthread_mutex_lock(&sleeper.lock);
     while (!quit) {
         uint64_t now = morns_monotonic_ns();
