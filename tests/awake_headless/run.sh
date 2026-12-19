@@ -102,6 +102,7 @@ extra=$(LC_ALL=C comm -23 "$tmp/awake.stubs" "$tmp/base.stubs" \
 python3 -I - "$tmp/out" "$inputs" "$repo/tests/screen" >"$tmp/check.txt" 2>&1 <<'EOF'
 import json, os, struct, sys
 out, inputs = sys.argv[1], sys.argv[2]
+sys.dont_write_bytecode = True  # no __pycache__ in tests/screen
 sys.path.insert(0, sys.argv[3])
 from compare_png import read_png  # noqa: E402
 
