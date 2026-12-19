@@ -7,7 +7,9 @@
 // metro's generation and signals it. A thread only bangs while its generation
 // is current, checked under the metro's lock, so no tick is posted after
 // metro_stop returns, and a restart never races the old thread. The sleeper's
-// lock replaces the stage and status mutexes. Under --fast, metros stay on
+// lock replaces the stage and status mutexes. Deadlines count from the
+// metro_start call rather than from the thread's first run (upstream), so a
+// thread that starts late catches up instead of shifting every tick. Under --fast, metros stay on
 // wall time while the counter runs free: the first start of a script metro
 // (not the core menu/screen ones) logs a fast-metro-unsupported compat record (gating --fast on
 // metros: follow-up).
@@ -60,6 +62,7 @@ struct metro metros[MAX_NUM_METROS_OK];
 struct metro_run {
     struct metro* t;
     uint64_t gen;
+    uint64_t start; // monotonic ns of the metro_start call: the first deadline is a period later
 };
 
 //---------------------------
@@ -69,7 +72,7 @@ static void metro_handle_error(int code, const char* msg) {
     fprintf(stderr, "error code: %d (%s) in \"%s\"\n", code, strerror(code), msg);
 }
 
-static void metro_init(struct metro* t, uint64_t gen);
+static void metro_init(struct metro* t, uint64_t gen, uint64_t start);
 static void* metro_thread_loop(void* run);
 static void metro_bang(struct metro* t);
 static void metro_reset(struct metro* t, int stage);
@@ -90,7 +93,8 @@ void metros_init(void) {
 void metro_start(int idx, double seconds, int count, int stage) {
     if ((idx >= 0) && (idx < MAX_NUM_METROS_OK)) {
         struct metro* t = &metros[idx];
-        static bool fast_logged = false; // morns: Lua thread only
+        const uint64_t start = morns_monotonic_ns(); // morns: anchor at the call
+        static bool fast_logged = false;             // morns: Lua thread only
         // Script metros only (ids 1-30 in Lua): the menu and screen use 31-36.
         if (morns_time_source_fast() && !fast_logged && idx < 30) {
             fast_logged = true;
@@ -110,7 +114,7 @@ void metro_start(int idx, double seconds, int count, int stage) {
         metro_reset(t, stage);
         t->status = METRO_STATUS_RUNNING;
         pthread_mutex_unlock(&t->sleeper.lock);
-        metro_init(t, gen);
+        metro_init(t, gen, start);
     } else {
         fprintf(stderr, "invalid metro index, not added. max count of metros is %d\n",
                 MAX_NUM_METROS_OK);
@@ -153,7 +157,7 @@ static void metro_reset(struct metro* t, int stage) {
     }
 }
 
-static void metro_init(struct metro* t, uint64_t gen) {
+static void metro_init(struct metro* t, uint64_t gen, uint64_t start) {
     int res;
     pthread_attr_t attr;
     pthread_t tid;
@@ -165,6 +169,7 @@ static void metro_init(struct metro* t, uint64_t gen) {
     }
     run->t = t;
     run->gen = gen;
+    run->start = start;
 
     res = pthread_attr_init(&attr);
     if (res != 0) {
@@ -199,9 +204,11 @@ static void* metro_thread_loop(void* arg) {
     struct metro_run* run = (struct metro_run*)arg;
     struct metro* t = run->t;
     const uint64_t gen = run->gen;
+    // morns: deadlines count from the metro_start call, not from when this
+    // thread first runs, so a slow thread start does not shift every tick.
+    uint64_t time = run->start; // current time (in nsec)
     free(run);
 
-    uint64_t time = morns_monotonic_ns(); // current time (in nsec)
     while (true) {
         pthread_mutex_lock(&t->sleeper.lock);
         time += t->delta;

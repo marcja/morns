@@ -129,7 +129,7 @@ read -r verdict late_max lua_max detail <<<"$res"
 /usr/bin/grep -E '^clock_scheduler:|audio stop' "$tmp/$o.err" | sed "s/^/lua_clock: $1: /"
 echo "lua_clock: $1: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max frames)"
 }
-for _ in 1 2 3 4 5; do check_sync paced; done # TEMP diagnostics
+for _ in 1 2 3 4 5 6 7 8 9 10; do check_sync paced; done # TEMP diagnostics
 check_sync fast
 
 # (c) metro:stop() mid-period: no tick after the stop (the ticket allows one
