@@ -25,7 +25,8 @@ claim (a test-writer's TESTS RED handoff included), with stop_hook_active set
 the ticket/<n>-* branch (a claim naming another ticket blocks) or, off a ticket
 branch, from the claim (none: allow; several: block), and the stop is blocked
 unless out/tickets/<n>.json (in the worktree on that ticket's branch, if the session cwd
-has none) records ticket n and the claimed status, its sha and
+has none; the session's own tree is then not checked, and two such worktrees
+block) records ticket n and the claimed status, its sha and
 tree match HEAD and a clean tree, and, for done, check is PASS. Stop/SubagentStop
 block with JSON decision "block" on stdout (exit 0); the PreToolUse hook on
 SubagentHandback (the subagent's report, tool_input.message) exits 2. SubagentStop
@@ -89,18 +90,18 @@ def marker_path(root, n):
     return os.path.join(root, MARKER_DIR, "%d.json" % n)
 
 
-def ticket_worktree(root, n):
-    """Root of the linked worktree on a ticket/<n>-* branch of this repo, or ''.
+def ticket_worktrees(root, n):
+    """Roots of the worktrees on a ticket/<n>-* branch of this repo (usually zero or one).
     The marker lives in the ticket's own worktree, which is not the session cwd when
     a non-isolated agent works from the main checkout (f-20261218-11b1)."""
     out = git_out(["worktree", "list", "--porcelain"], root)
-    path = ""
+    path, found = "", []
     for line in out.splitlines():
         if line.startswith("worktree "):
             path = line[len("worktree "):]
         elif line.startswith("branch refs/heads/ticket/%d-" % n) and path:
-            return os.path.realpath(path)
-    return ""
+            found.append(os.path.realpath(path))
+    return found
 
 
 # ---------------------------------------------------------------- writers
@@ -293,7 +294,14 @@ def verdict(data):
     claim = " or ".join("TICKET " + c.upper() for c in statuses)
     how = "just done %d" % n if "done" in claims else 'just blocked %d "<reason>"' % n
     if not os.path.isfile(marker_path(root, n)):
-        root = ticket_worktree(root, n) or root  # verify where the ticket's work lives
+        # Verify where the ticket's work lives. Only the marker and that worktree's tree are
+        # checked: the session's own tree (the cwd) is not, since it may be another ticket's.
+        found = ticket_worktrees(root, n)
+        if len(found) > 1:
+            return ("You said %s, but more than one worktree is on a ticket/%d-* branch (%s), so "
+                    "the marker is ambiguous. Remove the extra worktree or say TICKET DONE from "
+                    "inside the right one." % (claim, n, ", ".join(sorted(found))))
+        root = found[0] if found else root
     path = marker_path(root, n)
     try:
         with open(path, encoding="utf-8") as f:

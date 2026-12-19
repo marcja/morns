@@ -362,6 +362,10 @@ def writer_cases(tmp):
     rc, blocked, reason = run_stop(side, "Done.\nTICKET DONE #7")
     yield ("stop-done", "block", "TICKET DONE #7 with no worktree or marker for it",
            rc == 0 and blocked and "out/tickets/7.json" in reason, reason)
+    git(["worktree", "add", "-q", "-b", "ticket/6-twin", os.path.join(tmp, "t6b")], w)
+    rc, blocked, reason = run_stop(side, "Done.\nTICKET DONE #6")
+    yield ("stop-done", "block", "TICKET DONE #6 with two worktrees on ticket/6-* branches",
+           rc == 0 and blocked and "more than one worktree" in reason, reason)
 
 
 def registration_errors():
