@@ -239,6 +239,77 @@ else
   fi
 fi
 
+# 4d. png/<F>.png is the screen as of frame F, however late the PNG thread
+# runs (#186): a key event every block (1500 in 2 s), and key() draws its
+# call count in binary (bit b: an 8x8 level-15 square at x = 8b). A file
+# must never show a count whose handler ran at or after its frame (the
+# handler's trace.jsonl frame is before its screen.update), and the counts
+# must climb. Before #186 the PNG thread wrote whatever the framebuffer held
+# when it noticed the counter, often a redraw from a block past F.
+cat >"$tmp/count.lua" <<'EOF'
+local count = 0
+local function draw()
+  screen.clear()
+  screen.level(15)
+  for b = 0, 11 do
+    if (count >> b) & 1 == 1 then
+      screen.rect(b * 8, 0, 8, 8)
+      screen.fill()
+    end
+  end
+  screen.update()
+end
+function init()
+  draw()
+end
+function key(_, _)
+  count = count + 1
+  draw()
+end
+EOF
+python3 -I - "$tmp/count.json" <<'EOF'
+import json, sys
+ev = [{"frame": 64 * k, "type": "key", "n": 2, "z": k % 2} for k in range(1, 1501)]
+json.dump({"format": "morns-inputs/1", "sample_rate": 48000, "duration_frames": 120000,
+           "events": ev}, open(sys.argv[1], "w"))
+EOF
+if run count --script "$tmp/count.lua" --out "$tmp/o6" --png-every 100 --inputs "$tmp/count.json"; then
+  python3 -I - "$tmp/o6" "$here" >"$tmp/count.txt" 2>&1 <<'EOF'
+import json, os, sys
+out = sys.argv[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[2])
+from compare_png import read_png  # noqa: E402
+init = json.load(open(os.path.join(out, "run.json")))["init_frame"]
+hs = [init + r["frame"] for r in map(json.loads, open(os.path.join(out, "trace.jsonl")))
+      if r.get("src") == "lua" and r.get("type") == "key"]
+bad, seen = [], []
+for f in sorted(os.listdir(os.path.join(out, "png"))):
+    F = int(f[:-4])
+    if F <= init:
+        continue
+    lv = read_png(os.path.join(out, "png", f))[2]
+    n = sum(1 << b for b in range(12) if lv[4][8 * b + 4] == 15)
+    seen.append(n)
+    if n > len(hs):
+        bad.append("png/%s shows count %d, only %d key handlers ran" % (f, n, len(hs)))
+    elif n and hs[n - 1] >= F:
+        bad.append("png/%s shows count %d, whose handler ran at frame %d (+%d)"
+                   % (f, n, hs[n - 1], hs[n - 1] - F))
+if len(seen) < 15 or seen != sorted(seen) or seen[-1] == 0:
+    bad.append("counts per png/ file %s: want >= 15 files, climbing past 0" % seen)
+print("\n".join("BAD " + m for m in bad[:5]) if bad else
+      "OK %d png/ files, counts %d..%d, %d key handlers" % (len(seen), seen[0], seen[-1], len(hs)))
+EOF
+  if /usr/bin/grep -q '^OK ' "$tmp/count.txt"; then
+    pass "png/ frames are frame-exact under redraws every block ($(cat "$tmp/count.txt"))"
+  else
+    while IFS= read -r line; do err "count: ${line#BAD }"; done <"$tmp/count.txt"
+  fi
+else
+  err "count: engine failed (status $?): $(tail -5 "$tmp/count.log")"
+fi
+
 # 5. CLI: --png-every needs --out and whole milliseconds >= 1.
 "$bin" --headless --root "$tmp/root" --script "$here/fixtures/draw.lua" --png-every 100 >/dev/null 2>&1
 [ $? = 2 ] || err "cli: --png-every without --out should exit 2"
