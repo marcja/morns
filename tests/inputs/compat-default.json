@@ -1,0 +1,29 @@
+{
+  "format": "morns-inputs/1",
+  "sample_rate": 48000,
+  "duration_frames": 480000,
+  "events": [
+    { "frame": 24000, "type": "screen" },
+    { "frame": 48000, "type": "enc", "n": 1, "d": 3 },
+    { "frame": 72000, "type": "enc", "n": 1, "d": -3 },
+    { "frame": 96000, "type": "enc", "n": 2, "d": 3 },
+    { "frame": 120000, "type": "enc", "n": 2, "d": -3 },
+    { "frame": 144000, "type": "enc", "n": 3, "d": 3 },
+    { "frame": 168000, "type": "enc", "n": 3, "d": -3 },
+    { "frame": 192000, "type": "screen" },
+    { "frame": 216000, "type": "key", "n": 2, "z": 1 },
+    { "frame": 221000, "type": "key", "n": 2, "z": 0 },
+    { "frame": 240000, "type": "key", "n": 3, "z": 1 },
+    { "frame": 245000, "type": "key", "n": 3, "z": 0 },
+    { "frame": 264000, "type": "screen" },
+    { "frame": 288000, "type": "grid", "x": 1, "y": 1, "z": 1 },
+    { "frame": 293000, "type": "grid", "x": 1, "y": 1, "z": 0 },
+    { "frame": 312000, "type": "grid", "x": 16, "y": 1, "z": 1 },
+    { "frame": 317000, "type": "grid", "x": 16, "y": 1, "z": 0 },
+    { "frame": 336000, "type": "grid", "x": 1, "y": 8, "z": 1 },
+    { "frame": 341000, "type": "grid", "x": 1, "y": 8, "z": 0 },
+    { "frame": 360000, "type": "grid", "x": 16, "y": 8, "z": 1 },
+    { "frame": 365000, "type": "grid", "x": 16, "y": 8, "z": 0 },
+    { "frame": 384000, "type": "screen" }
+  ]
+}
