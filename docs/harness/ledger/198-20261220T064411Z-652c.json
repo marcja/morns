@@ -1,0 +1,7 @@
+{
+  "ticket": 198,
+  "time": "2026-12-20T06:44:11Z",
+  "outcome": "pr-open",
+  "pr": 201,
+  "notes": "compat_harness listener binds port 0; per-run fixture copy gets the port"
+}
