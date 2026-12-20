@@ -1,0 +1,9 @@
+{
+  "ticket": 179,
+  "time": "2026-12-20T01:13:36Z",
+  "start": "2026-12-20T00:50:00Z",
+  "end": "2026-12-20T01:13:36Z",
+  "outcome": "pr-open",
+  "pr": 185,
+  "notes": "bench lua excess_blocks.max/p99 (probe prints target+wake counter frames; blocks past first boundary >= target), <=0 targets in lua-m1.json; --replay DIR selftest: one wake a block late FAILs; events.c dispatch written after handler, posted_ns before lock, timing_file atomic. Under load ~2.5: excess max awake 4, grid_heavy 4, softcut_heavy 1; p99 awake 1, others 0. No baseline recorded."
+}
