@@ -9,6 +9,7 @@
 
 #include <sndfile.h>
 
+#include "platform/bench_rt.h"
 #include "rt/audio_loop.h"
 
 static struct morns_cli g_cli;
@@ -23,7 +24,9 @@ static int usage(const char* msg, const char* arg) {
         stderr,
         "usage: morns-engine --headless --root <dir> --script <name|path> [--out <dir>]\n"
         "                    [--exit-after <s>] [--compat-log <path>] [--duration <s>] [--fast]\n"
-        "                    [--inputs <file>] [--grid] [--png-every <ms>] [--in-wav <path>]\n");
+        "                    [--inputs <file>] [--grid] [--png-every <ms>] [--in-wav <path>]\n"
+        "                    [--timing]\n"
+        "       morns-engine --bench-rt idle|softcut6|mixfx|all [--duration <s>] [--out <dir>]\n");
     return 2;
 }
 
@@ -127,6 +130,10 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
             c->grid = true;
             continue;
         }
+        if (strcmp(a, "--timing") == 0) {
+            c->timing = true;
+            continue;
+        }
         double* secs = NULL;
         const char** dst = NULL;
         if (strcmp(a, "--root") == 0)
@@ -141,6 +148,8 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
             dst = &c->inputs;
         else if (strcmp(a, "--in-wav") == 0)
             dst = &c->in_wav;
+        else if (strcmp(a, "--bench-rt") == 0)
+            dst = &c->bench_rt;
         else if (strcmp(a, "--exit-after") == 0)
             secs = &c->exit_after;
         else if (strcmp(a, "--duration") == 0)
@@ -165,6 +174,20 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
                                               : "--exit-after needs finite seconds in [0, 1e9]",
                          v);
     }
+    if (c->bench_rt) {
+        // The bench rt mode (platform/bench_rt.h): headless and --fast by
+        // definition, and nothing of a script run.
+        if (!morns_bench_rt_scenario_known(c->bench_rt))
+            return usage("--bench-rt scenario must be idle, softcut6, mixfx or all", c->bench_rt);
+        if (c->root || c->script_arg || c->compat_log || c->inputs || c->grid ||
+            c->png_every_ms > 0 || c->in_wav || c->exit_after >= 0 || c->timing)
+            return usage("--bench-rt takes only --duration and --out", NULL);
+        c->headless = true;
+        c->fast = true;
+        if (c != &g_cli)
+            g_cli = *c;
+        return 0;
+    }
     if (!c->headless)
         return usage("only --headless is supported", NULL);
     if (!c->root)
@@ -173,6 +196,8 @@ int morns_cli_parse(struct morns_cli* c, int argc, char** argv) {
         return usage("--script is required", NULL);
     if (c->png_every_ms > 0 && !c->out)
         return usage("--png-every needs --out", NULL);
+    if (c->timing && !c->out)
+        return usage("--timing needs --out", NULL);
     if (c->png_every_ms > 0 && c->fast)
         fprintf(stderr, "morns-engine: warning: with --fast the sample counter outruns "
                         "--png-every; png/ frames show the screen when written, not at their "

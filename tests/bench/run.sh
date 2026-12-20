@@ -120,12 +120,18 @@ b = json.load(open(sys.argv[1]))
 m = b["metrics"]
 assert m["selftest.alpha.value"] == 10 and m["selftest.beta.value"] == 20, m
 assert m["other.suite.metric"] == 7, m
-for k in ("machine_id", "chip", "cores", "os", "loadavg", "date", "git", "dirty"):
+for k in ("machine_id", "chip", "cores", "os", "suites"):
     assert k in b, k
+assert "git" not in b and "provisional" not in b, b  # provenance is per suite (#126)
 assert isinstance(b["cores"], int) and b["cores"] > 0, b["cores"]
-assert isinstance(b["dirty"], bool), b["dirty"]
-assert b["provisional"] == (b["loadavg"][0] >= 1.0), b
-assert len(b["loadavg"]) == 3, b["loadavg"]
+p = b["suites"]["selftest"]
+for k in ("loadavg", "date", "git", "dirty", "provisional"):
+    assert k in p, k
+assert isinstance(p["dirty"], bool), p["dirty"]
+assert p["provisional"] == (p["loadavg"][0] >= 1.0), p
+assert len(p["loadavg"]) == 3, p["loadavg"]
+# A suite kept from a file with no provenance at all is marked unknown.
+assert b["suites"]["other"] == {k: "unknown" for k in ("git", "dirty", "date", "loadavg", "provisional")}, b
 PY
 out=$(bench selftest --target bench/targets/selftest-pass.json) || err "run after recording failed"
 printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value += .*\(baseline 10,' || err "recorded baseline not used: $out"
@@ -148,6 +154,204 @@ mk cfalse2 --correctness false
 cp "$tmp/baselines/$mid.json" "$tmp/before.json"
 python3 -B bench/bench.py selftest --target "$tmp/cfalse2.json" --record-baseline >/dev/null 2>&1
 cmp -s "$tmp/before.json" "$tmp/baselines/$mid.json" || err "baseline recorded from an incorrect run"
+
+# An older baseline file (one provenance at the top level) has it moved to
+# the suites it keeps; the suite just recorded gets its own (#126).
+cat > "$tmp/baselines/$mid.json" <<'JSON'
+{"git": "abc1234", "dirty": true, "date": "2026-12-18T05:14:28Z", "loadavg": [1.39, 2.66, 3.5],
+ "provisional": true, "metrics": {"bridge.x.p99_us": 40, "selftest.alpha.value": 9}}
+JSON
+bench selftest --record-baseline >/dev/null 2>&1 || err "--record-baseline over an old-shape file failed"
+python3 -B - "$tmp/baselines/$mid.json" <<'PY' || err "old-shape baseline not migrated: $(cat "$tmp/baselines/$mid.json")"
+import json, sys
+b = json.load(open(sys.argv[1]))
+assert "git" not in b, b
+assert b["suites"]["bridge"] == {"git": "abc1234", "dirty": True, "date": "2026-12-18T05:14:28Z",
+                                 "loadavg": [1.39, 2.66, 3.5], "provisional": True}, b
+assert b["suites"]["selftest"]["git"] != "abc1234", b
+assert b["metrics"]["bridge.x.p99_us"] == 40 and b["metrics"]["selftest.alpha.value"] == 10, b
+PY
+
+# regress_pct (#126): an absolute limit plus a bound relative to the baseline;
+# the stricter one applies. A 2x regression fails even far inside the limit.
+cat > "$tmp/reg.json" <<'JSON'
+{"metrics": {"selftest.alpha.value": {"op": "<=", "limit": 15, "regress_pct": 25}}}
+JSON
+# regbase <value> <provisional>: the selftest suite's baseline.
+regbase() { printf '{"suites": {"selftest": {"provisional": %s}}, "metrics": {"selftest.alpha.value": %s}}\n' "$2" "$1" > "$tmp/baselines/$mid.json"; }
+regbase 5 false
+out=$(bench selftest --target "$tmp/reg.json" 2>&1); rc=$?
+[ $rc = 1 ] || err "2x regression (10 vs baseline 5) exited $rc, want 1: $out"
+printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value = 10 +target <= 6\.25 +FAIL +\(baseline 5; limit 15, regress \+25%, spread' || err "regression line wrong: $out"
+regbase 9 false
+out=$(bench selftest --target "$tmp/reg.json" 2>&1) || err "11% over baseline should pass a 25% bound: $out"
+# A provisional suite baseline does not gate: only the absolute limit applies.
+regbase 5 true
+out=$(bench selftest --target "$tmp/reg.json" 2>&1) || err "regression vs a provisional baseline should not gate: $out"
+printf '%s\n' "$out" | /usr/bin/grep -q 'provisional baseline, not gated' || err "provisional note missing: $out"
+# No baseline: the absolute limit only.
+rm -f "$tmp/baselines/$mid.json"
+out=$(bench selftest --target "$tmp/reg.json" 2>&1) || err "regress_pct without a baseline should use the limit: $out"
+# Straddling the regression bound with a wide spread is NOISY (ADR 0027).
+echo '{"suite_args": ["--spread", "0.5"], "metrics": {"selftest.alpha.value": {"op": "<=", "limit": 99, "regress_pct": 25, "noise": 0.05}}}' > "$tmp/regn.json"
+regbase 8 false
+out=$(bench selftest --target "$tmp/regn.json" 2>&1) || err "straddled regression bound should be NOISY, not FAIL: $out"
+printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value = .* NOISY ' || err "straddled regression bound not NOISY: $out"
+rm -f "$tmp/baselines/$mid.json"
+
+# Goldens (ticket #126): bench.py exports BENCH_SUITE_GOLDEN_DIR
+# (<BENCH_GOLDEN_DIR or tests/golden>/<suite>) and BENCH_RECORD_GOLDEN (1 on
+# the first run of --record-golden, else 0). The selftest suite's --golden
+# records or compares <dir>/selftest.txt.
+export BENCH_GOLDEN_DIR="$tmp/golden"
+mk golden --golden
+out=$(bench selftest --target "$tmp/golden.json" 2>&1); rc=$?
+[ $rc = 1 ] || err "missing golden exited $rc, want 1: $out"
+printf '%s\n' "$out" | /usr/bin/grep -q 'record-golden' || err "missing golden detail does not say how to record: $out"
+out=$(bench selftest --target "$tmp/golden.json" --record-golden --runs 3 2>&1); rc=$?
+[ $rc = 0 ] || err "--record-golden exited $rc: $out"
+[ -f "$tmp/golden/selftest/selftest.txt" ] || err "--record-golden wrote no golden"
+printf '%s\n' "$out" | /usr/bin/grep -q 'compared' || err "runs after the recording one did not compare: $out"
+out=$(bench selftest --target "$tmp/golden.json" 2>&1) || err "run against recorded golden failed: $out"
+echo "alpha 11" > "$tmp/golden/selftest/selftest.txt"
+out=$(bench selftest --target "$tmp/golden.json" 2>&1); rc=$?
+[ $rc = 1 ] || err "changed golden exited $rc, want 1: $out"
+unset BENCH_GOLDEN_DIR
+
+# Skipped scenarios (ticket #126): {"skip": "<scenario>", "detail": ".."}
+# prints one BENCH <suite>.<scenario> = SKIP line, not counted as a target.
+mk skip --skip polyperc16
+out=$(bench selftest --target "$tmp/skip.json" 2>&1) || err "skip run failed: $out"
+n=$(printf '%s\n' "$out" | /usr/bin/grep -Ec '^BENCH selftest\.polyperc16 += SKIP +\(selftest: not yet\)$')
+[ "$n" = 1 ] || err "want one SKIP line for polyperc16, got $n: $out"
+case $(printf '%s\n' "$out" | tail -n 1) in
+  "BENCH RESULT: PASS (0 of 1 targets failed; 0 noisy; correctness PASS)") ;;
+  *) err "skip RESULT line wrong: $out" ;;
+esac
+for bad in '{"skip": 5}' '{"skip": ""}'; do
+  mk bad --emit "$(printf '%s' "$bad" | sed 's/"/\\"/g')"
+  bench selftest --target "$tmp/bad.json" >/dev/null 2>&1; rc=$?
+  [ $rc = 2 ] || err "bad skip line '$bad' exited $rc, want 2"
+done
+
+# morns-engine --bench-rt (ticket #126) and the rt suite: macOS arm64 with the
+# engine built (`just build morns-engine`); skipped elsewhere.
+engine="$root/build/engine/morns-engine"
+if [ "${MORNS_PORTABLE:-0}" = 1 ] || [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
+  echo "SKIP bench rt engine checks (needs macOS arm64)"
+elif [ ! -x "$engine" ]; then
+  err "$engine missing; run just build morns-engine"
+else
+  # wavpeak <wav>: "<frames> <peak dBFS>" of a 48 kHz stereo float WAV.
+  wavpeak() { python3 -I bench/suites/rt/run --wav-peak "$1"; }
+  "$engine" --bench-rt nosuch >/dev/null 2>&1; rc=$?
+  [ $rc = 2 ] || err "--bench-rt nosuch exited $rc, want 2"
+  "$engine" --bench-rt polyperc16 >/dev/null 2>&1; rc=$?
+  [ $rc = 2 ] || err "--bench-rt polyperc16 (M2) exited $rc, want 2"
+  "$engine" --bench-rt idle --script x.lua >/dev/null 2>&1; rc=$?
+  [ $rc = 2 ] || err "--bench-rt with --script exited $rc, want 2"
+  out=$("$engine" --bench-rt idle --duration 0.5 --out "$tmp/idle" 2>"$tmp/idle.err"); rc=$?
+  [ $rc = 0 ] || err "--bench-rt idle exited $rc: $(cat "$tmp/idle.err")"
+  python3 -I - "$out" <<'PY' || err "--bench-rt idle stdout wrong: $out"
+import json, math, sys
+lines = [l for l in sys.argv[1].splitlines() if l.strip()]
+assert len(lines) == 1, lines
+d = json.loads(lines[0])
+assert d["scenario"] == "idle", d
+assert d["blocks"] == 375, d  # 0.5 s of 64-frame blocks, after the warmup
+for k in ("median_pct", "p99_pct", "max_pct"):
+    assert isinstance(d[k], float) and math.isfinite(d[k]) and d[k] > 0, (k, d)
+assert d["median_pct"] <= d["p99_pct"] <= d["max_pct"], d
+PY
+  # The WAV is the first 2 s from frame 0 (here the whole run: warmup + 0.5 s).
+  read -r frames peak <<EOF
+$(wavpeak "$tmp/idle/audio.wav")
+EOF
+  [ "${frames:-0}" = 33600 ] || err "idle WAV has ${frames:-?} frames, want 33600 (0.2 s warmup + 0.5 s)"
+  python3 -I -c "import sys; sys.exit(0 if float('$peak') <= -120 else 1)" || err "idle WAV not silent: $peak dBFS"
+  for s in softcut6 mixfx all; do
+    "$engine" --bench-rt $s --duration 2 --out "$tmp/$s.1" >/dev/null 2>&1 || err "--bench-rt $s failed"
+    "$engine" --bench-rt $s --duration 2 --out "$tmp/$s.2" >/dev/null 2>&1 || err "--bench-rt $s (2nd) failed"
+    read -r frames peak <<EOF
+$(wavpeak "$tmp/$s.1/audio.wav")
+EOF
+    [ "${frames:-0}" = 96000 ] || err "$s WAV has ${frames:-?} frames, want 96000 (2 s)"
+    python3 -I -c "import sys; sys.exit(0 if -30 <= float('$peak') <= 12 else 1)" || err "$s WAV peak $peak dBFS out of range"
+    cmp -s "$tmp/$s.1/audio.wav" "$tmp/$s.2/audio.wav" || err "$s WAV differs between runs"
+  done
+  # The suite against goldens it records (BENCH_GOLDEN_DIR), on the debug
+  # engine (MORNS_BENCH_ENGINE), so the test never builds.
+  export BENCH_GOLDEN_DIR="$tmp/rtgolden" MORNS_BENCH_ENGINE="$engine"
+  echo '{"suite_args": ["--seconds", "2", "--scenarios", "idle,softcut6"]}' > "$tmp/rt.json"
+  out=$(bench rt --target "$tmp/rt.json" --runs 2 --record-golden 2>&1); rc=$?
+  [ $rc = 0 ] || err "rt --record-golden exited $rc: $out"
+  [ -f "$tmp/rtgolden/rt/softcut6.wav" ] || err "rt --record-golden wrote no softcut6 golden"
+  for m in idle.median_pct idle.p99_pct idle.max_pct softcut6.median_pct softcut6.p99_pct softcut6.max_pct; do
+    printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH rt\\.$m = [0-9.e+-]+ +no target" || err "no rt.$m line: $out"
+  done
+  for m in polyperc16 molly8 timber8; do
+    printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH rt\\.$m = SKIP " || err "no rt.$m SKIP line: $out"
+  done
+  out=$(bench rt --target "$tmp/rt.json" --runs 1 2>&1); rc=$?
+  [ $rc = 0 ] || err "rt against its goldens exited $rc: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = rt: 2 scenarios null against golden .* PASS$' || err "rt correctness line wrong: $out"
+  # A golden with a different sound fails correctness.
+  cp "$tmp/rtgolden/rt/idle.wav" "$tmp/rtgolden/rt/softcut6.wav"
+  out=$(bench rt --target "$tmp/rt.json" --runs 1 2>&1); rc=$?
+  [ $rc = 1 ] || err "rt against a wrong golden exited $rc, want 1: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -q 'softcut6' || err "wrong-golden detail does not name softcut6: $out"
+  unset BENCH_GOLDEN_DIR MORNS_BENCH_ENGINE
+
+  # morns-engine --timing (ticket #127): needs --out; not a --bench-rt flag.
+  "$engine" --headless --root "$tmp" --script x --timing >/dev/null 2>&1; rc=$?
+  [ $rc = 2 ] || err "--timing without --out exited $rc, want 2"
+  "$engine" --bench-rt idle --timing --out "$tmp/t" >/dev/null 2>&1; rc=$?
+  [ $rc = 2 ] || err "--bench-rt with --timing exited $rc, want 2"
+  # The lua suite (#127) on its two committed fixtures, short (48 clock.sync
+  # wakes), against goldens it records; --keep keeps each run's --out.
+  export BENCH_GOLDEN_DIR="$tmp/luagolden" MORNS_BENCH_ENGINE="$engine"
+  echo '{"suite_args": ["--wakes", "48", "--scenarios", "softcut_heavy,grid_heavy", "--keep", "'"$tmp/luakeep"'"]}' > "$tmp/lua.json"
+  out=$(bench lua --target "$tmp/lua.json" --runs 2 --record-golden 2>&1); rc=$?
+  [ $rc = 0 ] || err "lua --record-golden exited $rc: $out"
+  for s in softcut_heavy grid_heavy; do
+    [ -f "$tmp/luagolden/lua/$s.png" ] || err "lua --record-golden wrote no $s golden"
+    for m in dispatch.p99_ms redraw.p99_ms clock_sync_jitter.p99_ms; do
+      printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH lua\\.$s\\.$m = [0-9.e+-]+ +no target" || err "no lua.$s.$m line: $out"
+    done
+  done
+  # Each kept run: run.json, screen-final.png, timing.jsonl with dispatch
+  # records (grid_heavy: grid keys) and redraw spans after init, and the
+  # probe's 48 sync lines on stdout.
+  python3 -I - "$tmp/luakeep" <<'PY' || err "lua suite outputs wrong (see above)"
+import json, os, sys
+keep = sys.argv[1]
+for s in ("softcut_heavy", "grid_heavy"):
+    d = os.path.join(keep, "0", s)
+    init = json.load(open(os.path.join(d, "run.json")))["init_frame"]
+    assert os.path.getsize(os.path.join(d, "screen-final.png")) > 0, s
+    recs = [json.loads(l) for l in open(os.path.join(d, "timing.jsonl"))]
+    for r in recs:
+        assert r["k"] in ("dispatch", "redraw"), r
+        assert isinstance(r["f"], int) and r["us"] >= 0, r
+        assert r["k"] != "dispatch" or isinstance(r["type"], int), r
+    after = [r for r in recs if r["f"] >= init]
+    nd = sum(r["k"] == "dispatch" for r in after)
+    nr = sum(r["k"] == "redraw" for r in after)
+    assert nd > 50 and nr >= 3, (s, nd, nr)
+    sync = [l for l in open(os.path.join(d, "stdout.txt")) if l.startswith("bench-lua: sync ")]
+    assert len(sync) == 48, (s, len(sync))
+    assert all(abs(float(l.split()[2])) < 48000 for l in sync), s
+PY
+  out=$(bench lua --target "$tmp/lua.json" --runs 1 2>&1); rc=$?
+  [ $rc = 0 ] || err "lua against its goldens exited $rc: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = lua: 2 scenarios match golden .* PASS$' || err "lua correctness line wrong: $out"
+  # A golden with a different screen fails correctness.
+  cp "$tmp/luagolden/lua/grid_heavy.png" "$tmp/luagolden/lua/softcut_heavy.png"
+  out=$(bench lua --target "$tmp/lua.json" --runs 1 2>&1); rc=$?
+  [ $rc = 1 ] || err "lua against a wrong golden exited $rc, want 1: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -q 'softcut_heavy' || err "wrong-golden detail does not name softcut_heavy: $out"
+  unset BENCH_GOLDEN_DIR MORNS_BENCH_ENGINE
+fi
 
 [ $fail = 0 ] && echo "bench: ok"
 exit $fail

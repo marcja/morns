@@ -68,6 +68,7 @@
 #include "weaver.h"
 
 #include "devices/virtual_grid.h"
+#include "platform/bench_rt.h"
 #include "platform/cli.h"
 #include "platform/compat_log.h"
 #include "platform/home.h"
@@ -231,6 +232,9 @@ int main(int argc, char** argv) {
     int rc = morns_cli_parse(&cli, argc, argv);
     if (rc)
         return rc;
+    // --bench-rt (#126): the bench rt suite's mode, no script or Lua.
+    if (cli.bench_rt)
+        return morns_bench_rt_run(&cli);
     // --inputs: an invalid file exits 2 before anything starts, as drive.py.
     // duration_frames bounds the run unless --duration is given.
     static struct morns_inputs inputs;

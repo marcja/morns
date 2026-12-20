@@ -1,0 +1,9 @@
+{
+  "ticket": 127,
+  "time": "2026-12-19T23:44:53Z",
+  "start": "2026-12-19T23:00:00Z",
+  "end": "2026-12-19T23:44:53Z",
+  "outcome": "pr-open",
+  "pr": 178,
+  "notes": "lua suite: --timing (events.c dispatch, screen_events.c redraw span) + Lua probe for clock.sync(1/16) jitter read live from the sample counter (independent of #167); paced, 240 BPM, 1000 wakes; goldens tests/golden/lua; provisional baseline at load 2.7. BENCH lua.awake.dispatch.p99_ms=0.784 NOISY; lua.softcut_heavy.redraw.p99_ms=1.486 NOISY; lua.grid_heavy.clock_sync_jitter.p99_ms=1.306 PASS; correctness PASS; RESULT PASS (5 noisy)"
+}
