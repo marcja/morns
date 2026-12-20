@@ -19,6 +19,7 @@ Criterion (ticket #130), at 128-frame host blocks, join, under load:
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -59,8 +60,8 @@ def main(argv):
         x = get("xruns_per_10k.%s.h128.join.load" % mech)
         b.append((p["median"], mech, p, x))
         rows.append("| B %s | %s | - | %s |" % (mech, span(p), sum(x["runs"])))
-    leads = sorted({int(k.split(".l", 1)[1].split(".", 1)[0]) for k in metrics
-                    if k.startswith("bridge.wake.prewake.h128.join.l") and k.endswith(".load.p99_us")})
+    lead_re = re.compile(r"^bridge\.wake\.prewake\.h128\.join\.l([0-9]+)\.load\.p99_us$")
+    leads = sorted({int(m.group(1)) for m in map(lead_re.match, metrics) if m})
     if not leads:
         print("verdict: %s has no prewake h128 join load scenarios" % path, file=sys.stderr)
         return 2
@@ -78,7 +79,8 @@ def main(argv):
     gain = 1 - ep / bp if bp > 0 else 0.0
     fails = []
     if gain < GAIN:
-        fails.append("p99 %.1f vs %.1f us, %.0f%% lower, needs >= %.0f%%" % (ep, bp, 100 * gain, 100 * GAIN))
+        rel = "%.0f%% lower" % (100 * gain) if gain >= 0 else "%.0f%% higher" % (-100 * gain)
+        fails.append("p99 %.1f vs %.1f us, %s, needs >= %.0f%% lower" % (ep, bp, rel, 100 * GAIN))
     if esp["median"] > SPIN_PCT:
         fails.append("spin %.2f%% of the block, over %g%%" % (esp["median"], SPIN_PCT))
     if sum(ex["runs"]) > sum(bx["runs"]):

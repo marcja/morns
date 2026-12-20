@@ -211,7 +211,7 @@ endif()
 # 5% of the block or its p99 is less than 20% lower.
 foreach(case "e-wins;BRIDGE E-vs-B: E \\(h128 join load: E best L=50 vs B best spin: p99 15.0 vs 25.2 us, 40% lower"
               "b-spin-cost;BRIDGE E-vs-B: B \\(.*spin 7.50% of the block, over 5%\\)"
-              "b-not-faster;BRIDGE E-vs-B: B \\(.*p99 24.0 vs 25.2 us, 5% lower, needs >= 20%\\)")
+              "b-not-faster;BRIDGE E-vs-B: B \\(.*p99 24.0 vs 25.2 us, 5% lower, needs >= 20% lower\\)")
   list(GET case 0 name)
   list(GET case 1 expect)
   add_test(NAME bridge_verdict_${name}

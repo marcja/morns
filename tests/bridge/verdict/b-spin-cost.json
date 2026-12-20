@@ -134,6 +134,15 @@
     7.5
    ],
    "status": ""
+  },
+  "bridge.wake.prewake.h128.join.load.p99_us": {
+   "median": 1.0,
+   "spread": 0,
+   "runs": [
+    1.0,
+    1.0
+   ],
+   "status": ""
   }
  }
 }
