@@ -1,0 +1,10 @@
+{
+  "id": "f-20261220-ad65",
+  "ticket": 136,
+  "time": "2026-12-20T05:17:07Z",
+  "kind": "env",
+  "what": "just check shell_tests failed: compat_harness listener port 127.0.0.1:47124 already in use",
+  "cost": "one extra 7-minute just done rerun",
+  "cause": "fixed port collides with another concurrent just check on the machine",
+  "fix": "pick a free port in tests/compat_harness/run.sh"
+}
