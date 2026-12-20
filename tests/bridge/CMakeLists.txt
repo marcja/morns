@@ -75,7 +75,7 @@ if(APPLE)
     TIMEOUT 10)
 
   # Ticket #130 (option E): one prewake scenario per L, each with its phase
-  # counts, spin time, host reply fallbacks and cause metrics, then the best-of-L p99 and worst-of-L xruns lines
+  # counts, spin time, host reply fallbacks and cause metrics, then the worst-of-L p99 and xruns lines
   # that bench/targets/bridge-m1.json gates on. Function only: lateness is
   # not checked (a loaded runner may be late), correctness is.
   add_test(NAME bridge_bench_prewake

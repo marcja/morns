@@ -64,7 +64,7 @@
 //     a lower bound when the request came first; so the percentiles are lower bounds)
 // (the sample metrics only when there were samples; first 8192 per scenario),
 // and, after every scenario, per (F, wi, idle|load) over the swept L:
-//   {"metric": "wake.prewake.h<F>.<wi>[.load].p99_us", ...}     (the best L's p99 in this run)
+//   {"metric": "wake.prewake.h<F>.<wi>[.load].p99_us", ...}     (the worst L's p99 in this run)
 //   {"metric": "xruns_per_10k.prewake.h<F>.<wi>.<idle|load>", ...} (the worst L's)
 // then one {"correctness": ..., "detail": ...} line, true only if every
 // scenario was correct. The detail lists each scenario when there is one, and
@@ -762,7 +762,8 @@ int main(int argc, char** argv) {
             failures += (failures.empty() ? "" : "; ") + line;
     }
     // prewake over the swept L, per (host block, work interval, idle|load): the
-    // best L's p99 and the worst L's xruns (ticket #130's target keys).
+    // worst L's p99 and xruns (ticket #130's target keys; conservative: the
+    // target holds only if every L meets it in that run).
     for (size_t i = 0; i < n; ++i) {
         const Scenario& a = all[i];
         if (a.mech != wake::Mechanism::prewake || a.lead_us != o.prewake_us.front())
@@ -771,7 +772,7 @@ int main(int argc, char** argv) {
         for (size_t j = 0; j < n; ++j) {
             const Scenario& b = all[j];
             if (b.mech == a.mech && b.frames == a.frames && b.wi == a.wi && b.load == a.load) {
-                agg.p99_us = std::min(agg.p99_us, outcomes[j].p99_us);
+                agg.p99_us = std::max(agg.p99_us, outcomes[j].p99_us);
                 agg.xruns_per_10k = std::max(agg.xruns_per_10k, outcomes[j].xruns_per_10k);
             }
         }
