@@ -30,24 +30,28 @@ err() { echo "tests/engine_inputs/run.sh:1: error: $*"; fail=1; }
 # #151: the engine's timing threads never call sched_yield. On macOS it is
 # swtch_pri(0), which depresses even a time-constraint thread for a scheduler
 # quantum (~10 ms) whenever another thread is runnable.
-yields=$(python3 -I - "$repo/engine" "$repo/plugin" <<'PYEOF'
-import os, re, sys
-pat = re.compile(r"\b(sched_yield|pthread_yield_np)\s*\(|this_thread::yield\s*\(")
-for root in sys.argv[1:]:
-    for d, _, files in os.walk(root):
-        for f in files:
-            if not f.endswith((".c", ".cc", ".cpp", ".h", ".hpp", ".m", ".mm")):
-                continue
-            p = os.path.join(d, f)
-            t = open(p, errors="replace").read()
-            # Blank out block and line comments, keeping newlines for line numbers.
-            t = re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: re.sub(r"[^\n]", " ", m.group()), t, flags=re.S)
-            for i, line in enumerate(t.split("\n"), 1):
-                if pat.search(line):
-                    print("%s:%d" % (p, i))
-PYEOF
-)
+# lint_yield.py prints file:line per call; a crash (rc 2) fails the test.
+yields=$(python3 -I "$here/lint_yield.py" "$repo/engine" "$repo/plugin" 2>&1); yrc=$?
+[ $yrc = 0 ] || err "lint_yield.py failed (rc $yrc): $yields"
 [ -z "$yields" ] || err "sched_yield-like call in engine/ or plugin/ (use a spin hint or a wait): $yields"
+# Its own fixtures: the lint must flag the bad one and pass the clean one.
+ybad=$(python3 -I "$here/lint_yield.py" "$fx/yield/bad" 2>&1)
+[ "$(printf '%s\n' "$ybad" | /usr/bin/grep -c 'bad.cpp.fixture:')" = 3 ] || err "lint_yield.py on yield/bad: want 3 hits, got: $ybad"
+yclean=$(python3 -I "$here/lint_yield.py" "$fx/yield/clean" 2>&1); yrc=$?
+{ [ $yrc = 0 ] && [ -z "$yclean" ]; } || err "lint_yield.py on yield/clean: rc $yrc: $yclean"
+
+# xrun_excuse <stderr file> <check_trace result>: true when a late-only result
+# may be retried (#159): on CI, the driver reported xruns, and the late
+# records fit catch-up bursts (at most 8 per xrun: a stall of one episode is
+# a few blocks). The engine logs the xrun count, not their frames, so "near
+# the xrun" cannot be checked per record without a time_source.c change.
+xrun_excuse() {
+  [ -n "${CI:-}" ] || return 1
+  nx=$(sed -n 's/.*audio stop: .* xruns=\([0-9][0-9]*\).*/\1/p' "$1" | tail -1)
+  [ "${nx:-0}" -ge 1 ] || return 1
+  nl=$(printf '%s' "$2" | sed -n 's/^BAD \([0-9][0-9]*\) of .*/\1/p')
+  [ -n "$nl" ] && [ "$nl" -le $((8 * nx)) ]
+}
 
 mkdir -p "$tmp/root/dust/code" "$tmp/root/dust/data" "$tmp/root/dust/audio"
 # Fixture script, written here so stylua and the docs checks never see it.
@@ -161,7 +165,8 @@ trace_ok() {
 # up in a burst) has had the whole process stalled, which no input thread can
 # beat. On the CI VM that happens (#151: xruns=1 with a 5 ms gap in the
 # time-constraint clock scheduler too). Only then, only for late records and
-# only on CI ($CI set; a stall on a dev machine is a real finding), the case
+# only on CI ($CI set; a stall on a dev machine is a real finding) and only
+# when xrun_excuse holds (see above), the case
 # runs once more, logged; the rerun gets no second excuse. Every retry is
 # counted and the count is the last line (#159): CI prints the RETRY lines.
 paced_ok() {
@@ -170,7 +175,7 @@ paced_ok() {
   res=$(check_trace "$3" "$4")
   case "$res" in
     *"outside 0..63"*)
-      if [ -n "${CI:-}" ] && /usr/bin/grep -q 'audio stop: .* xruns=[1-9]' "$tmp/$1.err"; then
+      if xrun_excuse "$tmp/$1.err" "$res"; then
         retries=$((retries + 1))
         echo "engine_inputs: RETRY $1 once, the driver had an xrun: $res"
         /usr/bin/grep -h '^input:morns: late\|audio stop' "$tmp/$1.err" | sed 's/^/engine_inputs:   /'
@@ -184,18 +189,22 @@ paced_ok() {
 }
 
 # smoke.json, paced (real time). A busy Mac can delay a handler past one
-# block (about 1 in 300 events under full CPU load, accepted for M1 on #114),
-# so a result of only late records (BAD ... outside 0..63) gets one retry,
-# logged; any other failure fails at once.
+# block (about 1 in 300 events under full CPU load, accepted for M1 on #114);
+# a result of only late records (BAD ... outside 0..63) gets one logged retry
+# under the same xrun_excuse rule as paced_ok; any other failure fails at once.
 run smoke --out "$tmp/s" --inputs "$repo/tests/inputs/smoke.json"
 if [ "$rc" = 0 ]; then
   res=$(check_trace "$tmp/s" "$repo/tests/inputs/smoke.json")
   case "$res" in
     *"outside 0..63"*)
-      retries=$((retries + 1))
-      echo "engine_inputs: RETRY smoke.json paced once: $res"
-      run smoke --out "$tmp/s2" --inputs "$repo/tests/inputs/smoke.json"
-      s_out="$tmp/s2" ;;
+      if xrun_excuse "$tmp/smoke.err" "$res"; then
+        retries=$((retries + 1))
+        echo "engine_inputs: RETRY smoke.json paced once: $res"
+        run smoke --out "$tmp/s2" --inputs "$repo/tests/inputs/smoke.json"
+        s_out="$tmp/s2"
+      else
+        s_out="$tmp/s"
+      fi ;;
     *) s_out="$tmp/s" ;;
   esac
 fi
