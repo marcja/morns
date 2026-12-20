@@ -387,19 +387,30 @@ TEST_CASE("prewake with no writer wakes at predicted - L, spins for S, then bloc
 
 TEST_CASE("prewake catches a request in its spin window without falling back", "[bridge]") {
     SharedPair* s = map_pair();
-    // Wide L and S so a late writer thread on a loaded runner still lands in
-    // the window; best of 3.
-    const Channel c = prewake_channel(s, 2'000'000, 10'000'000);
+    // The writer does not trust timing: the timed wait's timer has leeway
+    // (about a quarter of its timeout, so it can end after any fixed write
+    // time). It waits until the waiter flags `sleeping` (the timed wait), then
+    // clears it (the spin began), then writes. S is wide so a writer delayed
+    // by a loaded runner still lands in the spin; best of 3.
+    const Channel c = prewake_channel(s, 1'000'000, 20'000'000); // L 1 ms, S 20 ms
     bool hit = false;
     for (uint32_t n = 1; n <= 3 && !hit; ++n) {
         const uint64_t t0 = mach_absolute_time();
-        const uint64_t predicted = t0 + ns_to_ticks(5'000'000);
-        std::thread w = write_at(c, predicted, n);
+        const uint64_t predicted = t0 + ns_to_ticks(3'000'000);
+        std::thread w([&c, n, t0] {
+            const uint64_t give_up = t0 + ns_to_ticks(1'000'000'000);
+            while (c.shared->sleeping.load() == 0 && mach_absolute_time() < give_up) {
+            }
+            while (c.shared->sleeping.load() != 0 && mach_absolute_time() < give_up) {
+            }
+            c.shared->word.store(n, std::memory_order_release);
+            morns::bridge::notify(c);
+        });
         PrewakeStats st;
-        REQUIRE(morns::bridge::wait_prewake(c, n - 1, predicted, t0 + ns_to_ticks(1'000'000'000),
+        REQUIRE(morns::bridge::wait_prewake(c, n - 1, predicted, t0 + ns_to_ticks(2'000'000'000),
                                             &st) == WaitResult::changed);
         w.join();
-        REQUIRE(st.spin_ticks <= c.spin_ticks + ns_to_ticks(20'000'000));
+        REQUIRE(st.spin_ticks <= c.spin_ticks + ns_to_ticks(50'000'000));
         hit = st.hit && !st.fell_back && !st.early;
     }
     REQUIRE(hit);
