@@ -203,7 +203,7 @@ class NotApplicable(unittest.TestCase):
         self.assertIsNotNone(compat.runtime_installer("", [
             {"category": "shell", "detail": "curl -L -o /tmp/u.so https://x.example/Thing_scsynth.so"}]))
         self.assertIn("scinstaller", compat.runtime_installer(
-            "including /home/we/dust/code/t/lib/scinstaller/scinstaller.lua\n", []))
+            "including /n/dust/code/t/lib/scinstaller/scinstaller.lua\n", []))
         # Not an installer: a missing wget alone, other downloads, other shell commands.
         for recs, out in (
             ([], "sh: wget: command not found\n"),
@@ -221,10 +221,10 @@ class NotApplicable(unittest.TestCase):
                 f.write("local c = 'wget -q -P /tmp/ ' .. url\nlocal plug = base .. 'ByteBeat_scsynth.so'\n")
             with open(os.path.join(d, "lib", "other.lua"), "w") as f:
                 f.write("os.execute('wget -q ' .. url)\n")
-            out = "# script load: /home/we/dust/code/bb/bb.lua\nincluding /home/we/dust/code/bb/lib/install.lua\n"
+            out = "# script load: /n/dust/code/bb/bb.lua\nincluding /n/dust/code/bb/lib/install.lua\n"
             self.assertIn("lib/install.lua", compat.runtime_installer(out, [], d, "bb"))
             self.assertIsNone(compat.runtime_installer(out, [], d, "other"))  # another repo's file
-            self.assertIsNone(compat.runtime_installer("including /home/we/dust/code/bb/lib/other.lua\n", [], d, "bb"))
+            self.assertIsNone(compat.runtime_installer("including /n/dust/code/bb/lib/other.lua\n", [], d, "bb"))
             self.assertIsNone(compat.runtime_installer("", [], d, "bb"))  # never loaded
         finally:
             shutil.rmtree(d)

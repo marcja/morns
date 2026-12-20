@@ -3,8 +3,10 @@
 -- and shows an install screen meanwhile. The harness marks it N/A
 -- tier3-installer from the download command, not from wget being missing.
 function init()
-  os.execute("wget -q -O /tmp/morns-compat-installer.zip "
-    .. "https://example.invalid/releases/download/v1/PortedPlugins-RaspberryPi.zip")
+  os.execute(
+    "wget -q -O /tmp/morns-compat-installer.zip "
+      .. "https://example.invalid/releases/download/v1/PortedPlugins-RaspberryPi.zip"
+  )
   redraw()
 end
 

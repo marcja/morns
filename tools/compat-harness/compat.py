@@ -254,7 +254,7 @@ def device_failure(first_error, source_line=None):
 _DOWNLOAD = re.compile(r"\b(?:wget|curl)\b[^\n]*?(https?://\S+)")
 _BINARY_ASSET = re.compile(r"(?i)(\.so\b|\.scx\b|_scsynth|raspberry ?pi|aarch64|armv7|plugins?|ugens?)")
 _SCINSTALLER = re.compile(r"^including (\S*/scinstaller\.lua)\s*$", re.M)
-_INCLUDED = re.compile(r"^(?:including|# script load:) /home/we/dust/code/([^/\s]+)/(\S+\.lua)\s*$", re.M)
+_INCLUDED = re.compile(r"^(?:including|# script load:) \S*/dust/code/([^/\s]+)/(\S+\.lua)\s*$", re.M)
 _DOWNLOAD_CMD = re.compile(r"\b(?:wget|curl)\b")
 _SC_BINARY_NAME = re.compile(r"_scsynth\.so\b|\.scx\b")
 
