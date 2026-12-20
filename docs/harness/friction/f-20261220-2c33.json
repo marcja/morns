@@ -1,0 +1,10 @@
+{
+  "id": "f-20261220-2c33",
+  "ticket": 198,
+  "time": "2026-12-20T06:54:06Z",
+  "kind": "command-failed",
+  "what": "just done 198: check failed on tests/engine_inputs smoke.json paced: 2 of 8 key/enc records at frame 192, outside 0..63 (unrelated to #198)",
+  "cost": "one 8-minute just check rerun",
+  "cause": "timing-sensitive paced test, likely flaky under load (concurrent CI and test runs)",
+  "fix": "rerun; consider loosening or load-proofing the paced check"
+}

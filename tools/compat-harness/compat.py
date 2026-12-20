@@ -791,7 +791,8 @@ def main(argv):
 
     entries, missing = {}, {}
     if args.set == "fixtures":
-        fx = os.path.join(REPO, "tests", "compat_harness", "fixtures")
+        # MORNS_COMPAT_FIXTURES: a per-run copy of the fixtures (the test fills in a free port).
+        fx = os.environ.get("MORNS_COMPAT_FIXTURES") or os.path.join(REPO, "tests", "compat_harness", "fixtures")
         keys = sorted(d for d in os.listdir(fx) if os.path.isdir(os.path.join(fx, d)))
         try:  # optional scan.json rows for fixtures (e.g. the survey's elf/scx counts)
             with open(os.path.join(fx, "scan.json")) as f:
