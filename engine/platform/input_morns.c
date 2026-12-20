@@ -102,24 +102,26 @@ static void trace(const char* fmt, ...) {
     pthread_mutex_unlock(&g_trace_lock);
 }
 
-// Diagnostics (#151): the last post, for a handler that runs a block late.
-static _Atomic uint64_t g_post_t;
-static _Atomic int64_t g_post_frame;
+// Diagnostics (#151, #159): the event whose handler is running (main thread
+// only; NULL for key/enc from any other source), so a handler that runs a
+// block late after its post is logged, at most 4 times, for input:morns only.
+static const struct morns_input_event* g_cur;
+static unsigned g_late_handlers;
 
 void morns_input_trace_lua(const char* type, int n, int v) {
     if (atomic_load(&g_frame0) < 0)
         return;
     const bool key = strcmp(type, "key") == 0;
-    const int64_t pf = atomic_load(&g_post_frame);
+    const int64_t pf = g_cur ? g_cur->post_frame : 0;
     const int64_t hf = now_frame();
-    if (hf - pf >= MORNS_AUDIO_BLOCK) {
+    if (g_cur && hf - pf >= MORNS_AUDIO_BLOCK && g_late_handlers++ < 4) {
         mach_timebase_info_data_t tb;
         mach_timebase_info(&tb);
         fprintf(stderr,
                 "input:morns: late handler: %s posted at frame %lld, handled at %lld, %.2f ms "
                 "after the post\n",
                 type, (long long)pf, (long long)hf,
-                (double)(mach_absolute_time() - atomic_load(&g_post_t)) * tb.numer / tb.denom /
+                (double)(mach_absolute_time() - g_cur->post_t) * tb.numer / tb.denom /
                     1e6);
     }
     trace("\"frame\":%lld,\"src\":\"lua\",\"type\":\"%s\",\"n\":%d,\"%s\":%d",
@@ -133,10 +135,14 @@ static void weave(lua_State* l, void* value, void* context) {
     const struct morns_input_event* e = value;
     switch (e->type) {
     case MORNS_INPUT_KEY:
+        g_cur = e;
         w_handle_key(e->n, e->v);
+        g_cur = NULL;
         break;
     case MORNS_INPUT_ENC:
+        g_cur = e;
         w_handle_enc(e->n, e->v);
+        g_cur = NULL;
         break;
     case MORNS_INPUT_SCREEN: {
         // As drive.py: redraw first, so a lazily redrawing script shows its
@@ -178,7 +184,7 @@ static struct event_custom_ops g_event_ops = {
 
 // --- delivery thread
 
-static void deliver(const struct morns_input_event* e) {
+static void deliver(struct morns_input_event* e) {
     const long long fr = (long long)now_frame(), at = (long long)e->frame;
     char detail[96];
     switch (e->type) {
@@ -216,8 +222,8 @@ static void deliver(const struct morns_input_event* e) {
               fr, at, e->x, e->y, e->z);
         break;
     }
-    atomic_store(&g_post_frame, now_frame());
-    atomic_store(&g_post_t, mach_absolute_time());
+    e->post_frame = now_frame();
+    e->post_t = mach_absolute_time();
     event_post(event_custom_new(&g_event_ops, (void*)e, NULL));
 }
 
@@ -234,7 +240,7 @@ static kern_return_t g_rt_kr = KERN_SUCCESS; // last time-constraint request (#1
 // Time-constraint scheduling (like the audio thread) only for the timing
 // wait: QoS user-interactive was not enough on the CI runner (a 3-vCPU VM),
 // where the thread sat 8 ms unscheduled while the audio thread ran. The
-// budget, a quarter block, covers the 120 us yield below. deliver() takes
+// budget, a quarter block, covers the 120 us spin below. deliver() takes
 // locks shared with the main thread, writes files and allocates, so it runs
 // under the standard policy (QoS user-interactive).
 static void set_rt(bool on) {
@@ -355,7 +361,7 @@ static void* deliver_thread(void* input) {
     }
     const int64_t f0 = atomic_load(&g_frame0);
     for (size_t k = 0; k < g_in->count; k++) {
-        const struct morns_input_event* e = &g_in->events[k];
+        struct morns_input_event* e = &g_in->events[k];
         const int64_t due = f0 + e->frame;
         morns_input_hook_set_next_due(due);
         const bool ok = wait_for(due);

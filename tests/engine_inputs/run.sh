@@ -24,13 +24,30 @@ fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/engine_inputs.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 fail=0
+retries=0
 err() { echo "tests/engine_inputs/run.sh:1: error: $*"; fail=1; }
 
 # #151: the engine's timing threads never call sched_yield. On macOS it is
 # swtch_pri(0), which depresses even a time-constraint thread for a scheduler
 # quantum (~10 ms) whenever another thread is runnable.
-yields=$(/usr/bin/grep -rn 'sched_yield *(' "$repo/engine" | /usr/bin/grep -v ':[0-9]*: *//')
-[ -z "$yields" ] || err "sched_yield() in engine/ (use a spin hint or a wait): $yields"
+yields=$(python3 -I - "$repo/engine" "$repo/plugin" <<'PYEOF'
+import os, re, sys
+pat = re.compile(r"\b(sched_yield|pthread_yield_np)\s*\(|this_thread::yield\s*\(")
+for root in sys.argv[1:]:
+    for d, _, files in os.walk(root):
+        for f in files:
+            if not f.endswith((".c", ".cc", ".cpp", ".h", ".hpp", ".m", ".mm")):
+                continue
+            p = os.path.join(d, f)
+            t = open(p, errors="replace").read()
+            # Blank out block and line comments, keeping newlines for line numbers.
+            t = re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: re.sub(r"[^\n]", " ", m.group()), t, flags=re.S)
+            for i, line in enumerate(t.split("\n"), 1):
+                if pat.search(line):
+                    print("%s:%d" % (p, i))
+PYEOF
+)
+[ -z "$yields" ] || err "sched_yield-like call in engine/ or plugin/ (use a spin hint or a wait): $yields"
 
 mkdir -p "$tmp/root/dust/code" "$tmp/root/dust/data" "$tmp/root/dust/audio"
 # Fixture script, written here so stylua and the docs checks never see it.
@@ -143,15 +160,18 @@ trace_ok() {
 # driver reported an xrun (a block over a period late, so the counter caught
 # up in a burst) has had the whole process stalled, which no input thread can
 # beat. On the CI VM that happens (#151: xruns=1 with a 5 ms gap in the
-# time-constraint clock scheduler too). Only then, and only for late records,
-# the case runs once more, logged; the rerun gets no second excuse.
+# time-constraint clock scheduler too). Only then, only for late records and
+# only on CI ($CI set; a stall on a dev machine is a real finding), the case
+# runs once more, logged; the rerun gets no second excuse. Every retry is
+# counted and the count is the last line (#159): CI prints the RETRY lines.
 paced_ok() {
   runs "$1" "$2" --out "$3" --inputs "$4"
   [ "$rc" = 0 ] || { err "$1 exit $rc, want 0; stderr: $(tail -5 "$tmp/$1.err")"; return; }
   res=$(check_trace "$3" "$4")
   case "$res" in
     *"outside 0..63"*)
-      if /usr/bin/grep -q 'audio stop: .* xruns=[1-9]' "$tmp/$1.err"; then
+      if [ -n "${CI:-}" ] && /usr/bin/grep -q 'audio stop: .* xruns=[1-9]' "$tmp/$1.err"; then
+        retries=$((retries + 1))
         echo "engine_inputs: RETRY $1 once, the driver had an xrun: $res"
         /usr/bin/grep -h '^input:morns: late\|audio stop' "$tmp/$1.err" | sed 's/^/engine_inputs:   /'
         runs "$1" "$2" --out "$3-r" --inputs "$4"
@@ -172,6 +192,7 @@ if [ "$rc" = 0 ]; then
   res=$(check_trace "$tmp/s" "$repo/tests/inputs/smoke.json")
   case "$res" in
     *"outside 0..63"*)
+      retries=$((retries + 1))
       echo "engine_inputs: RETRY smoke.json paced once: $res"
       run smoke --out "$tmp/s2" --inputs "$repo/tests/inputs/smoke.json"
       s_out="$tmp/s2" ;;
@@ -281,4 +302,5 @@ run missing --inputs "$tmp/nope.json"
 run noval --inputs
 [ "$rc" = 2 ] || err "--inputs without a value: exit $rc, want 2"
 
+echo "engine_inputs: RETRIES $retries"
 if [ $fail = 0 ]; then echo "engine_inputs: PASS"; else exit 1; fi
