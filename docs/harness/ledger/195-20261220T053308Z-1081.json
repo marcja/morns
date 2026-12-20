@@ -1,0 +1,10 @@
+{
+  "ticket": 195,
+  "time": "2026-12-20T05:33:08Z",
+  "outcome": "pr-open",
+  "pr": 197,
+  "friction": [
+    "f-20261220-99f6"
+  ],
+  "notes": "delivery thread kept time-constraint through post; spin only after hook signal; xrun frames logged. First fix missed same-frame events and near-due polling"
+}

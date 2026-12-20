@@ -165,6 +165,16 @@ def done_when_of(body):
     return "\n".join(lines).strip()
 
 
+def bare_bang_line(when):
+    """The first done-when line that starts with '! ' and has no '|| exit', or None.
+    `bash -e` ignores a failing negated command, so such a line can never fail."""
+    for ln in when.splitlines():
+        code = re.sub(r"\s*#.*$", "", ln)
+        if re.match(r"^\s*!\s", code) and not re.search(r"\|\|\s*exit\b", code):
+            return ln.strip()
+    return None
+
+
 def cmd_done(root, n):
     st, err = clean_state(root, "just done")
     if err:
@@ -178,6 +188,11 @@ def cmd_done(root, n):
     when = done_when_of(p.stdout)
     if when is None:
         return fail("just done: issue #%d has no '### Done when' code block; no marker written." % n)
+    bang = bare_bang_line(when)
+    if bang:
+        return fail("just done: the done-when of #%d has a line that can never fail: %r. "
+                    "`bash -e` ignores a bare negated command; write `! cmd || exit 1`. "
+                    "No marker written." % (n, bang))
     check = "PASS"
     if when:
         print("just done: running the done-when of #%d" % n, flush=True)

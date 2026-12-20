@@ -1,0 +1,10 @@
+{
+  "id": "f-20261220-99f6",
+  "ticket": 195,
+  "time": "2026-12-20T04:52:52Z",
+  "kind": "tooling",
+  "what": "engine_inputs smoke retries any late result on main (before #194), so a done-when loop hides the 96-frame flake; reproducing needed a scratch loop of the paced smoke run checking trace.jsonl directly",
+  "cost": "about 10 min writing a repro script",
+  "cause": "run.sh retries smoke.json paced once on any late record and prints only the final result",
+  "fix": "after #194 lands the retry is CI+xrun only; a 'just test engine_inputs --repeat' or a logged RETRY count in the summary line would make flakes visible locally"
+}

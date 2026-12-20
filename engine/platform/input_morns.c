@@ -86,20 +86,38 @@ static int64_t now_frame(void) {
     return morns_audio_loop_frames() - atomic_load(&g_frame0);
 }
 
-// One trace line; fmt is the record between the braces.
-static void trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
-static void trace(const char* fmt, ...) {
+// One trace line, formatted into line (no lock, no I/O); fmt is the record
+// between the braces.
+static void trace_fmt(char* line, size_t size, const char* fmt, ...)
+    __attribute__((format(printf, 3, 4)));
+static void trace_fmt(char* line, size_t size, const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    line[0] = '{';
+    vsnprintf(line + 1, size - 1, fmt, ap);
+    va_end(ap);
+}
+
+// Writes one formatted line (trace_fmt) to the trace.
+static void trace_write(const char* line) {
     pthread_mutex_lock(&g_trace_lock);
     if (g_trace) {
-        va_list ap;
-        va_start(ap, fmt);
-        fputc('{', g_trace);
-        vfprintf(g_trace, fmt, ap);
+        fputs(line, g_trace);
         fputs("}\n", g_trace);
         fflush(g_trace);
-        va_end(ap);
     }
     pthread_mutex_unlock(&g_trace_lock);
+}
+
+static void trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+static void trace(const char* fmt, ...) {
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    line[0] = '{';
+    vsnprintf(line + 1, sizeof line - 1, fmt, ap);
+    va_end(ap);
+    trace_write(line);
 }
 
 // Diagnostics (#151, #159): the event whose handler is running (main thread
@@ -183,26 +201,42 @@ static struct event_custom_ops g_event_ops = {
 
 // --- delivery thread
 
+static void set_rt(bool on);
+
+// Runs as the wait ends, still time-constraint (wait_for), so an event the
+// main thread handles is posted at the boundary. Dropping the policy before
+// the post let other threads take the CPU under load (a parallel `just
+// check`): posts went out up to 4 ms, a block or more, after the boundary
+// with no xrun (#195). The driver record is formatted first and written after
+// the post: the trace lock and its fflush, shared with the main thread, never
+// delay the post. Readers join driver and lua records on order per type, not
+// on file position (docs/harness/input-format.md).
 static void deliver(struct morns_input_event* e) {
     const long long fr = (long long)now_frame(), at = (long long)e->frame;
-    char detail[96];
+    char detail[96], line[256];
+    if (!posted(e))
+        set_rt(false); // compat log only: no deadline
     switch (e->type) {
     case MORNS_INPUT_KEY:
-        trace("\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"key\","
-              "\"z\":%d",
-              fr, e->n, at, e->v);
+        trace_fmt(line, sizeof line,
+                  "\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"key\","
+                  "\"z\":%d",
+                  fr, e->n, at, e->v);
         break;
     case MORNS_INPUT_ENC:
-        trace("\"d\":%d,\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\","
-              "\"type\":\"enc\"",
-              e->v, fr, e->n, at);
+        trace_fmt(line, sizeof line,
+                  "\"d\":%d,\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\","
+                  "\"type\":\"enc\"",
+                  e->v, fr, e->n, at);
         break;
     case MORNS_INPUT_SCREEN:
         if (!g_out_dir)
             return;
-        trace("\"file\":\"screen-%03d.png\",\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\","
-              "\"type\":\"screen\"",
-              ++g_screens_posted, fr, at);
+        trace_fmt(
+            line, sizeof line,
+            "\"file\":\"screen-%03d.png\",\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\","
+            "\"type\":\"screen\"",
+            ++g_screens_posted, fr, at);
         break;
     case MORNS_INPUT_MIDI:
         snprintf(detail, sizeof detail, "midi event at frame %lld not delivered (MIDI is M4)", at);
@@ -216,32 +250,37 @@ static void deliver(struct morns_input_event* e) {
             morns_compat_log("input-unsupported", detail);
             return;
         }
-        trace("\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"grid\","
-              "\"x\":%d,\"y\":%d,\"z\":%d",
-              fr, at, e->x, e->y, e->z);
+        trace_fmt(line, sizeof line,
+                  "\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"grid\","
+                  "\"x\":%d,\"y\":%d,\"z\":%d",
+                  fr, at, e->x, e->y, e->z);
         break;
     }
     e->post_frame = now_frame();
     e->post_t = mach_absolute_time();
     event_post(event_custom_new(&g_event_ops, (void*)e, NULL));
+    trace_write(line);
 }
 
-// Waits until the counter reaches due; false if stopped first. Within one
-// block of due it rechecks every 100 us (the hook's counter store follows its
-// signal at once); further away it waits for the hook's signal, with a 10 ms
-// backstop. A run that ends before due (the last block can be short) leaves
-// it waiting at that rate until morns_destroy stops it.
+// Waits until the counter reaches due; false if stopped first. It waits for
+// the hook's signal (10 ms backstop; one block within a block of due, in case
+// due was published after that block's hook ran). Once signalled within one
+// block of due it spins up to 120 us, then rechecks every 100 us (the hook's
+// counter store follows its signal at once). A run that ends before due (the
+// last block can be short) leaves it waiting at that rate until morns_destroy
+// stops it.
 static uint64_t g_spin_ticks;                // 120 us in mach ticks, set by setup
 static uint32_t g_period;                    // one block in mach ticks, set by setup
 static bool g_rt;                            // the delivery thread runs time-constraint
 static kern_return_t g_rt_kr = KERN_SUCCESS; // last time-constraint request (#151)
 
-// Time-constraint scheduling (like the audio thread) only for the timing
-// wait: QoS user-interactive was not enough on the CI runner (a 3-vCPU VM),
-// where the thread sat 8 ms unscheduled while the audio thread ran. The
-// budget, a quarter block, covers the 120 us spin below. deliver() takes
-// locks shared with the main thread, writes files and allocates, so it runs
-// under the standard policy (QoS user-interactive).
+// Time-constraint scheduling (like the audio thread) for the timing wait and
+// the post: QoS user-interactive was not enough on the CI runner (a 3-vCPU
+// VM), where the thread sat 8 ms unscheduled while the audio thread ran. The
+// budget, a quarter block, covers the 120 us spin below, or one trace line and
+// event_post (deliver), which take locks shared with the main thread and
+// allocate, briefly, once per event. Compat-log-only events and the wait for a
+// stopped counter run under the standard policy (QoS user-interactive).
 static void set_rt(bool on) {
     if (on == g_rt)
         return;
@@ -311,27 +350,45 @@ static inline void spin_hint(void) {
 
 static bool wait_for(int64_t due) {
     int64_t last = -1;
+    uint64_t moved = 0;     // mach time the counter was last seen to move
+    bool signalled = false; // the last wait ended on a signal, not its timeout
+    bool spinning = false;  // signalled within a block of due: poll from here
     while (!atomic_load(&g_stop)) {
         const int64_t now = morns_audio_loop_frames();
         note_wake('w');
+        const uint64_t t = mach_absolute_time();
+        if (now != last) {
+            last = now;
+            moved = t;
+        }
+        // The counter stood still for two blocks or more (a backstop wait):
+        // the run ended (its last block can stop short of due) or the driver
+        // is paused. Wait under the standard policy until it moves again.
+        // Not after one 100 us poll: within the last block before due the
+        // counter stands still between polls as a rule, and dropping the
+        // policy there let posts slip a block under load (#195).
+        // Set before the due check: an event due on the same frame as the
+        // one just delivered returns at once, and is posted time-constraint.
+        set_rt(t - moved < 2 * (uint64_t)g_period);
         if (now >= due)
             return true;
-        // The counter stood still for a whole backstop wait: the run ended
-        // (its last block can stop short of due) or the driver is paused.
-        // Wait under the standard policy until it moves again.
-        set_rt(now != last);
-        last = now;
-        if (due - now <= MORNS_AUDIO_BLOCK) {
+        const bool near = due - now <= MORNS_AUDIO_BLOCK;
+        spinning = spinning || (near && signalled);
+        if (spinning) {
             // The hook has signalled and its counter store follows within
-            // microseconds. Spin for up to 120 us rather than sleep: a short
-            // timed wait can overshoot a whole block on a loaded or virtual
-            // Mac (CI), which made deliveries one block late. Spin with the
-            // CPU's yield hint, never sched_yield: on macOS that is
-            // swtch_pri(0), which depresses the caller's priority, time-
-            // constraint included, for a scheduler quantum (~10 ms) if any
-            // other thread is runnable. On the CI VM that held the delivery
-            // thread off the CPU for 8-10 ms, so posts were 284-448 frames
-            // late (#151).
+            // microseconds. Only then: a backstop wake can land anywhere in
+            // the last block, and polling time-constraint from there to the
+            // boundary (spin, 100 us wait, repeat) runs far past the thread's
+            // quarter-block budget; under load it then lost the CPU for 3 ms
+            // at the boundary (#195). Spin for up to 120 us rather than
+            // sleep: a short timed wait can overshoot a whole block on a
+            // loaded or virtual Mac (CI), which made deliveries one block
+            // late. Spin with the CPU's yield hint, never sched_yield: on
+            // macOS that is swtch_pri(0), which depresses the caller's
+            // priority, time-constraint included, for a scheduler quantum
+            // (~10 ms) if any other thread is runnable. On the CI VM that
+            // held the delivery thread off the CPU for 8-10 ms, so posts were
+            // 284-448 frames late (#151).
             const uint64_t until = mach_absolute_time() + g_spin_ticks;
             while (morns_audio_loop_frames() < due && mach_absolute_time() < until &&
                    !atomic_load(&g_stop))
@@ -339,8 +396,8 @@ static bool wait_for(int64_t due) {
             if (morns_audio_loop_frames() >= due)
                 return true;
         }
-        mach_timespec_t ts = {0, due - now <= MORNS_AUDIO_BLOCK ? 100000 : 10000000};
-        semaphore_timedwait(g_sem, ts);
+        mach_timespec_t ts = {0, spinning ? 100000 : near ? 1333334 : 10000000};
+        signalled = semaphore_timedwait(g_sem, ts) == KERN_SUCCESS;
     }
     return false;
 }
@@ -362,15 +419,22 @@ static void* deliver_thread(void* input) {
     for (size_t k = 0; k < g_in->count; k++) {
         struct morns_input_event* e = &g_in->events[k];
         const int64_t due = f0 + e->frame;
+        // Drain signals for earlier dues (one the thread saw through the
+        // counter before it waited), so wait_for's first wake within a block
+        // of due is this due's signal, not a stale one (#195). Before the new
+        // due is published, so its own signal cannot be drained.
+        mach_timespec_t zero = {0, 0};
+        while (semaphore_timedwait(g_sem, zero) == KERN_SUCCESS)
+            ;
         morns_input_hook_set_next_due(due);
-        const bool ok = wait_for(due);
-        set_rt(false);
-        if (!ok)
+        if (!wait_for(due))
             break;
         const int64_t at = morns_audio_loop_frames();
-        if (at - due >= MORNS_AUDIO_BLOCK)
-            log_late(due, at);
         deliver(e);
+        if (at - due >= MORNS_AUDIO_BLOCK) {
+            set_rt(false); // logging: wait_for sets it again
+            log_late(due, at);
+        }
     }
     set_rt(false);
     morns_input_hook_set_next_due(INT64_MAX);
