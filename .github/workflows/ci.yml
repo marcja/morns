@@ -92,6 +92,23 @@ jobs:
       - name: just check
         run: just check
 
+      # How often the engine_inputs xrun retry fires (#159). `just check` logs
+      # the shell tests to check-shell_tests.log; `just test` to test-*.log.
+      - name: engine_inputs retries
+        if: always()
+        run: |
+          {
+            echo "### engine_inputs retries"
+            echo '```'
+            found=0
+            for f in out/logs/check-shell_tests.log out/logs/test-engine_inputs.log; do
+              [ -f "$f" ] || continue
+              if /usr/bin/grep -h 'engine_inputs: \(RETRY\|RETRIES\)' "$f"; then found=1; break; fi
+            done
+            [ $found = 1 ] || echo "engine_inputs: RETRIES line NOT FOUND in out/logs (test did not finish?)"
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Print full logs on failure
         if: failure()
         run: |
