@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <search.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -56,12 +57,14 @@ static void handle_engine_report(void);
 // *does* allocate queue node memory!
 // *does not* allocate event data memory!
 // call with the queue locked
-static FILE* timing_file; // morns: <out>/timing.jsonl with --timing, else NULL
+// morns: <out>/timing.jsonl with --timing, else NULL. Atomic: events_init
+// sets it after the signal thread has started, and that thread posts events.
+static _Atomic(FILE*) timing_file;
 
-static void evq_push(union event_data* ev) {
+static void evq_push(union event_data* ev, uint64_t posted_ns) {
     struct ev_node* evn = calloc(1, sizeof(struct ev_node));
     evn->ev = ev;
-    evn->posted_ns = timing_file ? morns_monotonic_ns() : 0;
+    evn->posted_ns = posted_ns;
     if (evq.size == 0) {
         insque(evn, NULL);
         evq.head = evn;
@@ -98,9 +101,9 @@ static union event_data* evq_pop(uint64_t* posted_ns) {
 //-- morns: --timing (ticket #127, platform/cli.h)
 
 static void timing_close(void) {
-    if (timing_file) {
-        fclose(timing_file);
-        timing_file = NULL;
+    FILE* f = atomic_exchange(&timing_file, NULL);
+    if (f) {
+        fclose(f);
     }
 }
 
@@ -114,32 +117,38 @@ static void timing_open(void) {
     }
     char path[1100];
     snprintf(path, sizeof path, "%s/timing.jsonl", cli->out);
-    timing_file = fopen(path, "w");
-    if (!timing_file) {
+    FILE* f = fopen(path, "w");
+    if (!f) {
         fprintf(stderr, "morns-engine: --timing: cannot open %s\n", path);
         return;
     }
-    setvbuf(timing_file, NULL, _IOFBF, 1 << 20);
+    setvbuf(f, NULL, _IOFBF, 1 << 20);
+    atomic_store(&timing_file, f); // published only once set up
     atexit(timing_close);
 }
 
 bool event_timing_enabled(void) {
-    return timing_file != NULL;
+    return atomic_load(&timing_file) != NULL;
 }
 
 void event_timing_record(const char* kind, int type, uint64_t start_ns, uint64_t end_ns) {
-    if (!timing_file || start_ns == 0) {
+    event_timing_record_at(kind, type, start_ns, end_ns, morns_audio_loop_frames());
+}
+
+void event_timing_record_at(const char* kind, int type, uint64_t start_ns, uint64_t end_ns,
+                            int64_t frame) {
+    FILE* tf = atomic_load(&timing_file);
+    if (!tf || start_ns == 0) {
         return;
     }
     const double us = end_ns > start_ns ? (double)(end_ns - start_ns) / 1000.0 : 0.0;
-    const long long f = (long long)morns_audio_loop_frames();
+    const long long f = (long long)frame;
     // One fprintf per record: stdio locks the FILE, so lines from the Lua
     // and screen threads never interleave.
     if (type >= 0) {
-        fprintf(timing_file, "{\"k\":\"%s\",\"type\":%d,\"f\":%lld,\"us\":%.1f}\n", kind, type, f,
-                us);
+        fprintf(tf, "{\"k\":\"%s\",\"type\":%d,\"f\":%lld,\"us\":%.1f}\n", kind, type, f, us);
     } else {
-        fprintf(timing_file, "{\"k\":\"%s\",\"f\":%lld,\"us\":%.1f}\n", kind, f, us);
+        fprintf(tf, "{\"k\":\"%s\",\"f\":%lld,\"us\":%.1f}\n", kind, f, us);
     }
 }
 
@@ -229,12 +238,14 @@ MATRON_API void event_data_free(union event_data* ev) {
 // add an event to the q and signal if necessary
 MATRON_API void event_post(union event_data* ev) {
     assert(ev != NULL);
+    // morns: --timing, stamped before the lock, so a wait for it counts.
+    uint64_t posted_ns = event_timing_enabled() ? morns_monotonic_ns() : 0;
     pthread_mutex_lock(&evq.lock);
     if (evq.size == 0) {
         // signal handler thread to wake up...
         pthread_cond_signal(&evq.nonempty);
     }
-    evq_push(ev);
+    evq_push(ev, posted_ns);
     // ...handler actually wakes up once we release the lock
     pthread_mutex_unlock(&evq.lock);
 }
@@ -269,9 +280,11 @@ void event_loop(void) {
 
 static void handle_event(union event_data* ev, uint64_t posted_ns) {
     // morns: --timing, dispatch latency: event_post to the handler's start.
-    if (posted_ns) {
-        event_timing_record("dispatch", (int)ev->type, posted_ns, morns_monotonic_ns());
-    }
+    // Stamped here, written after the handler so the write is not counted
+    // in the next event's latency or this handler's time (#179).
+    const int timed_type = (int)ev->type;
+    const uint64_t start_ns = posted_ns ? morns_monotonic_ns() : 0;
+    const int64_t start_frame = posted_ns ? morns_audio_loop_frames() : 0;
     switch (ev->type) {
     case EVENT_EXEC_CODE_LINE:
         w_handle_exec_code_line(ev->exec_code_line.line);
@@ -436,6 +449,9 @@ static void handle_event(union event_data* ev, uint64_t posted_ns) {
     } /* switch */
 
     event_data_free(ev);
+    if (posted_ns) {
+        event_timing_record_at("dispatch", timed_type, posted_ns, start_ns, start_frame);
+    }
 }
 
 //---------------------------------
