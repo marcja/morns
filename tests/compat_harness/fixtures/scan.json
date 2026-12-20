@@ -1,0 +1,4 @@
+{
+ "cjson_scan": {"elf": 1, "scx": 1, "flags": []},
+ "lua_error": {"elf": 0, "scx": 0, "flags": ["midi"]}
+}

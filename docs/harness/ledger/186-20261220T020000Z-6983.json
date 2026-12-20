@@ -1,0 +1,8 @@
+{
+  "ticket": 186,
+  "time": "2026-12-20T02:00:00Z",
+  "outcome": "pr-open",
+  "pr": 190,
+  "rework": 0,
+  "notes": "Root cause in engine: PNG thread wrote the framebuffer when it noticed a due frame, so under load png/<F> showed redraws pushed after F. Screen events now record their push frame; png/<F> shows updates pushed before F only. New tests/screen 4d red 3/3 before, green after; done-when 10/10 under parallel just check."
+}

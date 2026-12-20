@@ -192,6 +192,50 @@ class NotApplicable(unittest.TestCase):
         row = compat.finish_row("a__b", "b.lua", ("fail", "blank-screen", "final screen has 0 lit pixels"), [])
         self.assertEqual(row["result"], "fail")
 
+    def test_tier3_installer(self):
+        dl = [{"category": "shell", "detail": "wget -q -O /tmp/norns-installer/ignore/bundle.zip "
+               "https://github.com/schollz/portedplugins/releases/download/v0.4.5/PortedPlugins-RaspberryPi.zip"}]
+        why = compat.runtime_installer("", dl)
+        self.assertIn("PortedPlugins-RaspberryPi.zip", why)
+        self.assertIn("plugins/ignore.zip", compat.runtime_installer("", [
+            {"category": "shell", "detail": "wget -q -O x.zip "
+             "https://github.com/schollz/supercollider-plugins/releases/download/plugins/ignore.zip"}]))
+        self.assertIsNotNone(compat.runtime_installer("", [
+            {"category": "shell", "detail": "curl -L -o /tmp/u.so https://x.example/Thing_scsynth.so"}]))
+        self.assertIn("scinstaller", compat.runtime_installer(
+            "including /n/dust/code/t/lib/scinstaller/scinstaller.lua\n", []))
+        # Not an installer: a missing wget alone, other downloads, other shell commands.
+        for recs, out in (
+            ([], "sh: wget: command not found\n"),
+            ([{"category": "shell", "detail": "curl -s https://www.nyse.com/x/Volumes.csv > t.txt"}], ""),
+            ([{"category": "shell", "detail": "wget -q https://x.example/samples/kick.wav"}], ""),
+            ([{"category": "shell", "detail": "cp a.so b.so"}], ""),
+            ([{"category": "missing-tool", "detail": "wget https://x/PortedPlugins-RaspberryPi.zip"}], ""),
+        ):
+            self.assertIsNone(compat.runtime_installer(out, recs), (recs, out))
+        # A loaded repo file with a download command and a *_scsynth.so name.
+        d = tempfile.mkdtemp()
+        try:
+            os.makedirs(os.path.join(d, "lib"))
+            with open(os.path.join(d, "lib", "install.lua"), "w") as f:
+                f.write("local c = 'wget -q -P /tmp/ ' .. url\nlocal plug = base .. 'ByteBeat_scsynth.so'\n")
+            with open(os.path.join(d, "lib", "other.lua"), "w") as f:
+                f.write("os.execute('wget -q ' .. url)\n")
+            out = "# script load: /n/dust/code/bb/bb.lua\nincluding /n/dust/code/bb/lib/install.lua\n"
+            self.assertIn("lib/install.lua", compat.runtime_installer(out, [], d, "bb"))
+            self.assertIsNone(compat.runtime_installer(out, [], d, "other"))  # another repo's file
+            self.assertIsNone(compat.runtime_installer("including /n/dust/code/bb/lib/other.lua\n", [], d, "bb"))
+            self.assertIsNone(compat.runtime_installer("", [], d, "bb"))  # never loaded
+        finally:
+            shutil.rmtree(d)
+        # The row: N/A with the run kept, ahead of needs-hardware.
+        row = compat.finish_row("a__b", "b.lua", ("pass", None, None), dl, None, "downloads x")
+        self.assertEqual((row["result"], row["category"], row["first_error"]), ("na", "tier3-installer", "downloads x"))
+        self.assertEqual(row["observed"], {"result": "pass", "category": None})
+        e = "/x/a.lua:9: attempt to index a nil value (global 'crow')"
+        row = compat.finish_row("a__b", "b.lua", ("fail", "lua-error", e), [], None, "scinstaller: x")
+        self.assertEqual(row["category"], "tier3-installer")
+
     def test_error_source_line(self):
         d = tempfile.mkdtemp()
         try:
@@ -234,6 +278,16 @@ class Repo(unittest.TestCase):
         # lua-cjson only: morns bundles a macOS cjson (DESIGN §5.13), so it counts.
         self.write("lib/cjson.so", b"\x7fELF\x02\x01\x01")
         self.assertEqual(compat.binaries(os.path.join(self.d, "src")), ["bin/tool", "lib/x.scx"])
+
+    def test_scan_binaries_ignores_cjson(self):
+        src = os.path.join(self.d, "src")
+        self.write("a.lua", b"function init() end")
+        self.assertEqual(compat.scan_binaries({"elf": 0, "scx": 0}, src), [])
+        self.assertEqual(compat.scan_binaries(None, src), [])
+        self.assertEqual(len(compat.scan_binaries({"elf": 1, "scx": 1}, src)), 1)  # survey saw another commit
+        self.write("lib/cjson.so", b"\x7fELF\x02")
+        self.assertEqual(compat.scan_binaries({"elf": 1, "scx": 1}, src), [])  # the survey counted cjson.so
+        self.assertEqual(compat.scan_binaries({"elf": 2, "scx": 1}, src), ["(scan.json: elf 2, scx 1, cjson.so 1)"])
 
     def test_is_mod(self):
         self.write("lib/mod.lua", b"return {}")
@@ -349,6 +403,18 @@ class Totals(unittest.TestCase):
         rows[3]["category"] = "no-script"
         self.assertAlmostEqual(compat.pass_rate(rows), 50.0)
         self.assertAlmostEqual(compat.pass_rate_all_flagged_counted(rows), 100 / 3.0)
+
+    def test_adr_literal_and_engine_unavailable_rates(self):
+        rows = self.rows("pass", "pass", "fail", "fail", "na", "na")
+        rows[1]["hw_flags"] = ["midi"]  # a flagged pass: counted (runtime), excluded (literal)
+        rows[2]["hw_flags"] = ["crow"]
+        rows[4]["category"] = "engine-unavailable"
+        rows[5]["category"] = "needs-hardware"
+        self.assertAlmostEqual(compat.pass_rate(rows), 50.0)
+        self.assertAlmostEqual(compat.pass_rate_adr_literal(rows), 50.0)  # 1 / (pass + fail)
+        rows[2].pop("hw_flags")
+        self.assertAlmostEqual(compat.pass_rate_adr_literal(rows), 100 / 3.0)
+        self.assertAlmostEqual(compat.pass_rate_engine_unavailable_counted(rows), 40.0)
 
     def test_exit_code(self):
         rows = self.rows("pass", "fail", "fail")
