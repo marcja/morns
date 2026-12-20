@@ -31,12 +31,18 @@ allowlisted environment. Then:
   lua-error     the first Lua error (### SCRIPT ERROR, `lua: `, a load error)
   early-exit    the engine exited (any code) before init + duration
   blank-screen  screen-final.png has < 16 lit pixels
-N/A after a run: engine-unavailable (a compat record for a whole engine) and
-needs-hardware (a nil index/call on a norns device: see rules); the
-run's own outcome stays in `observed`.
+N/A after a run: engine-unavailable (a compat record for a whole engine),
+tier3-installer (the run fetches SuperCollider UGens or other Linux binaries:
+scinstaller, a wget/curl of a plugin bundle or .so/.scx, or a loaded repo
+file that downloads a *_scsynth.so/.scx) and needs-hardware (a nil index/call
+on a norns device: see rules); the run's own outcome stays in `observed`.
 
-pass_rate = 100 * pass / (pass + fail), N/A excluded (Decision #135);
-pass_rate_all_flagged_counted also counts needs-hardware rows as failures.
+pass_rate = 100 * pass / (pass + fail), N/A excluded (Decision #135): of the
+repos the scan flags crow/midi/hid, only those that fail on a device are
+excluded (rule "runtime"). Also reported: pass_rate_all_flagged_counted
+(needs-hardware rows count as failures), pass_rate_adr_literal (ADR 0034
+read literally: every crow/midi/hid-flagged repo excluded, pass or fail) and
+pass_rate_engine_unavailable_counted (engine-unavailable rows count as fails).
 Exit 0 iff every selected repo has a row, at least one row counts, and the
 unrounded pass_rate >= --min-pass; 1 otherwise; 2 on a usage or setup error.
 Python 3 stdlib only; run with python3 -I.
@@ -123,6 +129,22 @@ def binaries(repo_dir):
             except OSError:
                 pass
     return sorted(found)
+
+
+def scan_binaries(scan, repo_dir):
+    """The scan.json fallback for binaries() when the repo on disk has none
+    (the survey may have seen another commit): its elf/scx counts minus the
+    cjson.so files on disk, which the survey counted as both (DESIGN §5.13).
+    [] if nothing is left, else one descriptive entry."""
+    scan = scan or {}
+    cjson = 0
+    for dp, dns, fns in os.walk(repo_dir):
+        dns[:] = [d for d in dns if d != ".git"]
+        cjson += fns.count("cjson.so")
+    elf, scx = max(0, scan.get("elf", 0) - cjson), max(0, scan.get("scx", 0) - cjson)
+    if not (elf or scx):
+        return []
+    return ["(scan.json: elf %d, scx %d, cjson.so %d)" % (scan.get("elf", 0), scan.get("scx", 0), cjson)]
 
 
 def is_mod(repo_dir):
@@ -226,6 +248,46 @@ def device_failure(first_error, source_line=None):
     return bool(_DEVICE_NAME.search(message) or (source_line and _DEVICE_API.search(source_line)))
 
 
+# A runtime Tier 3 installer: the script fetches compiled SuperCollider UGens
+# (or another Linux-only binary) when it runs, so it cannot work on macOS
+# whatever morns does. Evidence from the run, not from a missing wget alone.
+_DOWNLOAD = re.compile(r"\b(?:wget|curl)\b[^\n]*?(https?://\S+)")
+_BINARY_ASSET = re.compile(r"(?i)(\.so\b|\.scx\b|_scsynth|raspberry ?pi|aarch64|armv7|plugins?|ugens?)")
+_SCINSTALLER = re.compile(r"^including (\S*/scinstaller\.lua)\s*$", re.M)
+_INCLUDED = re.compile(r"^(?:including|# script load:) /home/we/dust/code/([^/\s]+)/(\S+\.lua)\s*$", re.M)
+_DOWNLOAD_CMD = re.compile(r"\b(?:wget|curl)\b")
+_SC_BINARY_NAME = re.compile(r"_scsynth\.so\b|\.scx\b")
+
+
+def runtime_installer(stdout, compat, repo_dir=None, name=None):
+    """Why this run is a runtime Tier 3 installer, or None: a shell command
+    downloads a plugin bundle or .so/.scx (wget or curl of a URL that names
+    one); the run includes scinstaller; or a repo Lua file the run loaded has
+    a wget/curl command and a *_scsynth.so or .scx name (an installer that
+    waits for a key or for wifi)."""
+    for r in compat:
+        if r.get("category") != "shell":
+            continue
+        m = _DOWNLOAD.search(r.get("detail", ""))
+        if m and _BINARY_ASSET.search(m.group(1)):
+            return "downloads " + m.group(1)
+    m = _SCINSTALLER.search(stdout or "")
+    if m:
+        return "scinstaller: " + m.group(1)
+    if repo_dir and name:
+        root = os.path.realpath(repo_dir)
+        for repo, rel in _INCLUDED.findall(stdout or ""):
+            if repo != name:
+                continue
+            path = os.path.realpath(os.path.join(repo_dir, rel))
+            if not path.startswith(root + os.sep):
+                continue
+            text = _read(path)
+            if _DOWNLOAD_CMD.search(text) and _SC_BINARY_NAME.search(text):
+                return "installer in %s (downloads %s)" % (rel, _SC_BINARY_NAME.search(text).group(0))
+    return None
+
+
 def error_source_line(first_error, repo_dir, name):
     """The repo's source line an error points at (<name>/<file>.lua:<n>), or None."""
     m = _ERR_AT.search(first_error or "")
@@ -310,15 +372,18 @@ def na_row(repo, category, first_error):
     return {"repo": repo, "script": None, "result": "na", "category": category, "first_error": first_error}
 
 
-def finish_row(repo, script, classification, compat, source_line=None):
+def finish_row(repo, script, classification, compat, source_line=None, installer=None):
     """The report row of a run: its classification, or N/A (engine-unavailable,
-    needs-hardware) with the run kept in `observed`."""
+    tier3-installer: `installer` is runtime_installer()'s reason, needs-hardware)
+    with the run kept in `observed`."""
     row = {"repo": repo, "script": script}
     result, category, first_error = classification
     engines = [r.get("detail", "") for r in compat
                if r.get("category") == "engine-unavailable" and "." not in r.get("detail", "")]
     if engines:
         row.update(result="na", category="engine-unavailable", first_error="engine " + ", ".join(engines))
+    elif installer:
+        row.update(result="na", category="tier3-installer", first_error=installer)
     elif result == "fail" and device_failure(first_error, source_line):
         row.update(result="na", category="needs-hardware", first_error=first_error)
     else:
@@ -402,6 +467,23 @@ def pass_rate_all_flagged_counted(rows):
     """pass_rate with needs-hardware rows counted as failures."""
     p = sum(1 for r in rows if r["result"] == "pass")
     n = sum(1 for r in rows if r["result"] in ("pass", "fail") or r["category"] == "needs-hardware")
+    return _rate(p, n)
+
+
+HW_FLAGS = ("crow", "hid", "midi")  # scan flags ADR 0034 names
+
+
+def pass_rate_adr_literal(rows):
+    """ADR 0034 read literally: every repo the scan flags crow/midi/hid is
+    excluded (pass or fail), as are N/A rows."""
+    keep = [r for r in rows if not r.get("hw_flags")]
+    return pass_rate(keep)
+
+
+def pass_rate_engine_unavailable_counted(rows):
+    """pass_rate with engine-unavailable rows counted as failures."""
+    p = sum(1 for r in rows if r["result"] == "pass")
+    n = sum(1 for r in rows if r["result"] in ("pass", "fail") or r["category"] == "engine-unavailable")
     return _rate(p, n)
 
 
@@ -502,8 +584,8 @@ def run_repo(entry, engine, inputs, duration_frames, artifacts):
     os.makedirs(art)
     bins = binaries(src)
     scan = entry.get("scan") or {}
-    if not bins and (scan.get("elf") or scan.get("scx")):
-        bins = ["(scan.json: elf %d, scx %d)" % (scan.get("elf", 0), scan.get("scx", 0))]
+    if not bins:
+        bins = scan_binaries(scan, src)
     script = None if bins else select_entry(src, name)
     if bins:
         row = na_row(key, "tier3-binary", "ships binaries: " + ", ".join(bins[:5]))
@@ -523,12 +605,16 @@ def run_repo(entry, engine, inputs, duration_frames, artifacts):
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
         cls = classify(run)
-        row = finish_row(key, script, cls, run["compat"], error_source_line(cls[2], src, name))
+        row = finish_row(key, script, cls, run["compat"], error_source_line(cls[2], src, name),
+                         runtime_installer(run["stdout"], run["compat"], src, name))
         row["init_s"] = None if run["init_done_s"] is None else round(run["init_done_s"], 2)
         row["seconds"] = run["seconds"]
         if dropped:
             row["dropped_symlinks"] = dropped
     row["commit"] = entry.get("commit")
+    hw = sorted(set(scan.get("flags") or ()) & set(HW_FLAGS))
+    if hw:
+        row["hw_flags"] = hw
     return row
 
 
@@ -707,8 +793,13 @@ def main(argv):
     if args.set == "fixtures":
         fx = os.path.join(REPO, "tests", "compat_harness", "fixtures")
         keys = sorted(d for d in os.listdir(fx) if os.path.isdir(os.path.join(fx, d)))
+        try:  # optional scan.json rows for fixtures (e.g. the survey's elf/scx counts)
+            with open(os.path.join(fx, "scan.json")) as f:
+                fscan = json.load(f)
+        except OSError:
+            fscan = {}
         for k in keys:
-            entries[k] = {"key": k, "name": k, "dir": os.path.join(fx, k), "commit": None}
+            entries[k] = {"key": k, "name": k, "dir": os.path.join(fx, k), "commit": None, "scan": fscan.get(k)}
         info = {"source": "tests/compat_harness/fixtures", "sha": None}
     else:
         lock = read_lock()
@@ -761,6 +852,8 @@ def main(argv):
                   flush=True)
 
     rate, rate_all = pass_rate(rows), pass_rate_all_flagged_counted(rows)
+    rate_adr, rate_eu = pass_rate_adr_literal(rows), pass_rate_engine_unavailable_counted(rows)
+    lit = [r for r in rows if not r.get("hw_flags")]
     by_cat = {}
     for r in rows:
         if r["category"]:
@@ -782,6 +875,17 @@ def main(argv):
             "window": "the run ends at init + duration_frames: errors after the input window are not seen",
             "pass_rate": "100 * pass / (pass + fail); na rows excluded (Decision #135, ADR 0034)",
             "pass_rate_all_flagged_counted": "as pass_rate, with needs-hardware rows counted as fail",
+            "denominator_rule": "runtime: pass_rate excludes a crow/midi/hid-flagged repo only when its run "
+                                "fails on a device (needs-hardware); flagged repos that pass or fail otherwise "
+                                "count. pass_rate_adr_literal applies ADR 0034 literally: every flagged repo "
+                                "is excluded. engine-unavailable rows (scripts that set an engine at runtime) "
+                                "are excluded from both; pass_rate_engine_unavailable_counted counts them as fail",
+            "pass_rate_adr_literal": "100 * pass / (pass + fail) over rows without hw_flags (scan flags crow, "
+                                     "midi or hid)",
+            "pass_rate_engine_unavailable_counted": "as pass_rate, with engine-unavailable rows counted as fail",
+            "tier3_installer": "na: the run fetches SuperCollider UGens or Linux binaries (a wget/curl of a "
+                               "plugin bundle, .so or .scx; scinstaller; or a loaded repo file with a wget/curl "
+                               "command and a *_scsynth.so/.scx name)",
             "needs_hardware": "na only for a failed run whose first error is a nil index/call on a norns device "
                               "(field/global device, devices, crow, midi, hid; a source line using crow., "
                               "midi./hid. devices/vports/connect or .device) or comes from lua/core/crow|midi|hid",
@@ -792,9 +896,15 @@ def main(argv):
         },
         "pass_rate": round(rate, 2),
         "pass_rate_all_flagged_counted": round(rate_all, 2),
+        "pass_rate_adr_literal": round(rate_adr, 2),
+        "pass_rate_engine_unavailable_counted": round(rate_eu, 2),
+        "denominator_rule": "runtime",
         "min_pass": int(args.min_pass) if args.min_pass == int(args.min_pass) else args.min_pass,
         "totals": dict(selected=len(keys), rows=len(rows), counted=n["pass"] + n["fail"],
-                       by_category=dict(sorted(by_cat.items())), **n),
+                       by_category=dict(sorted(by_cat.items())),
+                       counted_adr_literal=sum(1 for r in lit if r["result"] in ("pass", "fail")),
+                       pass_adr_literal=sum(1 for r in lit if r["result"] == "pass"),
+                       hw_flagged=len(rows) - len(lit), **n),
         "missing": sorted(missing),
         "missing_reasons": dict(sorted(missing.items())),
         "rows": sorted(rows, key=lambda r: r["repo"]),
@@ -804,9 +914,10 @@ def main(argv):
         json.dump(report, f, indent=1)
         f.write("\n")
     rc = exit_code(rows, keys, args.min_pass)
-    print("COMPAT: %s pass_rate %.2f%% (all flagged counted %.2f%%; %d/%d counted, %d na, %d missing; min %g) "
-          "set=%s report=%s" % ("PASS" if rc == 0 else "FAIL", rate, rate_all, n["pass"], n["pass"] + n["fail"],
-                                n["na"], len(missing), args.min_pass, args.set, report_path))
+    print("COMPAT: %s pass_rate %.2f%% (all flagged counted %.2f%%, ADR-literal %.2f%%, engine-unavailable "
+          "counted %.2f%%; %d/%d counted, %d na, %d missing; min %g) set=%s report=%s"
+          % ("PASS" if rc == 0 else "FAIL", rate, rate_all, rate_adr, rate_eu, n["pass"], n["pass"] + n["fail"],
+             n["na"], len(missing), args.min_pass, args.set, report_path))
     return rc
 
 
