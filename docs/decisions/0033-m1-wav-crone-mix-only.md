@@ -1,6 +1,6 @@
 # 0033. M1 headless WAV holds only the crone and softcut mix
 
-- Status: Proposed (decision by Marc in issue [#134](https://github.com/marcja/morns/issues/134) on 2026-12-18; awaiting acceptance)
+- Status: Accepted (decision by Marc in issue [#134](https://github.com/marcja/morns/issues/134) on 2026-12-18)
 - Date: 2026-12-18
 - Decided by: Marc
 - Design reference: `docs/DESIGN.md` §7 (M1, M2)

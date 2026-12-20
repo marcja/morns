@@ -315,7 +315,7 @@ EOF
   [ $rc = 0 ] || err "lua --record-golden exited $rc: $out"
   for s in softcut_heavy grid_heavy; do
     [ -f "$tmp/luagolden/lua/$s.png" ] || err "lua --record-golden wrote no $s golden"
-    for m in dispatch.p99_ms redraw.p99_ms clock_sync_jitter.p99_ms; do
+    for m in dispatch.p99_ms redraw.p99_ms clock_sync_jitter.p99_ms excess_blocks.max excess_blocks.p99; do
       printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH lua\\.$s\\.$m = [0-9.e+-]+ +no target" || err "no lua.$s.$m line: $out"
     done
   done
@@ -341,7 +341,56 @@ for s in ("softcut_heavy", "grid_heavy"):
     sync = [l for l in open(os.path.join(d, "stdout.txt")) if l.startswith("bench-lua: sync ")]
     assert len(sync) == 48, (s, len(sync))
     assert all(abs(float(l.split()[2])) < 48000 for l in sync), s
+    # #179: "sync <late> <target frame> <wake frame>"; the wake is read on a
+    # block boundary, and late = wake - target.
+    for l in sync:
+        late, target, wake = float(l.split()[2]), float(l.split()[3]), int(l.split()[4])
+        assert wake % 64 == 0 and wake > 0, (s, l)
+        assert abs(wake - target - late) <= 1, (s, l)
 PY
+  # excess_blocks (#179), deterministic: --replay DIR reads a kept run
+  # instead of running the engine. Every wake on the first block boundary at
+  # or after its target reads 0 and passes the committed lua-m1 target; one
+  # wake a block (64 frames) later fails excess_blocks.max.
+  rp="$tmp/luareplay"
+  mkdir -p "$rp"
+  cp -R "$tmp/luakeep/0/softcut_heavy" "$rp/softcut_heavy"
+  cp "$tmp/luagolden/lua/softcut_heavy.png" "$rp/golden-softcut_heavy.png"
+  # synth <late wake index or -1>: 1000 wakes 750 frames apart, targets off the
+  # block grid, each woken on the first boundary at or after its target.
+  synth() {
+    python3 -I - "$rp/softcut_heavy/stdout.txt" "$1" <<'PY'
+import sys
+out, late = sys.argv[1], int(sys.argv[2])
+with open(out, "w") as f:
+    for i in range(1000):
+        t = 100000 + 750 * i + 0.5
+        w = -(-int(t) // 64) * 64 + (64 if i == late else 0)
+        f.write("bench-lua: sync %.1f %.1f %d\n" % (w - t, t, w))
+    f.write("bench-lua: done\n")
+PY
+  }
+  python3 -I - "$rp/target.json" "$rp" <<'PY'
+import json, sys
+t = json.load(open("bench/targets/lua-m1.json"))
+m = {k: v for k, v in t["metrics"].items() if k.startswith("lua.softcut_heavy.excess_blocks.")}
+assert set(m) == {"lua.softcut_heavy.excess_blocks.max", "lua.softcut_heavy.excess_blocks.p99"}, m
+json.dump({"suite": "lua", "suite_args": ["--wakes", "1000", "--scenarios", "softcut_heavy", "--replay", sys.argv[2]],
+           "metrics": m}, open(sys.argv[1], "w"))
+PY
+  export BENCH_GOLDEN_DIR="$tmp/replaygolden"
+  mkdir -p "$tmp/replaygolden/lua"
+  cp "$rp/golden-softcut_heavy.png" "$tmp/replaygolden/lua/softcut_heavy.png"
+  synth -1
+  out=$(bench lua --target "$rp/target.json" --runs 1 2>&1); rc=$?
+  [ $rc = 0 ] || err "replay with every wake on time exited $rc: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH lua\.softcut_heavy\.excess_blocks\.max = 0 +target <= 0 +PASS' || err "on-time excess_blocks.max line wrong: $out"
+  synth 417
+  out=$(bench lua --target "$rp/target.json" --runs 1 2>&1); rc=$?
+  [ $rc = 1 ] || err "replay with one wake a block late exited $rc, want 1: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH lua\.softcut_heavy\.excess_blocks\.max = 1 +target <= 0 +FAIL' || err "one-block-late excess_blocks.max not FAIL: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH lua\.softcut_heavy\.excess_blocks\.p99 = 0 +target <= 0 +PASS' || err "one late wake moved excess_blocks.p99: $out"
+  export BENCH_GOLDEN_DIR="$tmp/luagolden"
   out=$(bench lua --target "$tmp/lua.json" --runs 1 2>&1); rc=$?
   [ $rc = 0 ] || err "lua against its goldens exited $rc: $out"
   printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = lua: 2 scenarios match golden .* PASS$' || err "lua correctness line wrong: $out"
@@ -351,6 +400,48 @@ PY
   [ $rc = 1 ] || err "lua against a wrong golden exited $rc, want 1: $out"
   printf '%s\n' "$out" | /usr/bin/grep -q 'softcut_heavy' || err "wrong-golden detail does not name softcut_heavy: $out"
   unset BENCH_GOLDEN_DIR MORNS_BENCH_ENGINE
+
+  # The startup suite (#128) on its minimal scenario (tests/engine_boot's
+  # init_ok.lua), 2 spawns per run: spawn to "ready" and to "init done".
+  export MORNS_BENCH_ENGINE="$engine"
+  echo '{"suite_args": ["--spawns", "2", "--scenarios", "bare"]}' > "$tmp/startup.json"
+  out=$(bench startup --target "$tmp/startup.json" --runs 2 2>&1); rc=$?
+  [ $rc = 0 ] || err "startup exited $rc: $out"
+  for m in ready init load; do
+    printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH startup\\.bare\\.$m\\.median_ms = [0-9.e+-]+ +no target" || err "no startup.bare.$m line: $out"
+  done
+  for s in polyperc own_engine sclang_compile; do
+    printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH startup\\.$s = SKIP +\\(M2: " || err "no startup.$s SKIP (M2) line: $out"
+  done
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = startup: 1 scenarios? .* PASS$' || err "startup correctness line wrong: $out"
+  # ready and init count from the spawn: 0 < ready < init; load (script
+  # load to init done) is shorter than init.
+  python3 -I - "$out" <<'PY' || err "startup medians out of order: $out"
+import re, sys
+v = {m: float(re.search(r"^BENCH startup\.bare\.%s\.median_ms = (\S+)" % m, sys.argv[1], re.M).group(1))
+     for m in ("ready", "init", "load")}
+assert 0 < v["ready"] < v["init"] < 60000, v
+assert 0 < v["load"] < v["init"], v
+PY
+  # An engine that prints "ready" and exits 1 before init: correctness FAIL
+  # naming the scenario, and the init metric is missing.
+  printf '#!/bin/sh\necho "morns-engine: ready"\nexit 1\n' > "$tmp/fake-engine"
+  chmod +x "$tmp/fake-engine"
+  echo '{"suite_args": ["--spawns", "1", "--scenarios", "bare"], "metrics": {"startup.bare.init.median_ms": {"op": "<=", "limit": 1000}}}' > "$tmp/startup-fail.json"
+  out=$(MORNS_BENCH_ENGINE="$tmp/fake-engine" bench startup --target "$tmp/startup-fail.json" --runs 1 2>&1); rc=$?
+  [ $rc = 1 ] || err "startup with a failing engine exited $rc, want 1: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = startup: bare: .*exit.* FAIL$' || err "failing-engine correctness line wrong: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH startup\.bare\.init\.median_ms = missing ' || err "failing engine still reported init: $out"
+  # An engine that hangs after "ready": killed at the spawn timeout,
+  # correctness FAIL naming the scenario.
+  printf '#!/bin/sh\necho "morns-engine: ready"\nexec sleep 600\n' > "$tmp/hang-engine"
+  chmod +x "$tmp/hang-engine"
+  start=$(date +%s)
+  out=$(MORNS_BENCH_ENGINE="$tmp/hang-engine" MORNS_BENCH_SPAWN_TIMEOUT=2 bench startup --target "$tmp/startup-fail.json" --runs 1 2>&1); rc=$?
+  [ $rc = 1 ] || err "startup with a hung engine exited $rc, want 1: $out"
+  [ $(( $(date +%s) - start )) -lt 30 ] || err "hung engine not killed at the timeout"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = startup: bare: killed after 2 s timeout.* FAIL$' || err "hung-engine correctness line wrong: $out"
+  unset MORNS_BENCH_ENGINE
 fi
 
 [ $fail = 0 ] && echo "bench: ok"

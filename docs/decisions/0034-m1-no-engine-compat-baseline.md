@@ -1,6 +1,6 @@
 # 0034. M1 no-engine compat: a row for every repo, pass rate at least 50%
 
-- Status: Proposed (decision by Marc in issue [#135](https://github.com/marcja/morns/issues/135) on 2026-12-18; awaiting acceptance)
+- Status: Accepted (decision by Marc in issue [#135](https://github.com/marcja/morns/issues/135) on 2026-12-18)
 - Date: 2026-12-18
 - Decided by: Marc
 - Design reference: `docs/DESIGN.md` §7 (M1), §9.3, §9.4

@@ -1,10 +1,19 @@
 #ifndef _SCREEN_EVENTS_H_
 #define _SCREEN_EVENTS_H_
 
+#include <stdint.h>
+
 extern void screen_events_init();
 // morns: handles the queued events, then stops the screen thread (#113).
 // Call once nothing posts screen events any more (after w_deinit).
 extern void screen_events_deinit(void);
+// morns: png/ frames (#186); the sample counter at each screen.update().
+// The screen thread, in screen_update: the push frame of the update it is
+// handling. Any thread: the push frame of the oldest update not yet painted,
+// or INT64_MAX, with *now the counter read under the queue lock (any later
+// push has a frame >= *now).
+extern int64_t screen_events_update_frame(void);
+extern int64_t screen_events_pending_update_frame(int64_t* now);
 
 extern void screen_event_update(void);
 extern void screen_event_save(void);

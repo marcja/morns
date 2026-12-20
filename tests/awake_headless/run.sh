@@ -212,9 +212,13 @@ key = [r["frame"] for r in tr if r.get("src") == "lua" and r.get("type") == "key
 if not enc or not key:
     bad.append("trace.jsonl lacks lua enc 2 or key records")
 else:
-    e, k = init + enc[0], init + key[0]  # key 2 later moves the cursor to track two
+    # png/<n> shows the updates pushed before frame n (#186): pre is every PNG
+    # up to E2's handler; post starts half a PNG period after it, so awake's
+    # redraw (pushed during the handler, after its trace record) is in, and
+    # ends at key 2's handler, which later moves the cursor to track two.
+    e, k = init + enc[0], init + key[0]
     pre = [cursor(l) for n, l in shots if n <= e]
-    post = [cursor(l) for n, l in shots if e + 64 < n <= k]
+    post = [cursor(l) for n, l in shots if e + every // 2 < n <= k]
     if not pre or not post or set(pre) != {1} or set(post) != {2}:
         bad.append("E2 did not move the edit cursor from step 1 to 2 (row 32): before %s, after %s"
                    % (pre, post))
