@@ -13,9 +13,12 @@
 //   wakes a timer wait.
 // - A sleep with no time to wait is due at the next block, not the one it was
 //   scheduled in (#160), so a clock.sleep(0) loop resumes once per block.
-// - The paced hold (#160): the driver does not run past a block at which an
-//   event is due until it has been posted, so a driver catching up after a
-//   stall cannot outrun the scheduler.
+// - Frame-addressed delivery (#160, decision #167): a poll posts the events
+//   due at it in due-frame order, and each resume passes its due value (the
+//   sync's target beat, the sleep's deadline), not the counter the poll saw.
+//   A driver catching up after a stall runs blocks faster than the scheduler
+//   can poll, so several events can fall due between two polls; Lua still
+//   sees each one's exact time and in order. There is no wait on the driver.
 // - Under --fast the counter outruns the wall clock, so a gate
 //   (platform/time_source.h) holds the counter at a due event until the
 //   scheduler has posted it and Lua has handled it
@@ -42,6 +45,8 @@
 // morns: due tolerance in beats (far above double rounding, far below a frame).
 #define CLOCK_SCHEDULER_BEAT_EPSILON 1e-7
 #define CLOCK_SCHEDULER_TIME_EPSILON 1e-9 // seconds
+// morns: one block of the sample counter (rt/audio_loop.h), in seconds.
+#define CLOCK_SCHEDULER_BLOCK_S (64.0 / 48000.0)
 // morns: within this time of the earliest due event, wait on each published
 // block (platform/time_source.h) instead of a timer. Timed waits overshot by
 // up to 2.3 ms on the CI VM even at timer priority, and the counter lags the
@@ -79,10 +84,10 @@ static volatile bool clock_scheduler_thread_stop = false;
 
 static clock_scheduler_event_t clock_scheduler_events[NUM_CLOCK_SCHEDULER_EVENTS];
 static pthread_mutex_t clock_scheduler_events_lock;
-// morns: all waits are on the driver's block semaphore (#160), so the paced
-// hold can wake a timer wait. A schedule call bumps the generation and
-// signals only while the thread is in a timer wait: in a block wait the next
-// block signals anyway, and the event cannot be due before it.
+// morns: all waits are on the driver's block semaphore (#160). A schedule
+// call bumps the generation and signals only while the thread is in a timer
+// wait: in a block wait the next block signals anyway, and the event cannot
+// be due before it.
 static _Atomic uint64_t clock_scheduler_gen;
 static atomic_bool clock_scheduler_timer_waiting;
 // morns: the --fast gate. Resume events posted and handled so far (Lua
@@ -92,10 +97,6 @@ static _Atomic int64_t clock_scheduler_posted;
 static _Atomic int64_t clock_scheduler_handled;
 static _Atomic int64_t clock_scheduler_hold_target;
 static int64_t clock_scheduler_gate_frame = -1; // the driver thread only
-// morns: the paced hold (#160): the earliest counter frame at which a ready
-// event may be due, INT64_MAX for none. Written under
-// clock_scheduler_events_lock; read lock-free by the audio driver.
-static _Atomic int64_t clock_scheduler_next_due_frame = INT64_MAX;
 
 static void clock_scheduler_post_clock_resume_event(int thread_id, double value) {
     atomic_fetch_add(&clock_scheduler_posted, 1); // morns: the --fast gate
@@ -183,58 +184,34 @@ static bool clock_scheduler_event_due(const clock_scheduler_event_t* event, doub
     return clock_time >= event->sleep_clock_time - CLOCK_SCHEDULER_TIME_EPSILON;
 }
 
-// morns: recomputes clock_scheduler_next_due_frame at this clock time and
-// beat (a poll or a schedule call), with clock_scheduler_events_lock held.
-// A sleep with no time to wait is not due before the next block, and no event
-// at a frame this poll found it not due at. A sync's frame comes from the tempo now; an
-// early estimate only costs the driver one more poll.
-static void clock_scheduler_update_next_due(double clock_time, double clock_beat, bool poll) {
-    const double tempo = clock_get_tempo();
-    const double beat_duration = tempo > 0 ? 60.0 / tempo : INFINITY;
-    const int64_t now = llround(clock_time * 48000.0);
-    int64_t next = INT64_MAX;
-    for (int i = 0; i < NUM_CLOCK_SCHEDULER_EVENTS; i++) {
-        const clock_scheduler_event_t* event = &clock_scheduler_events[i];
-        if (!event->ready) {
-            continue;
-        }
-        const double due = event->type == CLOCK_SCHEDULER_EVENT_SLEEP
-                               ? event->sleep_clock_time
-                               : clock_time + (event->sync_clock_beat - clock_beat) * beat_duration;
-        if (!isfinite(due) || due * 48000.0 > (double)INT64_MAX / 2) {
-            continue;
-        }
-        int64_t frame = (int64_t)ceil(due * 48000.0 - 1e-3);
-        if (clock_scheduler_event_immediate(event)) {
-            const int64_t after = llround(event->scheduled_time * 48000.0) + 1;
-            if (frame < after) {
-                frame = after; // the next block
-            }
-        }
-        if (poll && frame <= now) {
-            frame = now + 1; // not due at this poll's frame
-        }
-        if (frame < next) {
-            next = frame;
-        }
-    }
-    atomic_store(&clock_scheduler_next_due_frame, next);
-}
+// morns: frame-addressed delivery (#160, decision #167). A due event's clock
+// time, for posting in due order, and the value its resume passes to Lua: a
+// sync's target beat, a sleep's deadline (for a sleep with no time to wait,
+// the next block after the schedule call), not the counter this poll saw.
+typedef struct {
+    double due;   // clock time the event fell due at
+    double value; // what clock.sync / clock.sleep returns
+    int index;    // in clock_scheduler_events
+} clock_scheduler_due_t;
 
-// morns: a schedule call holds the driver at the next block until it has
-// published the new event's frame (#160): otherwise a driver catching up could
-// pass the event's boundary between the call reading the counter and the
-// publication. With clock_scheduler_events_lock held.
-static void clock_scheduler_arm_hold(void) {
-    const int64_t next = llround(clock_get_system_time() * 48000.0) + 1;
-    if (next < atomic_load(&clock_scheduler_next_due_frame)) {
-        atomic_store(&clock_scheduler_next_due_frame, next);
+static clock_scheduler_due_t clock_scheduler_due_at(const clock_scheduler_event_t* event, int index,
+                                                    double clock_time, double clock_beat,
+                                                    double beat_duration) {
+    clock_scheduler_due_t d = {.index = index};
+    if (event->type == CLOCK_SCHEDULER_EVENT_SYNC) {
+        d.value = event->sync_clock_beat;
+        d.due = clock_time - (clock_beat - event->sync_clock_beat) * beat_duration;
+        if (!isfinite(d.due) || d.due > clock_time) {
+            d.due = clock_time; // no tempo (or a tempo change): order it as due now
+        }
+    } else if (clock_scheduler_event_immediate(event)) {
+        d.due = (floor(event->scheduled_time / CLOCK_SCHEDULER_BLOCK_S + 1e-6) + 1) *
+                CLOCK_SCHEDULER_BLOCK_S;
+        d.value = d.due;
+    } else {
+        d.due = d.value = event->sleep_clock_time;
     }
-}
-
-// morns: the paced hold (#160), on the audio driver thread: lock-free.
-static bool clock_scheduler_paced_hold(int64_t frame) {
-    return atomic_load(&clock_scheduler_next_due_frame) <= frame;
+    return d;
 }
 
 // morns: the --fast gate. Holds the block starting at `frame` (the counter
@@ -327,7 +304,7 @@ static void clock_scheduler_dump_polls(void) {
 static void clock_scheduler_note_late(const clock_scheduler_event_t* event, double due_time,
                                       double clock_time, double prev_time, uint64_t now_ns,
                                       uint64_t prev_ns, uint64_t asked, uint64_t lock_ns) {
-    const double block = 64.0 / 48000.0;
+    const double block = CLOCK_SCHEDULER_BLOCK_S;
     double due_block = ceil(due_time / block - 1e-6) * block;
     double late = (clock_time - due_block) * 48000.0;
     if (late < 0.5 || prev_ns == 0 || due_block <= event->scheduled_time) {
@@ -376,39 +353,39 @@ static void* clock_scheduler_tick_thread_run(void* p) {
         uint64_t lock_ns = now_ns - wake_ns; // lock waits (diagnostics)
         clock_scheduler_note_poll(now_ns, clock_time, how, lock_ns);
 
+        // morns: collect the due events in due order, then post them (#160).
+        clock_scheduler_due_t due[NUM_CLOCK_SCHEDULER_EVENTS];
+        int ndue = 0;
         for (int i = 0; i < NUM_CLOCK_SCHEDULER_EVENTS; i++) {
             event = &clock_scheduler_events[i];
 
             if (event->ready) {
-                if (event->type == CLOCK_SCHEDULER_EVENT_SYNC) {
-                    if (clock_scheduler_event_due(event, clock_time, clock_beat)) {
-                        clock_scheduler_note_late(
-                            event,
-                            clock_time - (clock_beat - event->sync_clock_beat) * beat_duration,
-                            clock_time, prev_time, now_ns, prev_ns, asked, lock_ns);
-                        clock_scheduler_post_clock_resume_event(event->thread_id, clock_beat);
-                        event->ready = false;
-                        clock_scheduler_release_hold(event); // morns
-                    } else {
-                        pending = true;
-                        wait = fmin(wait, (event->sync_clock_beat - clock_beat) * beat_duration);
+                if (clock_scheduler_event_due(event, clock_time, clock_beat)) {
+                    clock_scheduler_due_t d =
+                        clock_scheduler_due_at(event, i, clock_time, clock_beat, beat_duration);
+                    clock_scheduler_note_late(event, d.due, clock_time, prev_time, now_ns, prev_ns,
+                                              asked, lock_ns);
+                    int k = ndue++;
+                    for (; k > 0 && due[k - 1].due > d.due; k--) {
+                        due[k] = due[k - 1]; // stable: equal due times keep slot order
                     }
+                    due[k] = d;
+                } else if (event->type == CLOCK_SCHEDULER_EVENT_SYNC) {
+                    pending = true;
+                    wait = fmin(wait, (event->sync_clock_beat - clock_beat) * beat_duration);
                 } else {
-                    if (clock_scheduler_event_due(event, clock_time, clock_beat)) {
-                        clock_scheduler_note_late(event, event->sleep_clock_time, clock_time,
-                                                  prev_time, now_ns, prev_ns, asked, lock_ns);
-                        clock_scheduler_post_clock_resume_event(event->thread_id, clock_time);
-                        event->ready = false;
-                        clock_scheduler_release_hold(event); // morns
-                    } else {
-                        pending = true;
-                        wait = fmin(wait, event->sleep_clock_time - clock_time);
-                    }
+                    pending = true;
+                    wait = fmin(wait, event->sleep_clock_time - clock_time);
                 }
-            };
+            }
+        }
+        for (int k = 0; k < ndue; k++) {
+            event = &clock_scheduler_events[due[k].index];
+            clock_scheduler_post_clock_resume_event(event->thread_id, due[k].value);
+            event->ready = false;
+            clock_scheduler_release_hold(event); // morns
         }
 
-        clock_scheduler_update_next_due(clock_time, clock_beat, true); // morns: paced hold
         pthread_mutex_unlock(&clock_scheduler_events_lock);
 
         prev_time = clock_time;
@@ -447,7 +424,6 @@ void clock_scheduler_init() {
     atexit(clock_scheduler_summary);
     pthread_mutex_init(&clock_scheduler_events_lock, NULL);
     morns_time_source_add_fast_gate(clock_scheduler_fast_gate);
-    morns_time_source_set_paced_hold(clock_scheduler_paced_hold);
 
     for (int i = 0; i < NUM_CLOCK_SCHEDULER_EVENTS; i++) {
         clock_scheduler_events[i].ready = false;
@@ -480,7 +456,6 @@ void clock_scheduler_join() {
 
 bool clock_scheduler_schedule_sync(int thread_id, double sync_beat, double sync_beat_offset) {
     pthread_mutex_lock(&clock_scheduler_events_lock);
-    clock_scheduler_arm_hold(); // morns
 
     double clock_beat = clock_get_beats();
     clock_scheduler_event_t* event = clock_scheduler_find_event(thread_id);
@@ -513,7 +488,6 @@ bool clock_scheduler_schedule_sync(int thread_id, double sync_beat, double sync_
             event->type = CLOCK_SCHEDULER_EVENT_SYNC;
         }
 
-        clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
         pthread_mutex_unlock(&clock_scheduler_events_lock);
         // morns: re-plan a timer wait (see clock_scheduler_gen).
         atomic_fetch_add(&clock_scheduler_gen, 1);
@@ -523,14 +497,12 @@ bool clock_scheduler_schedule_sync(int thread_id, double sync_beat, double sync_
         return true;
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
     return false;
 }
 
 bool clock_scheduler_schedule_sleep(int thread_id, double seconds) {
     pthread_mutex_lock(&clock_scheduler_events_lock);
-    clock_scheduler_arm_hold(); // morns
 
     double clock_time = clock_get_system_time();
     clock_scheduler_event_t* event = clock_scheduler_find_event(thread_id);
@@ -544,7 +516,6 @@ bool clock_scheduler_schedule_sleep(int thread_id, double seconds) {
         event->sleep_clock_time = clock_time + seconds;
         event->type = CLOCK_SCHEDULER_EVENT_SLEEP;
 
-        clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
         pthread_mutex_unlock(&clock_scheduler_events_lock);
         // morns: re-plan a timer wait (see clock_scheduler_gen).
         atomic_fetch_add(&clock_scheduler_gen, 1);
@@ -554,7 +525,6 @@ bool clock_scheduler_schedule_sleep(int thread_id, double seconds) {
         return true;
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
     return false;
 }
@@ -569,7 +539,6 @@ void clock_scheduler_clear(int thread_id) {
         }
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
 }
 
@@ -581,7 +550,6 @@ void clock_scheduler_clear_all() {
         clock_scheduler_events[i].thread_id = -1;
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
 }
 
@@ -601,7 +569,6 @@ void clock_scheduler_reschedule_sync_events() {
         }
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
 }
 
@@ -618,6 +585,5 @@ void clock_scheduler_reset_sync_events() {
         }
     }
 
-    clock_scheduler_update_next_due(clock_get_system_time(), clock_get_beats(), false); // morns
     pthread_mutex_unlock(&clock_scheduler_events_lock);
 }
