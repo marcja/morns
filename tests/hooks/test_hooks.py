@@ -292,6 +292,23 @@ def writer_cases(tmp):
     yield ("marker-writer", "block", "just done 5 with a failing done-when writes check FAIL",
            rc == 1 and m.get("check") == "FAIL", out)
 
+    def bang_body(line):
+        return "### Done when\n\n```shell\n%s\n```\n" % line
+
+    open(log, "w").close()
+    if os.path.exists(marker):
+        os.remove(marker)
+    rc, out = writer("done", "5", STUB_BODY=bang_body("! true"))
+    with open(log) as f:
+        ran = f.read()
+    yield ("marker-writer", "block", "just done 5 rejects a bare '! cmd' done-when line, no marker",
+           rc == 1 and not os.path.exists(marker) and ran == "" and "! true" in out
+           and "! cmd || exit 1" in out, out)
+    rc, out = writer("done", "5", STUB_BODY=bang_body("! true || exit 1"))
+    yield ("marker-writer", "allow", "just done 5 accepts '! cmd || exit 1'",
+           rc == 0 and read_marker().get("check") == "PASS", out)
+    os.remove(marker)
+
     open(log, "w").close()
     rc, out = writer("done", "5")
     m = read_marker()
