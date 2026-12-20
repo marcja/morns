@@ -3,17 +3,21 @@
   "time": "2026-12-20T00:50:15Z",
   "outcome": "pr-open",
   "pr": 184,
-  "rework": 0,
-  "notes": "no-engine compat run (--jobs 4, load avg ~2.5 with other agents active): 92/106 pass, pass_rate 86.79 (all flagged 85.98, 92/107); 14 fail, 27 na. Hand review: bowering needs-hardware confirmed; clipper blank-screen is a morns bug (pre-capture redraw = norns.blank). Tickets #181 #182 #183.",
+  "rework": 1,
+  "notes": "no-engine compat run (--jobs 4, load avg ~2.5 with other agents active). After review of #184: tier3-installer N/A (tapedeck, rachim, paracosms, bitebeet, graintopia), scan fallback ignores cjson.so (plonky, zxcvbn now run and fail on cjson). 88/104 pass, pass_rate 84.62; all flagged 83.81 (88/105); ADR-literal 84.85 (28/33); engine-unavailable counted 83.02 (88/106). Hand review: bowering needs-hardware confirmed; clipper blank-screen is a morns bug. Tickets #181 #182 #183 #187 #188.",
   "extra": {
-    "pass": 92,
-    "denominator": 106,
-    "pass_rate": 86.79,
-    "pass_rate_all_flagged_counted": 85.98,
+    "pass": 88,
+    "denominator": 104,
+    "pass_rate": 84.62,
+    "pass_rate_all_flagged_counted": 83.81,
+    "pass_rate_adr_literal": 84.85,
+    "pass_rate_engine_unavailable_counted": 83.02,
     "tickets_filed": [
       181,
       182,
-      183
+      183,
+      187,
+      188
     ]
   },
   "friction": [
