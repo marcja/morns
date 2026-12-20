@@ -37,6 +37,8 @@ struct Region {
     uint32_t crash_at;      // test hook: engine _exit(3)s on this sequence (0: never)
     uint32_t mechanism;     // morns::bridge::Mechanism under test
     uint64_t spin_ticks;    // spin: hard bound on each spin before the blocking fallback
+    uint64_t lead_ticks;    // prewake (ticket #130): L, wake this long before the prediction
+    uint64_t prewake_spin_ticks; // prewake: S, hard bound on the engine's pre-wake spin
     // Each wake word on its own cache line (Apple Silicon lines are 128 bytes).
     // mach_sem: semaphore 0 wakes `request`, semaphore 1 wakes `reply` (handed
     // to the engine at spawn, morns::bridge::adopt_semaphores).
@@ -54,6 +56,13 @@ struct Region {
     std::atomic<uint32_t> intervals; // engine: work intervals started and finished cleanly
     std::atomic<uint32_t> interval_errors; // engine: os_workgroup_interval_start/finish failures
     std::atomic<uint32_t> joined;          // engine: 1 once it has joined its work interval
+    // prewake (ticket #130), per answered request: which phase saw it
+    // (fallbacks above counts the blocking fallback), and the total spin time.
+    std::atomic<uint32_t> prewake_early;    // during the timed wait, before the pre-wake
+    std::atomic<uint32_t> prewake_hits;     // during the spin
+    std::atomic<uint64_t> prewake_spin_sum; // ticks spent spinning, every wait
+    std::atomic<uint64_t> prewake_late_sum; // ticks the spin began past predicted - L, after a
+    std::atomic<uint32_t> prewake_late_n;   // timed wait (the timer's lateness), and how many
     alignas(128) float out[2][kMaxEngineBlocks * kEngineBlock]; // stub output, 2 channels
 };
 

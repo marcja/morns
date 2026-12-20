@@ -8,9 +8,13 @@
 # turn, the 128-frame ones once idle and once under CPU load, one correctness
 # line for all; each scenario has at least 1000 timed wakes after the 100
 # warmup ones, so h512 alone takes about 12 s; about 190 s a run, 22 min for 7).
+# bench/targets/bridge-m1.json (ticket #130) adds option E, --mechanism prewake
+# swept over L = --prewake-us 25,50,100 with S = --prewake-spin-us 200, join only;
+# about 170 s a run. Its E-vs-B verdict is not a target: after the bench, run
+# bench/suites/bridge/verdict.py on the results file (docs/research/bridge-wake.md).
 # With no targets file: os_sync, 128 frames, work interval on, 5000 blocks
 # (about 14 s a run).
-# Metrics: wake.<mechanism>.h<frames>.<wi|join|nowi>[.load].<stat> and
+# Metrics: wake.<mechanism>.h<frames>.<wi|join|nowi>[.l<L>][.load].<stat> and
 # xruns_per_10k.<mechanism>.h<frames>.<wi|join|nowi>.<idle|load>; wi = the engine
 # runs each wake inside its own work interval (AudioWorkIntervalCreate, started
 # and finished per wake), join = it joins the interval but never starts or

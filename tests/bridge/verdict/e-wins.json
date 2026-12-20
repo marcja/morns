@@ -1,0 +1,139 @@
+{
+ "metrics": {
+  "bridge.wake.os_sync.h128.join.load.p99_us": {
+   "median": 48.6,
+   "spread": 0,
+   "runs": [
+    48.6,
+    48.6
+   ],
+   "status": ""
+  },
+  "bridge.xruns_per_10k.os_sync.h128.join.load": {
+   "median": 0,
+   "spread": 0,
+   "runs": [
+    0,
+    0
+   ],
+   "status": ""
+  },
+  "bridge.wake.mach_sem.h128.join.load.p99_us": {
+   "median": 31.4,
+   "spread": 0,
+   "runs": [
+    31.4,
+    31.4
+   ],
+   "status": ""
+  },
+  "bridge.xruns_per_10k.mach_sem.h128.join.load": {
+   "median": 0,
+   "spread": 0,
+   "runs": [
+    0,
+    0
+   ],
+   "status": ""
+  },
+  "bridge.wake.spin.h128.join.load.p99_us": {
+   "median": 25.2,
+   "spread": 0,
+   "runs": [
+    25.2,
+    25.2
+   ],
+   "status": ""
+  },
+  "bridge.xruns_per_10k.spin.h128.join.load": {
+   "median": 0,
+   "spread": 0,
+   "runs": [
+    0,
+    0
+   ],
+   "status": ""
+  },
+  "bridge.wake.prewake.h128.join.l25.load.p99_us": {
+   "median": 22.0,
+   "spread": 0,
+   "runs": [
+    22.0,
+    22.0
+   ],
+   "status": ""
+  },
+  "bridge.xruns_per_10k.prewake.h128.join.l25.load": {
+   "median": 0,
+   "spread": 0,
+   "runs": [
+    0,
+    0
+   ],
+   "status": ""
+  },
+  "bridge.wake.prewake.h128.join.l25.load.spin_pct": {
+   "median": 2.0,
+   "spread": 0,
+   "runs": [
+    2.0,
+    2.0
+   ],
+   "status": ""
+  },
+  "bridge.wake.prewake.h128.join.l50.load.p99_us": {
+   "median": 15.0,
+   "spread": 0,
+   "runs": [
+    15.0,
+    15.0
+   ],
+   "status": ""
+  },
+  "bridge.xruns_per_10k.prewake.h128.join.l50.load": {
+   "median": 0,
+   "spread": 0,
+   "runs": [
+    0,
+    0
+   ],
+   "status": ""
+  },
+  "bridge.wake.prewake.h128.join.l50.load.spin_pct": {
+   "median": 2.0,
+   "spread": 0,
+   "runs": [
+    2.0,
+    2.0
+   ],
+   "status": ""
+  },
+  "bridge.wake.prewake.h128.join.l100.load.p99_us": {
+   "median": 18.0,
+   "spread": 0,
+   "runs": [
+    18.0,
+    18.0
+   ],
+   "status": ""
+  },
+  "bridge.xruns_per_10k.prewake.h128.join.l100.load": {
+   "median": 0,
+   "spread": 0,
+   "runs": [
+    0,
+    0
+   ],
+   "status": ""
+  },
+  "bridge.wake.prewake.h128.join.l100.load.spin_pct": {
+   "median": 2.0,
+   "spread": 0,
+   "runs": [
+    2.0,
+    2.0
+   ],
+   "status": ""
+  }
+ }
+}

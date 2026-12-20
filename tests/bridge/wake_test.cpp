@@ -16,6 +16,7 @@
 #include <string>
 #include <sys/mman.h>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -139,7 +140,8 @@ SharedPair* map_pair() {
     return new (p) SharedPair();
 }
 
-const Mechanism kAll[] = {Mechanism::os_sync, Mechanism::mach_sem, Mechanism::spin};
+const Mechanism kAll[] = {Mechanism::os_sync, Mechanism::mach_sem, Mechanism::spin,
+                          Mechanism::prewake};
 
 // Channels for both directions; for mach_sem, two fresh semaphores.
 void make_channels(Mechanism m, SharedPair* s, Channel& ping, Channel& pong) {
@@ -203,6 +205,7 @@ TEST_CASE("every mechanism times out after its budget when nobody signals", "[br
         REQUIRE(elapsed >= budget_ns);
         REQUIRE(elapsed < 2'000'000'000);
         // Only the spin mechanism has a fallback; past its bound it must take it.
+        // (prewake through wait_until has no prediction: a plain flagged wait.)
         REQUIRE(fell_back == (m == Mechanism::spin));
         REQUIRE(s->ping.sleeping.load() == 0);
         free_channels(ping, pong);
@@ -253,8 +256,8 @@ TEST_CASE("the semaphore handoff publishes ports that adopt_semaphores reads bac
 // os_sync and spin across fork. mach_sem needs the posix_spawn handoff (fork
 // does not carry registered ports reliably), so its cross-process round trip is
 // covered by the bridge_bench_*_mach_sem tests, which spawn bridge-engine.
-TEST_CASE("os_sync and spin round-trip to another process", "[bridge]") {
-    for (Mechanism m : {Mechanism::os_sync, Mechanism::spin}) {
+TEST_CASE("os_sync, spin and prewake round-trip to another process", "[bridge]") {
+    for (Mechanism m : {Mechanism::os_sync, Mechanism::spin, Mechanism::prewake}) {
         INFO("mechanism " << morns::bridge::mechanism_name(m));
         SharedPair* s = map_pair();
         Channel ping, pong;
@@ -328,5 +331,134 @@ TEST_CASE("a spin with no writer returns at its deadline", "[bridge]") {
         best = std::min(best, ns_since(t0));
     }
     REQUIRE(best < 50'000'000);
+    munmap(s, 16384);
+}
+
+// ---- Option E, the predictive pre-wake spin (ticket #130, ADR 0028) ----
+//
+// wait_prewake blocks (flagged os_sync wait) until predicted - L, spins on the
+// word for at most S, then falls back to the blocking wait until the deadline.
+// Bounds are generous so a loaded CI runner cannot fail them; a broken bound
+// (an unbounded spin, or no pre-wake) is off by far more.
+
+namespace {
+
+using morns::bridge::ns_to_ticks;
+using morns::bridge::PrewakeStats;
+
+Channel prewake_channel(SharedPair* s, uint64_t lead_ns, uint64_t spin_ns) {
+    Channel c{Mechanism::prewake, &s->ping, 0, ns_to_ticks(spin_ns)};
+    c.lead_ticks = ns_to_ticks(lead_ns);
+    return c;
+}
+
+// Store `value` into the channel's word at `at` (mach ticks) and notify.
+std::thread write_at(const Channel& c, uint64_t at, uint32_t value) {
+    return std::thread([&c, at, value] {
+        mach_wait_until(at);
+        c.shared->word.store(value, std::memory_order_release);
+        morns::bridge::notify(c);
+    });
+}
+
+} // namespace
+
+TEST_CASE("prewake with no writer wakes at predicted - L, spins for S, then blocks to the deadline",
+          "[bridge]") {
+    SharedPair* s = map_pair();
+    const Channel c = prewake_channel(s, 100'000, 200'000); // L 100 us, S 200 us
+    const uint64_t t0 = mach_absolute_time();
+    const uint64_t predicted = t0 + ns_to_ticks(5'000'000);
+    const uint64_t deadline = t0 + ns_to_ticks(50'000'000);
+    PrewakeStats st;
+    REQUIRE(morns::bridge::wait_prewake(c, 0, predicted, deadline, &st) == WaitResult::timed_out);
+    REQUIRE(ns_since(t0) >= 50'000'000);
+    // The spin began no earlier than predicted - L ...
+    REQUIRE(st.spin_start >= predicted - c.lead_ticks);
+    // ... and ran its full bound S, but not on to the deadline.
+    REQUIRE(st.spin_ticks >= c.spin_ticks);
+    REQUIRE(morns::bridge::ticks_to_ns(st.spin_ticks) < 20'000'000);
+    REQUIRE(st.fell_back);
+    REQUIRE_FALSE(st.early);
+    REQUIRE_FALSE(st.hit);
+    REQUIRE(s->ping.sleeping.load() == 0);
+    munmap(s, 16384);
+}
+
+TEST_CASE("prewake catches a request in its spin window without falling back", "[bridge]") {
+    SharedPair* s = map_pair();
+    // Wide L and S so a late writer thread on a loaded runner still lands in
+    // the window; best of 3.
+    const Channel c = prewake_channel(s, 2'000'000, 10'000'000);
+    bool hit = false;
+    for (uint32_t n = 1; n <= 3 && !hit; ++n) {
+        const uint64_t t0 = mach_absolute_time();
+        const uint64_t predicted = t0 + ns_to_ticks(5'000'000);
+        std::thread w = write_at(c, predicted, n);
+        PrewakeStats st;
+        REQUIRE(morns::bridge::wait_prewake(c, n - 1, predicted, t0 + ns_to_ticks(1'000'000'000),
+                                            &st) == WaitResult::changed);
+        w.join();
+        REQUIRE(st.spin_ticks <= c.spin_ticks + ns_to_ticks(20'000'000));
+        hit = st.hit && !st.fell_back && !st.early;
+    }
+    REQUIRE(hit);
+    REQUIRE(s->ping.sleeping.load() == 0);
+    munmap(s, 16384);
+}
+
+TEST_CASE("prewake: a request before the pre-wake ends the timed wait without a spin", "[bridge]") {
+    SharedPair* s = map_pair();
+    const Channel c = prewake_channel(s, 1'000'000, 200'000);
+    const uint64_t t0 = mach_absolute_time();
+    const uint64_t predicted = t0 + ns_to_ticks(500'000'000); // far off
+    std::thread w = write_at(c, t0 + ns_to_ticks(2'000'000), 1);
+    PrewakeStats st;
+    REQUIRE(morns::bridge::wait_prewake(c, 0, predicted, t0 + ns_to_ticks(1'000'000'000), &st) ==
+            WaitResult::changed);
+    w.join();
+    REQUIRE(ns_since(t0) < 400'000'000); // notify woke the timed wait, long before the pre-wake
+    REQUIRE(st.early);
+    REQUIRE(st.spin_ticks == 0);
+    REQUIRE_FALSE(st.fell_back);
+    REQUIRE(s->ping.sleeping.load() == 0);
+    munmap(s, 16384);
+}
+
+TEST_CASE("prewake: a request after the spin window wakes the blocking fallback", "[bridge]") {
+    SharedPair* s = map_pair();
+    const Channel c = prewake_channel(s, 100'000, 200'000);
+    const uint64_t t0 = mach_absolute_time();
+    const uint64_t predicted = t0 + ns_to_ticks(2'000'000);
+    std::thread w = write_at(c, predicted + ns_to_ticks(20'000'000), 1);
+    PrewakeStats st;
+    REQUIRE(morns::bridge::wait_prewake(c, 0, predicted, t0 + ns_to_ticks(2'000'000'000), &st) ==
+            WaitResult::changed);
+    w.join();
+    REQUIRE(ns_since(t0) < 1'000'000'000); // woken by notify, not by the deadline
+    REQUIRE(st.fell_back);
+    REQUIRE(st.spin_ticks >= c.spin_ticks);
+    REQUIRE(morns::bridge::ticks_to_ns(st.spin_ticks) < 15'000'000); // bounded by S, not 20 ms
+    REQUIRE(s->ping.sleeping.load() == 0);
+    munmap(s, 16384);
+}
+
+TEST_CASE("prewake: a pre-wake already past spins at once, and never past the deadline",
+          "[bridge]") {
+    SharedPair* s = map_pair();
+    const Channel c = prewake_channel(s, 100'000, 100'000'000); // S 100 ms > deadline
+    std::vector<uint64_t> elapsed;
+    for (int i = 0; i < 5; ++i) {
+        const uint64_t t0 = mach_absolute_time();
+        PrewakeStats st;
+        REQUIRE(morns::bridge::wait_prewake(c, 0, t0, t0 + ns_to_ticks(2'000'000), &st) ==
+                WaitResult::timed_out);
+        elapsed.push_back(ns_since(t0));
+        REQUIRE(st.spin_start >= t0);
+        REQUIRE_FALSE(st.fell_back); // spun to the deadline: no fallback
+        REQUIRE(elapsed.back() < 90'000'000);
+    }
+    std::sort(elapsed.begin(), elapsed.end());
+    REQUIRE(elapsed[elapsed.size() / 2] < 10'000'000);
     munmap(s, 16384);
 }

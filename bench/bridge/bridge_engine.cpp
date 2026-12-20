@@ -5,6 +5,10 @@
 // with the request's sequence, waiting and waking with the region's mechanism
 // (for mach_sem, the semaphores the host handed over at spawn). Exits when the
 // host sets `stop` or goes away.
+// prewake (option E, ticket #130): the request wait is wake::wait_prewake with
+// the prediction "last request time + wake period", so the thread wakes L
+// before it, spins for at most S, then blocks again; per answered request the
+// region counts which phase saw it and the total spin time.
 // Work interval (DESIGN §5.2, tickets #73, #74, ADR 0028): unless the region
 // says kWiOff, the thread creates its own (AudioWorkIntervalCreate; CLAP gives
 // no host workgroup to join) and joins it. With kWiOn it also brackets each
@@ -82,7 +86,9 @@ int main(int argc, char** argv) {
         return 1;
     }
     const auto mech = static_cast<wake::Mechanism>(r->mechanism);
-    wake::Channel req{mech, &r->request, 0, r->spin_ticks};
+    const bool prewake = mech == wake::Mechanism::prewake;
+    wake::Channel req{mech, &r->request, 0, prewake ? r->prewake_spin_ticks : r->spin_ticks};
+    req.lead_ticks = r->lead_ticks;
     wake::Channel rep{mech, &r->reply, 0, r->spin_ticks};
     if (mech == wake::Mechanism::mach_sem) {
         semaphore_t sems[2] = {0, 0};
@@ -131,12 +137,29 @@ int main(int argc, char** argv) {
     uint32_t last = r->request.word.load(std::memory_order_acquire);
     float phase = 0.0f;
     pid_t parent = getppid();
+    uint64_t predicted = 0; // prewake: when the next request should come (0: unknown)
     while (r->stop.load(std::memory_order_acquire) == 0) {
         // Bounded wait so a vanished host is noticed within 20 ms.
         bool fell_back = false;
         int err = 0;
-        wake::WaitResult w = wake::wait_until(
-            req, last, mach_absolute_time() + wake::ns_to_ticks(20'000'000), &fell_back, &err);
+        const uint64_t until = mach_absolute_time() + wake::ns_to_ticks(20'000'000);
+        wake::WaitResult w;
+        wake::PrewakeStats pst;
+        if (prewake) {
+            const uint64_t entered = mach_absolute_time();
+            w = wake::wait_prewake(req, last, predicted, until, &pst, &err);
+            r->prewake_spin_sum.fetch_add(pst.spin_ticks, std::memory_order_relaxed);
+            const uint64_t wake_at = predicted - req.lead_ticks;
+            if (predicted != 0 && pst.spin_start != 0 && entered < wake_at) {
+                // The timed wait slept until the pre-wake: how late did it end?
+                r->prewake_late_sum.fetch_add(pst.spin_start - wake_at, std::memory_order_relaxed);
+                r->prewake_late_n.fetch_add(1, std::memory_order_relaxed);
+            }
+            fell_back = pst.fell_back;
+            predicted = 0; // a timed-out wait does not predict the next one
+        } else {
+            w = wake::wait_until(req, last, until, &fell_back, &err);
+        }
         if (w == wake::WaitResult::error) {
             // err is errno (os_sync, spin) or a kern_return_t (mach_sem): no perror.
             std::fprintf(stderr, "bridge-engine: %s wait error %d\n", wake::mechanism_name(mech),
@@ -155,6 +178,13 @@ int main(int argc, char** argv) {
             continue;
         if (fell_back)
             r->fallbacks.fetch_add(1, std::memory_order_relaxed);
+        if (prewake) {
+            if (pst.early)
+                r->prewake_early.fetch_add(1, std::memory_order_relaxed);
+            if (pst.hit)
+                r->prewake_hits.fetch_add(1, std::memory_order_relaxed);
+            predicted = r->request_time.load(std::memory_order_relaxed) + r->period_ticks;
+        }
         if (seq - last > 1) // superseded while we were late: an xrun, not a protocol error
             r->skipped.fetch_add(seq - last - 1, std::memory_order_relaxed);
         // The interval runs from the host's request to its reply deadline
