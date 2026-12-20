@@ -2,7 +2,7 @@
 """lua suite (DESIGN 9.5, ticket #127): event dispatch, redraw time, clock.sync jitter.
 
 Usage: run [--wakes N] [--bpm B] [--scenarios awake,softcut_heavy,grid_heavy]
-           [--keep DIR]
+           [--keep DIR] [--replay DIR]
 
 Each scenario runs one paced (real-time, not --fast) headless morns-engine
 with --timing, --inputs (generated here) and --out, on a temporary root:
@@ -23,7 +23,9 @@ Metrics (lua.<scenario>.<metric>), nearest-rank p99 over the spans that
 began after init() returned (<out>/run.json init_frame; boot and script
 load are left out):
   dispatch.p99_ms           event_post to the start of the Lua handler, every
-                            event type (timing.jsonl "dispatch", events.c)
+                            event type (timing.jsonl "dispatch", events.c,
+                            written after the handler with the counter at
+                            its start)
   redraw.p99_ms             first screen command after the previous update to
                             the end of the framebuffer copy (timing.jsonl
                             "redraw", screen_events.c)
@@ -34,6 +36,12 @@ load are left out):
                             to one 64-frame block of counter quantization
                             (1.33 ms) and the Lua queue wait
                             (fixtures/lib/bench_probe.lua)
+  excess_blocks.max, .p99   (wake frame - b) / 64, where b is the first block
+                            boundary at or after the target frame: whole
+                            blocks of lateness past the quantization (#179).
+                            0 when every wake runs in the block its target
+                            falls in; the jitter p99 cannot see a tail of
+                            <= 1% of wakes a block late, .max can
 
 Correctness: each scenario's screen-final.png must match
 $BENCH_SUITE_GOLDEN_DIR/<scenario>.png (tests/golden/lua/) at #113's
@@ -42,7 +50,9 @@ pixels), and the probe must report every wake. With BENCH_RECORD_GOLDEN=1
 (`just bench lua --record-golden`, run 0) it writes the goldens instead.
 awake is printed as skipped when its source is not cached and cannot be
 fetched. --keep DIR copies each run's --out (plus stdout.txt) to
-DIR/<BENCH_RUN>/<scenario>/.
+DIR/<BENCH_RUN>/<scenario>/. --replay DIR runs no engine: it reads each
+scenario's outputs from DIR/<scenario>/ (the layout of one --keep run), so
+tests can feed the metrics and the gate fixed data.
 
 The engine: $MORNS_BENCH_ENGINE if set (the tests use the debug build), else
 a Release build of morns-engine in out/build-bench (as the rt suite; log
@@ -62,6 +72,7 @@ FIXTURES = os.path.join(HERE, "fixtures")
 SCENARIOS = ["awake", "softcut_heavy", "grid_heavy"]
 RATE = 48000
 SYNC_BEATS = 1.0 / 16
+BLOCK = 64  # frames per sample counter step
 
 
 def die(msg):
@@ -144,6 +155,13 @@ def p99(xs):
     return s[max(0, int(math.ceil(0.99 * len(s))) - 1)]
 
 
+def excess_blocks(target, wake):
+    """Whole blocks the wake ran after the first block boundary at or after
+    the target frame (the frame tolerance absorbs the probe's rounding)."""
+    first = math.ceil((target - 0.01) / BLOCK) * BLOCK
+    return (wake - first) / BLOCK
+
+
 def setup_root(root, scenario, awake_src):
     """Lays out dust/ under root; returns the script path."""
     code = os.path.join(root, "dust", "code")
@@ -164,8 +182,16 @@ def setup_root(root, scenario, awake_src):
     return script
 
 
-def run_scenario(engine, tmp, scenario, wakes, bpm, awake_src):
+def run_scenario(engine, tmp, scenario, wakes, bpm, awake_src, replay=None):
     """(metrics dict, failure or None, out dir, stdout)."""
+    if replay:
+        out = os.path.join(replay, scenario)
+        try:
+            with open(os.path.join(out, "stdout.txt")) as f:
+                stdout = f.read()
+        except OSError as e:
+            die("%s: --replay: %s" % (scenario, e))
+        return metrics(scenario, out, stdout, wakes) + (out, stdout)
     base = os.path.join(tmp, scenario)
     root, out = os.path.join(base, "root"), os.path.join(base, "out")
     script = setup_root(root, scenario, awake_src)
@@ -187,6 +213,11 @@ def run_scenario(engine, tmp, scenario, wakes, bpm, awake_src):
         die("%s: %s" % (scenario, e))
     if p.returncode != 0:
         die("%s: morns-engine exited %d: %s" % (scenario, p.returncode, p.stderr.strip()[-300:]))
+    return metrics(scenario, out, p.stdout, wakes) + (out, p.stdout)
+
+
+def metrics(scenario, out, stdout, wakes):
+    """(metrics dict, failure or None) from a run's --out dir and stdout."""
     try:
         with open(os.path.join(out, "run.json")) as f:
             init = json.load(f)["init_frame"]
@@ -194,12 +225,18 @@ def run_scenario(engine, tmp, scenario, wakes, bpm, awake_src):
             recs = [json.loads(l) for l in f if l.strip()]
     except (OSError, ValueError, KeyError) as e:
         die("%s: bad engine output: %s" % (scenario, e))
-    # Spans that began after init() returned: f is the counter when the record
-    # was written, so the start is about us earlier (to within a block).
+    # Spans that began after init() returned: f is the counter at the end of
+    # the span (a dispatch: the handler's start), so the start is about us
+    # earlier (to within a block).
     recs = [r for r in recs if r.get("f", -1) - r.get("us", 0) * RATE / 1e6 >= init]
     disp = [r["us"] for r in recs if r.get("k") == "dispatch"]
     redraw = [r["us"] for r in recs if r.get("k") == "redraw"]
-    sync = [abs(float(l.split()[2])) for l in p.stdout.splitlines() if l.startswith("bench-lua: sync ")]
+    lines = [l.split()[2:] for l in stdout.splitlines() if l.startswith("bench-lua: sync ")]
+    try:
+        sync = [abs(float(x[0])) for x in lines]
+        excess = [excess_blocks(float(x[1]), int(x[2])) for x in lines]
+    except (IndexError, ValueError):
+        die("%s: bad probe line (want sync <late> <target> <wake>)" % scenario)
     m, fail = {}, None
     if disp:
         m["dispatch.p99_ms"] = p99(disp) / 1000.0
@@ -207,11 +244,13 @@ def run_scenario(engine, tmp, scenario, wakes, bpm, awake_src):
         m["redraw.p99_ms"] = p99(redraw) / 1000.0
     if sync:
         m["clock_sync_jitter.p99_ms"] = p99(sync) / RATE * 1000.0
-    if len(sync) != wakes or "bench-lua: done" not in p.stdout:
+        m["excess_blocks.max"] = max(excess)
+        m["excess_blocks.p99"] = p99(excess)
+    if len(sync) != wakes or "bench-lua: done" not in stdout:
         fail = "%s: probe reported %d of %d clock.sync wakes" % (scenario, len(sync), wakes)
     elif not disp or not redraw:
         fail = "%s: no dispatch or redraw records after init" % scenario
-    return m, fail, out, p.stdout
+    return m, fail
 
 
 def compare_png(a, b):
@@ -222,11 +261,11 @@ def compare_png(a, b):
 
 
 def main(argv):
-    wakes, bpm, scenarios, keep = 1000, 240.0, list(SCENARIOS), None
+    wakes, bpm, scenarios, keep, replay = 1000, 240.0, list(SCENARIOS), None, None
     i = 0
     while i < len(argv):
         a = argv[i]
-        if a in ("--wakes", "--bpm", "--scenarios", "--keep") and i + 1 < len(argv):
+        if a in ("--wakes", "--bpm", "--scenarios", "--keep", "--replay") and i + 1 < len(argv):
             v = argv[i + 1]
             try:
                 if a == "--wakes":
@@ -246,23 +285,25 @@ def main(argv):
                     die("unknown scenario(s): %s" % ",".join(bad))
             elif a == "--keep":
                 keep = v
+            elif a == "--replay":
+                replay = v
             i += 2
             continue
         die("unknown argument %s" % a)
 
-    engine = engine_path()
+    engine = None if replay else engine_path()
     golden_dir = os.environ.get("BENCH_SUITE_GOLDEN_DIR") or os.path.join(ROOT, "tests", "golden", "lua")
     record = os.environ.get("BENCH_RECORD_GOLDEN") == "1"
     run_idx = os.environ.get("BENCH_RUN", "0")
-    awake_src = awake_source() if "awake" in scenarios else None
+    awake_src = awake_source() if "awake" in scenarios and not replay else None
     failures, ran = [], []
     tmp = tempfile.mkdtemp(prefix="bench-lua.")
     try:
         for s in scenarios:
-            if s == "awake" and awake_src is None:
+            if s == "awake" and awake_src is None and not replay:
                 print(json.dumps({"skip": s, "detail": "awake source not cached and fetch failed"}))
                 continue
-            m, fail, out, stdout = run_scenario(engine, tmp, s, wakes, bpm, awake_src)
+            m, fail, out, stdout = run_scenario(engine, tmp, s, wakes, bpm, awake_src, replay)
             for k in sorted(m):
                 print(json.dumps({"metric": "%s.%s" % (s, k), "value": round(m[k], 4)}))
             if keep:

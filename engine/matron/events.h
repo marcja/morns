@@ -22,6 +22,9 @@ extern void event_handle_pending(void);
 // <out>/timing.jsonl: kind, the event type (omitted when type < 0), the
 // sample counter now, and end_ns - start_ns in microseconds (monotonic ns,
 // platform/cancellable_sleep.h). No-op without --timing or when start_ns is 0.
-// Any thread.
+// Any thread. event_timing_record_at takes the counter value to write, for a
+// record written after the span ended (dispatch, #179).
 extern bool event_timing_enabled(void);
 extern void event_timing_record(const char* kind, int type, uint64_t start_ns, uint64_t end_ns);
+extern void event_timing_record_at(const char* kind, int type, uint64_t start_ns, uint64_t end_ns,
+                                   int64_t frame);
