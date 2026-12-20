@@ -15,5 +15,11 @@
       182,
       183
     ]
-  }
+  },
+  "friction": [
+    "f-20261220-3867"
+  ],
+  "failed_commands": [
+    "CI just check (run 50561537024): awake_headless flake"
+  ]
 }
