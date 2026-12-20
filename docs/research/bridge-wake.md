@@ -209,17 +209,21 @@ E met the CPU and xrun conditions, but its p99 equals spin's, which it is built 
 - B: os_sync 73.0 [55–102], mach_sem 43.0 [42–65], spin 49.9 [42–70].
 - E: L=25 44.2 [42–72], L=50 51.2 [44–53], L=100 49.4 [46–72].
 
-**Other host blocks, best L, against spin:** h32 36.8 vs 37.7, h64 36.2 vs 37.2, h512 91.6 vs 111.8 µs.
+**Other host blocks, against spin.** The best L in each run, median over runs (`wake.prewake.h<F>.join.p99_us`
+before it was redefined below): h32 36.8 vs 37.7, h64 36.2 vs 37.2, h512 91.6 vs 111.8 µs.
 
 **Targets.** All five targets in `bridge-m1.json` held. Four passed, and `bridge.wake.os_sync.h128.join.p99_us`
-was NOISY: its median was 73.0, but one run of seven was over 100. `bridge.wake.prewake.h128.join.p99_us` was
-44.2 and `bridge.xruns_per_10k.prewake.h128.join.load` was 0. All 30 scenarios (33,000 wakes) had 0 xruns.
+was NOISY: its median was 73.0, but one run of seven was over 100. `bridge.xruns_per_10k.prewake.h128.join.load`
+was 0, and all 30 scenarios (33,000 wakes) had 0 xruns.
 
-**How the E target keys are defined (known mismatch).** The two E target keys have no L, so bridge-host
-emits the best L's p99 and the worst L's xruns *in each run*, and bench.py takes the median of those.
-The verdict's "best L" is a different definition: the L with the lowest median over the runs. The suite
-runs once per bench run, so it cannot know the medians across runs. Making the two definitions match
-needs either a per-L target or a derived-metric step in bench.py; that is left open.
+**How the E target keys are defined.** The two E target keys name no L. bridge-host emits the *worst* L's
+value in each run, for both the p99 and the xruns, and bench.py takes the median over runs. This is
+conservative: the target holds only if every swept L meets it in that run. It is separate from the
+verdict's "best L", which is the L with the lowest median. In the 7-run done-when above,
+`bridge.wake.prewake.h128.join.p99_us` was still the best L in each run (44.2). After the key was
+redefined as the worst L, a confirmation run at 826255e gave 50.9 µs, PASS against ≤ 100, with xruns
+0, PASS:
+`just test bridge && just bench bridge --target bench/targets/bridge-m1.json --runs 1`.
 
 **Why the pre-wake adds nothing: the timed wait still holds the thread when the request comes.**
 The bench counts, per answered request, which phase saw it:
