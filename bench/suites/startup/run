@@ -82,6 +82,7 @@ def engine_path():
 def awake_source():
     """awake's cached source dir, fetched as the lua suite does, or None."""
     path = os.path.join(os.path.dirname(HERE), "lua", "run")
+    sys.dont_write_bytecode = True  # no __pycache__ in bench/suites/lua
     loader = importlib.machinery.SourceFileLoader("bench_lua_run", path)
     spec = importlib.util.spec_from_loader(loader.name, loader)
     lua = importlib.util.module_from_spec(spec)
