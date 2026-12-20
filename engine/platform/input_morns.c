@@ -178,9 +178,18 @@ static struct event_custom_ops g_event_ops = {
 
 // --- delivery thread
 
+static void set_rt(bool on);
+
+// Runs as the wait ends, still time-constraint (wait_for), so an event the
+// main thread handles is traced and posted at the boundary. Dropping the
+// policy before the post let other threads take the CPU under load (a
+// parallel `just check`): posts went out up to 4 ms, a block or more, after
+// the boundary with no xrun (#195).
 static void deliver(const struct morns_input_event* e) {
     const long long fr = (long long)now_frame(), at = (long long)e->frame;
     char detail[96];
+    if (!posted(e))
+        set_rt(false); // compat log only: no deadline
     switch (e->type) {
     case MORNS_INPUT_KEY:
         trace("\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"key\","
@@ -231,12 +240,13 @@ static uint32_t g_period;                    // one block in mach ticks, set by 
 static bool g_rt;                            // the delivery thread runs time-constraint
 static kern_return_t g_rt_kr = KERN_SUCCESS; // last time-constraint request (#151)
 
-// Time-constraint scheduling (like the audio thread) only for the timing
-// wait: QoS user-interactive was not enough on the CI runner (a 3-vCPU VM),
-// where the thread sat 8 ms unscheduled while the audio thread ran. The
-// budget, a quarter block, covers the 120 us yield below. deliver() takes
-// locks shared with the main thread, writes files and allocates, so it runs
-// under the standard policy (QoS user-interactive).
+// Time-constraint scheduling (like the audio thread) for the timing wait and
+// the post: QoS user-interactive was not enough on the CI runner (a 3-vCPU
+// VM), where the thread sat 8 ms unscheduled while the audio thread ran. The
+// budget, a quarter block, covers the 120 us spin below, or one trace line and
+// event_post (deliver), which take locks shared with the main thread and
+// allocate, briefly, once per event. Compat-log-only events and the wait for a
+// stopped counter run under the standard policy (QoS user-interactive).
 static void set_rt(bool on) {
     if (on == g_rt)
         return;
@@ -306,16 +316,26 @@ static inline void spin_hint(void) {
 
 static bool wait_for(int64_t due) {
     int64_t last = -1;
+    uint64_t moved = 0; // mach time the counter was last seen to move
     while (!atomic_load(&g_stop)) {
         const int64_t now = morns_audio_loop_frames();
         note_wake('w');
+        const uint64_t t = mach_absolute_time();
+        if (now != last) {
+            last = now;
+            moved = t;
+        }
+        // The counter stood still for two blocks or more (a backstop wait):
+        // the run ended (its last block can stop short of due) or the driver
+        // is paused. Wait under the standard policy until it moves again.
+        // Not after one 100 us poll: within the last block before due the
+        // counter stands still between polls as a rule, and dropping the
+        // policy there let posts slip a block under load (#195).
+        // Set before the due check: an event due on the same frame as the
+        // one just delivered returns at once, and is posted time-constraint.
+        set_rt(t - moved < 2 * (uint64_t)g_period);
         if (now >= due)
             return true;
-        // The counter stood still for a whole backstop wait: the run ended
-        // (its last block can stop short of due) or the driver is paused.
-        // Wait under the standard policy until it moves again.
-        set_rt(now != last);
-        last = now;
         if (due - now <= MORNS_AUDIO_BLOCK) {
             // The hook has signalled and its counter store follows within
             // microseconds. Spin for up to 120 us rather than sleep: a short
@@ -358,14 +378,12 @@ static void* deliver_thread(void* input) {
         const struct morns_input_event* e = &g_in->events[k];
         const int64_t due = f0 + e->frame;
         morns_input_hook_set_next_due(due);
-        const bool ok = wait_for(due);
-        set_rt(false);
-        if (!ok)
+        if (!wait_for(due))
             break;
         const int64_t at = morns_audio_loop_frames();
+        deliver(e);
         if (at - due >= MORNS_AUDIO_BLOCK)
             log_late(due, at);
-        deliver(e);
     }
     set_rt(false);
     morns_input_hook_set_next_due(INT64_MAX);

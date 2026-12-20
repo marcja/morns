@@ -39,8 +39,19 @@ static mach_timebase_info_data_t g_tb;
 static uint64_t g_t0, g_t_end; // mach ticks: driver start, driver end
 static atomic_uint g_xruns;    // since the last jack_client_get_xrun_count()
 static atomic_uint g_xruns_total;
-static unsigned g_input_stalls; // --fast waits on an input handler cut off at 2 s
-static unsigned g_gate_stalls;  // --fast waits on a gate (#112) cut off at 2 s
+// Each late episode's frames (#195), from init done once it is known: the
+// counter stood at `from` while the process stalled and caught up by `to`
+// (the first block on time again). Written by the driver only, logged by
+// stop after the join.
+enum { MAX_XRUN_LOG = 8 };
+struct xrun_span {
+    int64_t from, to; // to: -1 while the episode lasts
+};
+static struct xrun_span g_xrun_log[MAX_XRUN_LOG];
+static unsigned g_nxrun_log;
+static _Atomic int64_t g_init_frame = -1; // counter at init done, or -1
+static unsigned g_input_stalls;           // --fast waits on an input handler cut off at 2 s
+static unsigned g_gate_stalls;            // --fast waits on a gate (#112) cut off at 2 s
 enum { MAX_FAST_GATES = 4 };
 static _Atomic(morns_fast_gate) g_gates[MAX_FAST_GATES];
 static atomic_int g_num_gates;
@@ -167,11 +178,16 @@ static void* driver(void* arg) {
             const uint64_t deadline = g_t0 + frames_to_ticks(frames + n);
             const uint64_t now = mach_absolute_time();
             if (now < deadline) {
+                if (late && g_nxrun_log <= MAX_XRUN_LOG)
+                    g_xrun_log[g_nxrun_log - 1].to = frames;
                 late = false;
                 mach_wait_until(deadline);
             } else if (now - deadline > period && !late) {
                 late = true;
                 atomic_fetch_add_explicit(&g_xruns, 1, memory_order_relaxed);
+                if (g_nxrun_log < MAX_XRUN_LOG)
+                    g_xrun_log[g_nxrun_log] = (struct xrun_span){frames, -1};
+                g_nxrun_log++;
             }
         } else {
             g_went_fast = true;
@@ -249,6 +265,8 @@ int morns_time_source_start(double duration_s, bool fast) {
     g_rt_kr = g_std_kr = KERN_SUCCESS;
     g_input_stalls = 0;
     g_gate_stalls = 0;
+    g_nxrun_log = 0;
+    atomic_store(&g_init_frame, -1);
     atomic_store(&g_fast_on, false);
     atomic_store(&g_stop, false);
     // The wall time of counter 0, for tests that compare util.time() with
@@ -276,6 +294,7 @@ void morns_time_source_limit_from_init(void) {
 }
 
 void morns_time_source_init_done(int64_t init_frame) {
+    atomic_store_explicit(&g_init_frame, init_frame, memory_order_release);
     if (g_from_init && g_duration >= 0)
         atomic_store_explicit(&g_limit, init_frame + g_duration, memory_order_release);
     if (g_fast)
@@ -310,6 +329,20 @@ void morns_time_source_stop(void) {
     morns_log("audio stop: frames=%lld wall=%.4f s drift=%s xruns=%u dropped=%llu mode=%s",
               (long long)frames, wall, drift, atomic_load(&g_xruns_total),
               (unsigned long long)morns_audio_ring_dropped(), g_fast ? "fast" : "paced");
+    // Trace frames (input:morns's trace.jsonl) count from init done.
+    const int64_t f0 = atomic_load(&g_init_frame);
+    for (unsigned i = 0; i < g_nxrun_log && i < MAX_XRUN_LOG; i++) {
+        const int64_t from = g_xrun_log[i].from;
+        const int64_t to = g_xrun_log[i].to >= 0 ? g_xrun_log[i].to : frames; // late to the end
+        if (f0 >= 0 && from >= f0)
+            morns_log("audio xrun: frames %lld to %lld from init done", (long long)(from - f0),
+                      (long long)(to - f0));
+        else
+            morns_log("audio xrun: counter frames %lld to %lld, before init done", (long long)from,
+                      (long long)to);
+    }
+    if (g_nxrun_log > MAX_XRUN_LOG)
+        morns_log("audio xrun: %u more not logged", g_nxrun_log - MAX_XRUN_LOG);
 }
 
 double morns_sample_time(void) {
