@@ -20,3 +20,7 @@ extern void metro_stop(int idx);
 // NB: if the metro is running, its hard to say if new value will take effect
 // on current period or next period
 extern void metro_set_time(int idx, float sec);
+
+// morns (#148): weaver.c calls this after each metro tick's Lua handler, for
+// the --fast gate.
+extern void metro_tick_handled(void);

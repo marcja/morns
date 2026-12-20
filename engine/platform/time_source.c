@@ -20,8 +20,10 @@
 #include "crone/crone_softcut.h"
 #include "events.h"
 #include "jack_client.h"
+#include "platform/cancellable_sleep.h"
 #include "platform/log.h"
 #include "rt/audio_loop.h"
+#include "rt/block_wake.h"
 #include "rt/input_hook.h"
 
 double jack_sample_rate = MORNS_AUDIO_RATE;
@@ -32,7 +34,7 @@ static atomic_bool g_stop;
 static _Atomic int64_t g_limit; // frames, or -1
 static int64_t g_duration;      // frames, or -1 (as given to start)
 static bool g_from_init;        // the limit counts from init done
-static bool g_fast;             // --fast was asked for
+static atomic_bool g_fast;      // --fast was asked for (read by timer threads)
 static atomic_bool g_fast_on;   // --fast and init() is done: run back to back
 static bool g_went_fast;        // the driver ran unpaced blocks
 static mach_timebase_info_data_t g_tb;
@@ -117,34 +119,47 @@ int morns_time_source_add_fast_gate(morns_fast_gate gate) {
     return 0;
 }
 
-// Block waits (#112): a mach semaphore, which the driver may signal.
-static semaphore_t g_block_sem;
-static atomic_bool g_block_waiting;
+// Block waits (#112): a mach semaphore, which the driver signals through
+// rt/block_wake.h. If it cannot be created (#148), waits fall back to a
+// cancellable sleep, so the clock scheduler, at time-constraint priority,
+// sleeps out each wait instead of spinning on a failing semaphore call.
+static semaphore_t g_block_sem = MACH_PORT_NULL;
+static bool g_block_sem_ok;
+static morns_sleeper g_block_fallback;
 static pthread_once_t g_block_once = PTHREAD_ONCE_INIT;
+static kern_return_t g_block_sem_kr = KERN_SUCCESS; // logged by start
 
 static void block_sem_create(void) {
-    semaphore_create(mach_task_self(), &g_block_sem, SYNC_POLICY_FIFO, 0);
+    morns_sleeper_init(&g_block_fallback);
+    g_block_sem_kr = semaphore_create(mach_task_self(), &g_block_sem, SYNC_POLICY_FIFO, 0);
+    g_block_sem_ok = g_block_sem_kr == KERN_SUCCESS;
+    morns_block_wake_set_semaphore(g_block_sem_ok ? g_block_sem : MACH_PORT_NULL);
 }
 
 void morns_time_source_block_waiting(bool on) {
     pthread_once(&g_block_once, block_sem_create);
-    atomic_store_explicit(&g_block_waiting, on, memory_order_release);
+    morns_block_wake_set_waiting(on);
 }
 
 bool morns_time_source_wait_block(double timeout_s) {
     pthread_once(&g_block_once, block_sem_create);
+    if (!g_block_sem_ok) {
+        // No per-block signal: the wait ends at its timeout or at
+        // morns_time_source_signal_block.
+        const uint64_t gen = morns_sleeper_gen(&g_block_fallback);
+        return !morns_sleep_until(&g_block_fallback, gen,
+                                  morns_monotonic_ns() + (uint64_t)(timeout_s * 1e9));
+    }
     mach_timespec_t ts = {(unsigned)timeout_s, (int)((timeout_s - (unsigned)timeout_s) * 1e9)};
     return semaphore_timedwait(g_block_sem, ts) == KERN_SUCCESS;
 }
 
 void morns_time_source_signal_block(void) {
     pthread_once(&g_block_once, block_sem_create);
-    semaphore_signal(g_block_sem);
-}
-
-void morns_time_source_wake_block_waiter(void) {
-    if (atomic_load_explicit(&g_block_waiting, memory_order_acquire))
+    if (g_block_sem_ok)
         semaphore_signal(g_block_sem);
+    else
+        morns_sleeper_cancel(&g_block_fallback);
 }
 
 bool morns_time_source_fast(void) {
@@ -234,7 +249,7 @@ static void* driver(void* arg) {
         const uint64_t a = mach_absolute_time();
         morns_audio_loop_process(n);
         // #112: the clock scheduler waits on published blocks near a due event.
-        morns_time_source_wake_block_waiter();
+        morns_block_wake_waiter();
         const uint64_t b = mach_absolute_time();
         // jack_cpu_load: DSP time as a percent of the block period, smoothed.
         const float load = (float)(100.0 * (double)(b - a) / (double)period);
@@ -289,6 +304,9 @@ int morns_time_source_start(double duration_s, bool fast) {
         return -1;
     }
     g_running = true;
+    if (g_block_sem_kr != KERN_SUCCESS)
+        morns_log("audio: block semaphore not created (%d); block waits fall back to timed sleeps",
+                  (int)g_block_sem_kr);
     morns_log("audio start: wall=%.6f mode=%s", (double)tv.tv_sec + (double)tv.tv_usec * 1e-6,
               fast ? "fast" : "paced");
     return 0;

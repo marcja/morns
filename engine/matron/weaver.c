@@ -2711,6 +2711,7 @@ void w_handle_metro(const int idx, const int stage) {
     lua_pushinteger(lvm, idx + 1);   // convert to 1-based
     lua_pushinteger(lvm, stage + 1); // convert to 1-based
     l_report(lvm, l_docall(lvm, 2, 0));
+    metro_tick_handled(); // morns (#148): the --fast gate
 }
 
 // clock handlers

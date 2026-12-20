@@ -144,6 +144,7 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUN
     platform/time_source.c
     platform/wav_writer.cpp
     rt/audio_loop.cpp
+    rt/block_wake.c
     rt/input_hook.c
     rt/mixer_process.cpp)
   target_include_directories(morns-engine PRIVATE
@@ -157,10 +158,10 @@ if(MORNS_DEPS_BASE_FOUND AND MORNS_DEPS_CAIRO_FOUND AND MORNS_DEPS_GNUTOOLS_FOUN
     MORNS_REPO_DIR="${PROJECT_SOURCE_DIR}"
     MORNS_OVERLAY_LUA_DIR="${PROJECT_SOURCE_DIR}/overlay/lua")
   target_link_libraries(morns-engine PRIVATE morns::lua morns::lo morns::sndfile morns::cairo morns_home morns_crone)
-  # The audio loop (ticket #111), the input hook (#114) and the mixer call
-  # (#119) are RT code: clang
+  # The audio loop (ticket #111), the input hook (#114), the mixer call
+  # (#119) and the block-wait wake (#148) are RT code: clang
   # checks their nonblocking annotations transitively.
-  set_source_files_properties(rt/audio_loop.cpp rt/input_hook.c rt/mixer_process.cpp PROPERTIES
+  set_source_files_properties(rt/audio_loop.cpp rt/block_wake.c rt/input_hook.c rt/mixer_process.cpp PROPERTIES
     COMPILE_OPTIONS "-Wfunction-effects;-Werror=function-effects")
 else()
   morns_deps_skip(morns-engine)
