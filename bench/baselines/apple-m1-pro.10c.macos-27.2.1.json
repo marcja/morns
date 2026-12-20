@@ -38,13 +38,13 @@
       "provisional": true
     },
     "startup": {
-      "git": "7d97bd1",
+      "git": "901f0e8",
       "dirty": true,
-      "date": "2026-12-20T00:11:45Z",
+      "date": "2026-12-20T00:37:33Z",
       "loadavg": [
-        1.85,
-        2.5,
-        2.66
+        3.05,
+        3.43,
+        2.94
       ],
       "provisional": true
     }
@@ -282,9 +282,11 @@
     "rt.softcut6.max_pct": 7.484,
     "rt.softcut6.median_pct": 1.006,
     "rt.softcut6.p99_pct": 1.762,
-    "startup.bare.init.median_ms": 966.628,
-    "startup.bare.ready.median_ms": 80.982,
-    "startup.noengine.init.median_ms": 973.284,
-    "startup.noengine.ready.median_ms": 78.18
+    "startup.bare.init.median_ms": 997.545,
+    "startup.bare.load.median_ms": 27.038,
+    "startup.bare.ready.median_ms": 76.574,
+    "startup.noengine.init.median_ms": 988.163,
+    "startup.noengine.load.median_ms": 30.49,
+    "startup.noengine.ready.median_ms": 73.345
   }
 }

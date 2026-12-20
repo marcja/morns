@@ -4,15 +4,20 @@
 Usage: run [--spawns N] [--scenarios noengine,bare] [--keep DIR]
 
 Each scenario spawns `morns-engine --headless --root <tmp> --script <name>`
-N times (default 5) on a fresh temporary root, reads its stdout through a
-pipe, and times from just before the spawn to each marker line
-(engine/matron/main.c):
-  ready      "morns-engine: ready": matron's startup and post-startup are done
-             (before the boot animation's fade-out, hello.c)
-  init       "morns-engine: init done <script>": the boot animation has
-             faded out (about 0.85 s, upstream hello.c), the script has
-             loaded and its init() has returned
-With no --duration the engine exits right after init done.
+N times (default 5), each on a fresh temporary root (so every spawn finds no
+data folder, as a first load does; the OS file cache is warm after spawn 1),
+reads its stdout through a pipe, and times these marker lines:
+  ready      spawn to "morns-engine: ready" (engine/matron/main.c): matron's
+             startup and post-startup are done (before the boot animation's
+             fade-out, hello.c)
+  init       spawn to "morns-engine: init done <script>" (main.c): the boot
+             animation has faded out (about 0.85 s, upstream hello.c), the
+             script has loaded and its init() has returned
+  load       "# script load: <file>" (norns lua/core/script.lua) to init
+             done: script load to init() done (DESIGN 9.5), without the fade
+With no --duration the engine exits right after init done. A spawn that has
+not exited 60 s after it started ($MORNS_BENCH_SPAWN_TIMEOUT overrides) is
+killed and fails correctness.
 
 Scenarios:
   noengine   awake (pinned in tools/reference-norns/sources.lock, cached as
@@ -22,10 +27,11 @@ Scenarios:
 Printed as skipped (M2, scsynth and sclang): polyperc, own_engine and
 sclang_compile.
 
-Metrics (<scenario>.<marker>.median_ms): the median over the N spawns of the
-milliseconds from the spawn to the marker.
+Metrics (<scenario>.<ready|init|load>.median_ms): the median over the N
+spawns, in milliseconds.
 
-Correctness: every spawn exits 0 and prints ready, then init done naming the
+Correctness: every spawn exits 0 within the timeout and prints ready, then
+script load, then init done naming the
 script (bare: after its FIXTURE-INIT line). There is no golden: with no
 --duration the run ends before any screen or audio worth comparing.
 A scenario whose spawn fails prints no metrics for that run. --keep DIR keeps
@@ -44,6 +50,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -54,7 +61,8 @@ M2 = [("polyperc", "M2: needs scsynth (PolyPerc)"),
       ("sclang_compile", "M2: needs sclang (class-library compile)")]
 READY = "morns-engine: ready"
 INIT = "morns-engine: init done "
-SPAWN_TIMEOUT = 60  # seconds; hello.c gives startup about 12 s
+LOAD = "# script load: "
+SPAWN_TIMEOUT = float(os.environ.get("MORNS_BENCH_SPAWN_TIMEOUT", "60"))  # s; hello.c allows ~12 s
 
 
 def die(msg):
@@ -105,9 +113,9 @@ def setup_root(root, scenario, awake_src):
 
 
 def spawn(engine, root, name):
-    """(ready ms or None, init ms or None, failure or None, stdout, stderr)."""
+    """({marker: ms}, failure or None, stdout, stderr)."""
     err = tempfile.TemporaryFile(mode="w+")
-    lines, t = [], {}
+    lines = []  # (ms since the spawn, line)
     t0 = time.monotonic()
     try:
         p = subprocess.Popen([engine, "--headless", "--root", root, "--script", name],
@@ -115,38 +123,51 @@ def spawn(engine, root, name):
                              text=True, errors="replace")
     except OSError as e:
         die("cannot run %s: %s" % (engine, e))
-    try:
+
+    def reader():
         for line in p.stdout:
-            now = time.monotonic()
-            lines.append(line)
-            if line.startswith(READY) and line.rstrip("\n") == READY and "ready" not in t:
-                t["ready"] = (now - t0) * 1000.0
-            elif line.startswith(INIT) and "init" not in t:
-                t["init"] = (now - t0) * 1000.0
-                t["init_line"] = len(lines)
-        rc = p.wait(timeout=SPAWN_TIMEOUT)
-    except subprocess.TimeoutExpired:
+            lines.append(((time.monotonic() - t0) * 1000.0, line.rstrip("\n")))
+
+    th = threading.Thread(target=reader, daemon=True)
+    th.start()
+    th.join(SPAWN_TIMEOUT)
+    rc = None
+    if not th.is_alive():
+        try:
+            rc = p.wait(timeout=max(0.1, SPAWN_TIMEOUT - (time.monotonic() - t0)))
+        except subprocess.TimeoutExpired:
+            pass
+    if rc is None:
         p.kill()
         p.wait()
-        rc = None
+        th.join(5)
     err.seek(0)
     errtext = err.read()
     err.close()
-    out = "".join(lines)
+    out = "".join(l + "\n" for _, l in lines)
+    t, at = {}, {}
+    for i, (ms, l) in enumerate(lines):
+        for k, hit in (("ready", l == READY), ("load", l.startswith(LOAD)), ("init", l.startswith(INIT))):
+            if hit and k not in t:
+                t[k], at[k] = ms, i
     fail = None
-    if rc != 0:
-        fail = "exit %s" % ("timeout" if rc is None else rc)
-    elif "ready" not in t or "init" not in t:
-        fail = "no %s marker" % ("ready" if "ready" not in t else "init done")
-    elif t["ready"] > t["init"]:
-        fail = "init done before ready"
-    elif not lines[t["init_line"] - 1].rstrip("\n").endswith("/%s/%s.lua" % (name, name)):
-        fail = "init done names another script: " + lines[t["init_line"] - 1].strip()
-    elif name == "bare" and "FIXTURE-INIT\n" not in lines[:t["init_line"]]:
+    if rc is None:
+        fail = "killed after %g s timeout" % SPAWN_TIMEOUT
+    elif rc != 0:
+        fail = "exit %d" % rc
+    elif len(t) < 3:
+        fail = "no %s marker" % ", ".join(k for k in ("ready", "load", "init") if k not in t)
+    elif not at["ready"] < at["load"] < at["init"]:
+        fail = "markers out of order (want ready, script load, init done)"
+    elif not lines[at["init"]][1].endswith("/%s/%s.lua" % (name, name)):
+        fail = "init done names another script: " + lines[at["init"]][1]
+    elif name == "bare" and "FIXTURE-INIT" not in [l for _, l in lines[at["load"]:at["init"]]]:
         fail = "init() did not run (no FIXTURE-INIT)"
     if fail and errtext.strip():
         fail += " (stderr: %s)" % errtext.strip().splitlines()[-1][:200]
-    return t.get("ready"), t.get("init"), fail, out, errtext
+    if not fail:
+        t["load"] = t["init"] - t["load"]
+    return t, fail, out, errtext
 
 
 def main(argv):
@@ -181,11 +202,12 @@ def main(argv):
             if s == "noengine" and awake_src is None:
                 print(json.dumps({"skip": s, "detail": "awake source not cached and fetch failed"}))
                 continue
-            root = os.path.join(tmp, s)
-            name = setup_root(root, s, awake_src)
-            ready, init, fail = [], [], None
+            times, fail = {"ready": [], "init": [], "load": []}, None
             for k in range(spawns):
-                r, n, fail, out, errtext = spawn(engine, root, name)
+                root = os.path.join(tmp, s, str(k))
+                name = setup_root(root, s, awake_src)
+                t, fail, out, errtext = spawn(engine, root, name)
+                shutil.rmtree(root, ignore_errors=True)
                 if keep:
                     kd = os.path.join(keep, run_idx, s)
                     os.makedirs(kd, exist_ok=True)
@@ -194,14 +216,15 @@ def main(argv):
                             f.write(text)
                 if fail:
                     break
-                ready.append(r)
-                init.append(n)
+                for m in times:
+                    times[m].append(t[m])
             if fail:
                 failures.append("%s: %s" % (s, fail))
                 continue
             ran.append(s)
-            print(json.dumps({"metric": s + ".ready.median_ms", "value": round(statistics.median(ready), 3)}))
-            print(json.dumps({"metric": s + ".init.median_ms", "value": round(statistics.median(init), 3)}))
+            for m in ("ready", "init", "load"):
+                print(json.dumps({"metric": "%s.%s.median_ms" % (s, m),
+                                  "value": round(statistics.median(times[m]), 3)}))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     for s, why in M2:
@@ -209,7 +232,7 @@ def main(argv):
     if failures:
         detail = "startup: " + "; ".join(failures)
     else:
-        detail = "startup: %d scenario%s exit 0 with ready, then init done (%d spawns each)" % (
+        detail = "startup: %d scenario%s exit 0 with ready, script load, init done (%d spawns each)" % (
             len(ran), "" if len(ran) == 1 else "s", spawns)
     print(json.dumps({"correctness": not failures, "detail": detail}))
     return 0

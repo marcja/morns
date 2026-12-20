@@ -358,19 +358,21 @@ PY
   echo '{"suite_args": ["--spawns", "2", "--scenarios", "bare"]}' > "$tmp/startup.json"
   out=$(bench startup --target "$tmp/startup.json" --runs 2 2>&1); rc=$?
   [ $rc = 0 ] || err "startup exited $rc: $out"
-  for m in ready init; do
+  for m in ready init load; do
     printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH startup\\.bare\\.$m\\.median_ms = [0-9.e+-]+ +no target" || err "no startup.bare.$m line: $out"
   done
   for s in polyperc own_engine sclang_compile; do
     printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH startup\\.$s = SKIP +\\(M2: " || err "no startup.$s SKIP (M2) line: $out"
   done
   printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = startup: 1 scenarios? .* PASS$' || err "startup correctness line wrong: $out"
-  # Both markers count from the spawn: 0 < ready < init.
+  # ready and init count from the spawn: 0 < ready < init; load (script
+  # load to init done) is shorter than init.
   python3 -I - "$out" <<'PY' || err "startup medians out of order: $out"
 import re, sys
 v = {m: float(re.search(r"^BENCH startup\.bare\.%s\.median_ms = (\S+)" % m, sys.argv[1], re.M).group(1))
-     for m in ("ready", "init")}
+     for m in ("ready", "init", "load")}
 assert 0 < v["ready"] < v["init"] < 60000, v
+assert 0 < v["load"] < v["init"], v
 PY
   # An engine that prints "ready" and exits 1 before init: correctness FAIL
   # naming the scenario, and the init metric is missing.
@@ -381,6 +383,15 @@ PY
   [ $rc = 1 ] || err "startup with a failing engine exited $rc, want 1: $out"
   printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = startup: bare: .*exit.* FAIL$' || err "failing-engine correctness line wrong: $out"
   printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH startup\.bare\.init\.median_ms = missing ' || err "failing engine still reported init: $out"
+  # An engine that hangs after "ready": killed at the spawn timeout,
+  # correctness FAIL naming the scenario.
+  printf '#!/bin/sh\necho "morns-engine: ready"\nexec sleep 600\n' > "$tmp/hang-engine"
+  chmod +x "$tmp/hang-engine"
+  start=$(date +%s)
+  out=$(MORNS_BENCH_ENGINE="$tmp/hang-engine" MORNS_BENCH_SPAWN_TIMEOUT=2 bench startup --target "$tmp/startup-fail.json" --runs 1 2>&1); rc=$?
+  [ $rc = 1 ] || err "startup with a hung engine exited $rc, want 1: $out"
+  [ $(( $(date +%s) - start )) -lt 30 ] || err "hung engine not killed at the timeout"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = startup: bare: killed after 2 s timeout.* FAIL$' || err "hung-engine correctness line wrong: $out"
   unset MORNS_BENCH_ENGINE
 fi
 

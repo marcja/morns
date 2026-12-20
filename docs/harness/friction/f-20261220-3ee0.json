@@ -3,8 +3,8 @@
   "ticket": 128,
   "time": "2026-12-20T00:15:34Z",
   "kind": "hook-blocked",
-  "what": "mkdir -p <worktree>/out blocked by ticket-marker hook as touching out/tickets/",
+  "what": "mkdir -p <worktree>/out blocked by the ticket-marker hook (pre-bash)",
   "cost": "2m",
-  "cause": "pre-bash ticket-marker rule matches any command naming the out/ dir, not only out/tickets/",
-  "fix": "write scratch files (pr-128.md) to the session scratchpad; hook could match out/tickets only"
+  "cause": "the command named out/ itself, which the hook guards along with out/tickets/** (guard.py MARKER_PARENTS); the out dir did not exist in the fresh worktree",
+  "fix": "write scratch files (pr-128.md) to the session scratchpad, or create out/ through a just recipe"
 }
