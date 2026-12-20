@@ -1,0 +1,19 @@
+{
+  "ticket": 125,
+  "time": "2026-12-20T00:50:15Z",
+  "outcome": "pr-open",
+  "pr": 184,
+  "rework": 0,
+  "notes": "no-engine compat run (--jobs 4, load avg ~2.5 with other agents active): 92/106 pass, pass_rate 86.79 (all flagged 85.98, 92/107); 14 fail, 27 na. Hand review: bowering needs-hardware confirmed; clipper blank-screen is a morns bug (pre-capture redraw = norns.blank). Tickets #181 #182 #183.",
+  "extra": {
+    "pass": 92,
+    "denominator": 106,
+    "pass_rate": 86.79,
+    "pass_rate_all_flagged_counted": 85.98,
+    "tickets_filed": [
+      181,
+      182,
+      183
+    ]
+  }
+}
