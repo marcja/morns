@@ -1,0 +1,11 @@
+{
+  "id": "f-20261219-bf33",
+  "ticket": 114,
+  "time": "2026-12-19T10:51:49Z",
+  "kind": "wrong-assumption",
+  "what": "Upstream matron screen_events.c leaves its queue mutex zero-initialized, which is invalid on macOS (pthread_mutex_lock returns EINVAL, no lock taken)",
+  "cost": "~1 h (queue corruption, main thread spinning in event_loop)",
+  "cause": "A zeroed pthread mutex works on glibc but not on macOS; copied upstream files assumed it",
+  "fix": "Statically initialize mutexes and condition variables (PTHREAD_MUTEX_INITIALIZER etc.) in copied upstream files",
+  "notes": "PR #143 fixed the same bug in engine/matron/events.c (evq.lock); reported by the coordinator for screen_events.c."
+}

@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-c97c",
+  "ticket": 123,
+  "time": "2026-12-19T21:08:19Z",
+  "kind": "docs",
+  "what": "Ticket asserts audio.wav length = duration_frames +-64 and 'no stub: lines except clock sources', but audio.wav runs from audio-loop start (boot included, input-format.md) and every boot prints ~17 hardware stubs (battery, stat, osc, ssd1322, i2c, input_init, adc_rev, o_poll_start_*)",
+  "cost": "~10 min",
+  "cause": "ticket written before #111/#113 fixed WAV start and before boot stub set was known",
+  "fix": "test checks WAV frames after frame 0 = duration +-64, and stubs beyond a no-op script's boot baseline; amend the ticket notes"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-3103",
+  "ticket": 124,
+  "time": "2026-12-19T23:22:21Z",
+  "kind": "hook-blocked",
+  "what": "Looking for survey clones (tools/survey/repos) to take catalog.lock repo SHAs from: the worktree-isolation guard refused a git -C into the main checkout.",
+  "cost": "1m",
+  "cause": "The survey clones are not kept (tools/survey/repos is empty and gitignored), and the guard blocks git outside the worktree, so the survey's per-repo commits are lost.",
+  "fix": "Pinned each repo to its default branch's last commit before 2026-12-14 via gh api (just compat --write-lock). A future survey could record per-repo SHAs in scan.json."
+}

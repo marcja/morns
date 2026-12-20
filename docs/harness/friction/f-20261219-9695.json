@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-9695",
+  "ticket": 119,
+  "time": "2026-12-19T18:34:07Z",
+  "kind": "tooling",
+  "what": "manual morns-engine run with --root under the session scratchpad (no dust/ dirs) logged 'lua: attempt to call a nil value' at startup and never exited despite --duration 4 --fast (killed after >3 min)",
+  "cost": "~10 min",
+  "cause": "unknown; not investigated (outside #119). Same run under TMPDIR with dust/ dirs exits normally",
+  "fix": "follow-up: a bounded run should end even when startup Lua fails"
+}

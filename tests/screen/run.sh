@@ -247,9 +247,26 @@ fi
 "$bin" --headless --root "$tmp/root" --script "$here/fixtures/draw.lua" --out "$tmp/o5" --png-every 1.5 >/dev/null 2>&1
 [ $? = 2 ] || err "cli: --png-every 1.5 should exit 2"
 
-# 6. Reference norns (Docker): not implemented. tools/reference-norns/run.sh
-# loads only scripts installed in its image, so the fixture cannot run there.
-echo "NOT IMPLEMENTED screen_reference (reference-norns cannot run a fixture script; see #150)"
+# 6. Reference norns (Docker, #150): the fixture runs on reference norns via
+# run.sh --script-file; its screen must match the engine's within the #113
+# tolerance (per pixel within 1 of 16 levels, at most 0.5% of pixels further off).
+if [ "${MORNS_TEST_DOCKER:-0}" != 1 ]; then
+  echo "SKIP screen_reference (set MORNS_TEST_DOCKER=1; needs Docker)"
+else
+  ref="$tmp/ref.png"
+  if bash "$repo/tools/reference-norns/run.sh" --script-file "$here/fixtures/draw.lua" --screenshot "$ref" >"$tmp/ref.log" 2>&1 \
+    && [ -s "$ref" ]; then
+    if blank "$ref"; then
+      err "reference: the reference norns screen is blank"
+    elif python3 -I "$cmp" "$tmp/o1/screen-final.png" "$ref" --max-diff 1 --max-frac 0.005 >"$tmp/cmp.txt" 2>&1; then
+      pass "reference norns ($(cat "$tmp/cmp.txt"))"
+    else
+      err "reference: morns differs from reference norns: $(cat "$tmp/cmp.txt")"
+    fi
+  else
+    err "reference: run.sh failed: $(tail -5 "$tmp/ref.log")"
+  fi
+fi
 
 if [ $fail = 0 ]; then
   echo "screen: PASS"

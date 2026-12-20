@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-de6b",
+  "ticket": 118,
+  "time": "2026-12-19T10:57:35Z",
+  "kind": "tooling",
+  "what": "gh issue view 118 --comments printed nothing and exited 0 in the agent Bash (twice, also with 2>&1 | head); --json title,body,comments to a file worked",
+  "cost": "2m",
+  "cause": "gh's pager/TTY detection in the agent shell drops plain output (likely GH_PAGER or a shell wrapper)",
+  "fix": "coordinator prompts: use gh issue view N --json title,body,comments, or set GH_PAGER=cat"
+}

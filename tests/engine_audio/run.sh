@@ -137,7 +137,12 @@ else
   [ "$wf $wc $wr $wb" = "3 2 48000 32" ] || err "--duration 6: format '$wf $wc $wr $wb', want '3 2 48000 32' (float, stereo, 48 kHz, 32-bit)"
   [ "$wn" = 288000 ] || err "--duration 6: $wn frames, want 288000"
   [ "$wh" = 288000 ] || err "--duration 6: header says $wh frames, want 288000"
-  [ "$wp" = 0.0 ] || err "--duration 6: peak $wp, want silence"
+  # Silence: at most 1e-15 (-300 dBFS). The crone mixer's reverb, on by
+  # default (norns.state.mix.aux), adds Faust's 1e-20 anti-denormal offset to
+  # its delay lines, so an idle engine outputs about 6e-20 (-384 dBFS), not
+  # exact zero (#119).
+  python3 -I -c "import sys; sys.exit(0 if float('$wp') <= 1e-15 else 1)" ||
+    err "--duration 6: peak $wp, want silence (<= 1e-15, -300 dBFS)"
 fi
 # Paced: 6 sample-counter seconds take at least about 6 wall seconds.
 lt "$secs" 5.9 && err "--duration 6 (paced) took ${secs}s wall, want >= 6"

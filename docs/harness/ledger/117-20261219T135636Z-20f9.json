@@ -1,0 +1,10 @@
+{
+  "ticket": 117,
+  "time": "2026-12-19T13:56:36Z",
+  "outcome": "pr-open",
+  "pr": 162,
+  "friction": [
+    "f-20261219-d8e8"
+  ],
+  "notes": "Overlay basics: platform 7, is_morns, wifi/update/sleep inert, battery 100, reset/restart compat records, per-root system.state restored at startup_status"
+}

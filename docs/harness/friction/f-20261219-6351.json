@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-6351",
+  "ticket": 115,
+  "time": "2026-12-19T10:51:49Z",
+  "kind": "tooling",
+  "what": "Review agents left local branches behind (review-138-head, pr-145-review)",
+  "cost": "small",
+  "cause": "Review agents checked out branches in the shared checkout instead of a detached worktree",
+  "fix": "Briefs require git worktree add --detach for review checkouts"
+}

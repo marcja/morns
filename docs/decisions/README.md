@@ -37,8 +37,8 @@ Agents: read the records a ticket lists before starting. If a ticket needs a cho
 | [0030](0030-software-grid-128-only.md) | Software grid UI offers only the 128 layout (supersedes 0019 in part) | Accepted |
 | [0031](0031-gui-input-model.md) | GUI input: encoder keys, drag sensitivity, Option-click key latching, shortcut hints | Accepted |
 | [0032](0032-engine-restart-limit.md) | Engine supervisor stops after 3 consecutive failed restarts | Accepted |
-| [0033](0033-m1-wav-crone-mix-only.md) | M1 headless WAV holds only the crone and softcut mix; awake is silent until M2 | Proposed |
-| [0034](0034-m1-no-engine-compat-baseline.md) | M1 no-engine compat: a row for every repo, pass rate at least 50%, recorded as baseline | Proposed |
+| [0033](0033-m1-wav-crone-mix-only.md) | M1 headless WAV holds only the crone and softcut mix; awake is silent until M2 | Accepted |
+| [0034](0034-m1-no-engine-compat-baseline.md) | M1 no-engine compat: a row for every repo, pass rate at least 50%, recorded as baseline | Accepted |
 
 ## Template
 

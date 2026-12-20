@@ -103,6 +103,12 @@ enc event is delivered at the first 64-frame block boundary at or after its fram
   sample counter.
 - Without `--out`, no trace is written and `screen` events are skipped.
 
+`<out>/audio.wav` starts with the audio loop, so it includes the boot. Once `init()` has
+returned, the engine writes `<out>/run.json` (ticket #123): `{"init_frame":N,"sample_rate":48000}`.
+`init_frame` is the audio-loop frame that is frame 0 above (and of `--in-wav`). A run that
+lasts its full duration ends with `audio.wav` holding exactly `init_frame + duration_frames`
+frames. `png/<frame>.png` names count on the same audio-loop counter.
+
 ### Screen outputs (ticket #113)
 
 | Flag | Output | Contents |
@@ -124,7 +130,9 @@ meant to exercise the script needs a `--duration` well past the boot (tests use 
 `--inputs` it counts from init done, as above. `startup_status.ok` does not resume a saved script
 (`overlay/lua/core/startup.lua`). A run that ends before startup is ready (a signal, or a
 `--duration` shorter than the boot) does not load the script: exit 3, "script not run"
-(or 128 + the signal), and `screen-final.png` is the blank screen the boot animation ends on. At exit the
+(or 128 + the signal), and `screen-final.png` is the blank screen the boot animation ends on. A Lua error in
+`_startup` (core/startup.lua) also does not load the script: exit 1, "startup failed"
+(#165). At exit the
 screen thread draws everything queued before `screen-final.png` is written. `--fast` with
 `--png-every` prints a warning (see above).
 

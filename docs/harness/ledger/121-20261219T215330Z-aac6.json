@@ -1,0 +1,11 @@
+{
+  "ticket": 121,
+  "time": "2026-12-19T21:53:30Z",
+  "outcome": "pr-open",
+  "pr": 173,
+  "friction": [
+    "f-20261219-6992",
+    "f-20261219-d62a"
+  ],
+  "notes": "softcut file I/O + render + position, audio.file_info, system/VU/phase polls; softcut_io PASS (phase 9/2s, amp 20/2s, null exact); tests/softcut chirp: offset 48058 exact, upstream polarity inversion pinned"
+}

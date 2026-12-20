@@ -62,9 +62,10 @@ case $errout in *"unknown io type"*) err "(d) matronrc io type not registered: $
 [ -L "$tmp/ra/norns/resources" ] || err "(a) root setup did not link norns/resources"
 [ -f "$tmp/ra/norns/matronrc.lua" ] || err "(a) root setup did not copy norns/matronrc.lua"
 # Without --out nothing new appears in the root except norns/, dust/data/ and
-# what home_init adds (#115): dust/audio/tape/ and version.txt.
+# what home_init adds (#115): dust/audio/tape/ and version.txt, plus the
+# instance's system.state (#117).
 extra=$(tree "$tmp/ra" | /usr/bin/grep -vxF -f "$tmp/ra.before" | /usr/bin/grep -v -e '^\./norns' -e '^\./dust/data/' \
-  -e '^\./dust/audio/tape$' -e '^\./version\.txt$')
+  -e '^\./dust/audio/tape$' -e '^\./version\.txt$' -e '^\./system\.state$')
 [ -z "$extra" ] || err "(a) unexpected new paths in the root: $extra"
 
 # (b): a syntax error exits nonzero with the Lua error on stderr.
@@ -132,5 +133,67 @@ else
   python3 -c "import sys; sys.exit(0 if $elapsed >= 0.2 else 1)" ||
     err "--exit-after 0.2 exited after ${elapsed}s, want >= 0.2"
 fi
+
+# timed <name> <limit> <args...>: run the engine with a watchdog that kills
+# it after <limit> s; sets rc, out, errout and killed (1 if it was killed).
+timed() {
+  n=$1 limit=$2; shift 2
+  rm -f "$tmp/$n.killed"
+  "$bin" --headless "$@" >"$tmp/$n.out" 2>"$tmp/$n.err" </dev/null &
+  pid=$!
+  ( sleep "$limit"; kill -9 "$pid" 2>/dev/null && touch "$tmp/$n.killed" ) >/dev/null 2>&1 &
+  dog=$!
+  wait "$pid"; rc=$?
+  pkill -P "$dog" sleep 2>/dev/null; kill "$dog" 2>/dev/null; wait "$dog" 2>/dev/null
+  killed=0; [ -e "$tmp/$n.killed" ] && killed=1
+  out=$(cat "$tmp/$n.out"); errout=$(cat "$tmp/$n.err")
+}
+
+# #165: a bare --root (a new directory: home_init creates all of it) with
+# --fast --duration 4 exits 0 within 30 s wall time.
+timed bare 30 --root "$tmp/bare-new" --script "$fx/init_ok.lua" --duration 4 --fast --out "$tmp/obare"
+if [ "$killed" = 1 ]; then
+  err "(#165) bare --root --fast --duration 4 did not exit within 30 s"
+else
+  [ "$rc" = 0 ] || err "(#165) bare --root exit $rc, want 0; stderr: $(tail -5 "$tmp/bare.err")"
+fi
+
+# #165: a Lua error in _startup fails the run (exit 1, a clear error, the
+# script not loaded) within 30 s. Before _norns.start_audio() the boot
+# animation never starts, so startup could never become ready; after it the
+# overlay's startup_status handlers are not installed, so the upstream ok
+# would resume a saved script. The root's own norns/lua (kept by home_init)
+# is the vendored tree with a replaced core/startup.lua, as in friction
+# f-20261219-9695. mkstartup <root> <startup.lua body>.
+mkstartup() {
+  mkdir -p "$1/norns/lua/core"
+  for e in "$repo"/third_party/norns/lua/*; do
+    [ "$(basename "$e")" = core ] || ln -s "$e" "$1/norns/lua/"
+  done
+  for e in "$repo"/third_party/norns/lua/core/*; do
+    [ "$(basename "$e")" = startup.lua ] || ln -s "$e" "$1/norns/lua/core/"
+  done
+  printf '%s\n' "$2" >"$1/norns/lua/core/startup.lua"
+}
+# startup_fails <name> <label>: the assertions for a failed startup run.
+startup_fails() {
+  if [ "$killed" = 1 ]; then
+    err "(#165 $2) a failed startup with --duration 4 --fast did not exit within 30 s"
+    return
+  fi
+  [ "$rc" = 1 ] || err "(#165 $2) failed startup exit $rc, want 1; stderr: $(tail -3 "$tmp/$1.err")"
+  case $errout in *"startup failed"*) ;; *) err "(#165 $2) stderr lacks 'startup failed': $(tail -5 "$tmp/$1.err")" ;; esac
+  case $out in *FIXTURE-INIT*) err "(#165 $2) the script ran after a failed startup" ;; esac
+}
+mkstartup "$tmp/rf" 'local missing
+missing()'
+timed sf 30 --root "$tmp/rf" --script "$fx/init_ok.lua" --duration 4 --fast --out "$tmp/osf"
+startup_fails sf "error before start_audio"
+mkstartup "$tmp/rg" "dofile('$repo/third_party/norns/lua/core/startup.lua')
+error('FIXTURE-AFTER-START-AUDIO')"
+timed sg 30 --root "$tmp/rg" --script "$fx/init_ok.lua" --duration 4 --fast --out "$tmp/osg"
+startup_fails sg "error after start_audio"
+case $errout in *FIXTURE-AFTER-START-AUDIO*) ;; *) err "(#165 after start_audio) the Lua error is not on stderr" ;; esac
+case $out in *start_audio*) ;; *) err "(#165 after start_audio) start_audio() did not run first" ;; esac
 
 if [ $fail = 0 ]; then echo "engine_boot: PASS"; else exit 1; fi

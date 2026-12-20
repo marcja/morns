@@ -5,6 +5,7 @@
  */
 
 // standard
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,6 +59,7 @@
 #include "platform/home.h"
 #include "platform/inputs.h"
 #include "platform/path_translate.h"
+#include "platform/shell.h"
 #include "platform/time_source.h"
 
 // registered lua functions require the LVM state as a parameter.
@@ -653,9 +655,20 @@ void w_init(void) {
 
 // run startup code
 // audio backend should be running
-void w_startup(void) {
+// morns: returns the status of _startup (LUA_OK or the error), so main.c can
+// fail the run instead of waiting on a startup that went wrong (#165).
+int w_startup(void) {
     lua_getglobal(lvm, "_startup");
-    l_report(lvm, l_docall(lvm, 0, 0));
+    int status = l_docall(lvm, 0, 0);
+    l_report(lvm, status);
+    // morns (#117): norns' startup is done; overlay/lua/morns.lua applies the
+    // morns-wide overrides (norns.is_morns, battery, reset/restart, state).
+    w_run_code("local ok, err = xpcall(require, debug.traceback, 'morns')\n"
+               "if not ok then\n"
+               "  io.stderr:write('morns: overlay failed to load: ', tostring(err), '\\n')\n"
+               "  _morns.compat_log('overlay-load-failed', tostring(err))\n"
+               "end");
+    return status;
 }
 
 void w_post_startup(void) {
@@ -3551,6 +3564,41 @@ static void w_morns_init_home(void) {
     lua_setfield(lvm, -2, "norns_home");
 }
 
+// --- shell commands (ticket #116, platform/shell.h)
+
+// Pushes s (freed here), or nil and the error message.
+static int push_rewritten(lua_State* l, char* s) {
+    if (!s) {
+        lua_pushnil(l);
+        lua_pushstring(l, strerror(errno));
+        return 2;
+    }
+    lua_pushstring(l, s);
+    free(s);
+    return 1;
+}
+
+/***
+ * the command with its home paths rewritten, nothing logged
+ * @function _morns.shell_rewrite
+ * @tparam string cmd
+ * @treturn string|nil the rewritten command, or nil and a message (refused)
+ */
+static int _morns_shell_rewrite(lua_State* l) {
+    return push_rewritten(l, morns_shell_rewritten(luaL_checkstring(l, 1)));
+}
+
+/***
+ * log a shell command (compat "shell") and rewrite it, for io.popen and
+ * os.execute (overlay/lua/morns/shell.lua)
+ * @function _morns.shell_prepare
+ * @tparam string cmd
+ * @treturn string|nil the command to run, or nil and a message (refused)
+ */
+static int _morns_shell_prepare(lua_State* l) {
+    return push_rewritten(l, morns_shell_prepare(luaL_checkstring(l, 1)));
+}
+
 // --- script run (ticket #110)
 
 void w_morns_init(void) {
@@ -3562,6 +3610,10 @@ void w_morns_init(void) {
     lua_setfield(lvm, -2, "sample_time");
     lua_pushcfunction(lvm, _morns_mono_time);
     lua_setfield(lvm, -2, "mono_time");
+    lua_pushcfunction(lvm, _morns_shell_rewrite);
+    lua_setfield(lvm, -2, "shell_rewrite");
+    lua_pushcfunction(lvm, _morns_shell_prepare);
+    lua_setfield(lvm, -2, "shell_prepare");
     lua_setglobal(lvm, "_morns");
 }
 

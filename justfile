@@ -60,6 +60,13 @@ gen *args:
 fmt:
     bash scripts/fmt.sh
 
+# Run the compat harness (DESIGN §9.3): each catalog repo headless in its own scratch root,
+# writing out/compat/compat-report.json; exit 1 unless every repo has a row and pass_rate >= N.
+# e.g. just compat --set no-engine --min-pass 50 [--report <path>] [--repos a__b,c__d] [--jobs 4]
+[positional-arguments]
+compat *args:
+    python3 -I -B tools/compat-harness/compat.py "$@"
+
 # Rerun one test verbosely to out/logs/why-<test>.log and print the 40 most relevant lines.
 why test:
     #!/usr/bin/env bash

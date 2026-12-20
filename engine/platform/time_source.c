@@ -17,6 +17,7 @@
 #include <sys/time.h>
 #include <time.h>
 
+#include "crone/crone_softcut.h"
 #include "events.h"
 #include "jack_client.h"
 #include "platform/log.h"
@@ -361,8 +362,10 @@ double morns_mono_time(void) {
 
 // --- jack_client.h
 // The audio system is the time source above; main.c starts it after setup.
+// Softcut's buffers are paged in and wired here, before the first block.
 int jack_client_init(void) {
     jack_sample_rate = MORNS_AUDIO_RATE;
+    crone_softcut_init();
     return 0;
 }
 

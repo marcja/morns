@@ -3,15 +3,52 @@
   "chip": "Apple M1 Pro",
   "cores": 10,
   "os": "macos-27.2.1",
-  "loadavg": [
-    1.39,
-    2.66,
-    3.5
-  ],
-  "date": "2026-12-18T05:14:28Z",
-  "git": "2507d26",
-  "dirty": true,
-  "provisional": true,
+  "suites": {
+    "bridge": {
+      "git": "2507d26",
+      "dirty": true,
+      "date": "2026-12-18T05:14:28Z",
+      "loadavg": [
+        1.39,
+        2.66,
+        3.5
+      ],
+      "provisional": true
+    },
+    "lua": {
+      "git": "a3f8c76",
+      "dirty": true,
+      "date": "2026-12-19T23:28:57Z",
+      "loadavg": [
+        2.69,
+        2.5,
+        3.59
+      ],
+      "provisional": true
+    },
+    "rt": {
+      "git": "9b765ab",
+      "dirty": false,
+      "date": "2026-12-19T22:40:47Z",
+      "loadavg": [
+        2.99,
+        22.16,
+        24.77
+      ],
+      "provisional": true
+    },
+    "startup": {
+      "git": "901f0e8",
+      "dirty": true,
+      "date": "2026-12-20T00:37:33Z",
+      "loadavg": [
+        3.05,
+        3.43,
+        2.94
+      ],
+      "provisional": true
+    }
+  },
   "metrics": {
     "bridge.wake.mach_sem.h128.join.load.max_us": 49.791,
     "bridge.wake.mach_sem.h128.join.load.p50_us": 21.333,
@@ -222,6 +259,34 @@
     "bridge.xruns_per_10k.spin.h512.wi.idle": 0.0,
     "bridge.xruns_per_10k.spin.h64.join.idle": 0.0,
     "bridge.xruns_per_10k.spin.h64.nowi.idle": 0.0,
-    "bridge.xruns_per_10k.spin.h64.wi.idle": 0.0
+    "bridge.xruns_per_10k.spin.h64.wi.idle": 0.0,
+    "lua.awake.clock_sync_jitter.p99_ms": 1.319,
+    "lua.awake.dispatch.p99_ms": 0.909,
+    "lua.awake.redraw.p99_ms": 1.825,
+    "lua.grid_heavy.clock_sync_jitter.p99_ms": 1.306,
+    "lua.grid_heavy.dispatch.p99_ms": 0.567,
+    "lua.grid_heavy.redraw.p99_ms": 1.65,
+    "lua.softcut_heavy.clock_sync_jitter.p99_ms": 1.306,
+    "lua.softcut_heavy.dispatch.p99_ms": 0.596,
+    "lua.softcut_heavy.redraw.p99_ms": 2.135,
+    "rt.all.max_pct": 8.006,
+    "rt.all.median_pct": 1.338,
+    "rt.all.p99_pct": 2.197,
+    "rt.clock.overhead_ns": 125.0,
+    "rt.idle.max_pct": 2.981,
+    "rt.idle.median_pct": 0.178,
+    "rt.idle.p99_pct": 0.412,
+    "rt.mixfx.max_pct": 3.287,
+    "rt.mixfx.median_pct": 0.434,
+    "rt.mixfx.p99_pct": 0.922,
+    "rt.softcut6.max_pct": 7.484,
+    "rt.softcut6.median_pct": 1.006,
+    "rt.softcut6.p99_pct": 1.762,
+    "startup.bare.init.median_ms": 997.545,
+    "startup.bare.load.median_ms": 27.038,
+    "startup.bare.ready.median_ms": 76.574,
+    "startup.noengine.init.median_ms": 988.163,
+    "startup.noengine.load.median_ms": 30.49,
+    "startup.noengine.ready.median_ms": 73.345
   }
 }

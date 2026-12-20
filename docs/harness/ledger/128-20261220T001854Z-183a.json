@@ -1,0 +1,12 @@
+{
+  "ticket": 128,
+  "time": "2026-12-20T00:18:54Z",
+  "start": "2026-12-20T00:03:00Z",
+  "end": "2026-12-20T00:18:54Z",
+  "outcome": "pr-open",
+  "pr": 180,
+  "friction": [
+    "f-20261220-3ee0"
+  ],
+  "notes": "startup suite: spawn -> 'ready' and -> 'init done' via stdout pipe, 5 spawns/run; noengine (awake, M1 stub) + bare (engine_boot init_ok.lua); polyperc/own_engine/sclang_compile SKIP (M2). init target raised 1000->1500 (hello.c fade-out ~0.85 s between ready and init). Provisional baseline. BENCH startup.noengine.ready.median_ms=69.52 PASS; startup.noengine.init.median_ms=959.4 PASS; correctness PASS; RESULT PASS"
+}
