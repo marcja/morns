@@ -1,0 +1,4 @@
+// sched_yield() in a line comment
+/* pthread_yield_np(); in a
+   block comment, std::this_thread::yield() */
+void f() { __builtin_arm_yield(); }

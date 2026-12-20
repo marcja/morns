@@ -1,0 +1,11 @@
+{
+  "ticket": 160,
+  "time": "2026-12-20T02:45:45Z",
+  "outcome": "pr-open",
+  "pr": 161,
+  "rework": 1,
+  "friction": [
+    "f-20261220-29fd"
+  ],
+  "notes": "Rework per decision #167 (B): dropped the paced hold; scheduler posts due events in due-frame order and passes the due value (sync target beat, sleep deadline, next block for sleep(0)). Kept sleep(0)=next block. lua_clock fixtures bracket schedule calls per coroutine so values are asserted exactly; new stalled sleeps and due-order cases. lua_clock 10/10 locally."
+}

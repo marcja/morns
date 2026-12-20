@@ -33,6 +33,9 @@ struct morns_input_event {
     int x, y, z;     // grid
     int nbytes;      // midi: 1..3
     uint8_t data[3]; // midi
+    // Set by the delivery thread as it posts the event (#159); read by the handler.
+    int64_t post_frame;
+    uint64_t post_t;
 };
 
 struct morns_inputs {

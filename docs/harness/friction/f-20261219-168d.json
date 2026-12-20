@@ -1,0 +1,10 @@
+{
+  "id": "f-20261219-168d",
+  "ticket": 160,
+  "time": "2026-12-19T17:00:41Z",
+  "kind": "env",
+  "what": "Local lua_clock runs took 162-988 s and once failed metro32 (31 ticks) while the host Mac entered Maintenance Sleep repeatedly (pmset log 11:36-11:59)",
+  "cost": "about 40 min of reruns and tracing",
+  "cause": "The host sleeps while tests run; timing tests measure across the sleep",
+  "fix": "Keep the host awake during timing work (caffeinate), or have just check warn when pmset shows a sleep during the run"
+}
