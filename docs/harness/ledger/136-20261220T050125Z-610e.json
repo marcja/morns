@@ -1,0 +1,7 @@
+{
+  "ticket": 136,
+  "time": "2026-12-20T05:01:25Z",
+  "outcome": "pr-open",
+  "pr": 196,
+  "notes": "done_gate rejects bare '! cmd' done-when lines; owner path, Marc merges"
+}
