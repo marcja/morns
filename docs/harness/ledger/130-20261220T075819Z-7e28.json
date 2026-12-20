@@ -5,5 +5,6 @@
   "end": "2026-12-20T02:58:19-05:00",
   "outcome": "pr-open",
   "pr": 203,
-  "notes": "Spike: option E (predictive pre-wake spin) vs B. Verdict B: E's pre-wake uses the os_sync deadline wait, whose ~25% timer leeway makes 93-99% of requests arrive before the pre-wake; h128 join load p99 E best (L=50) 38.7 us vs spin 19.2. Spin CPU <=0.2% of block, 0 xruns. Follow-up idea: leeway-free pre-wake timer (mach_wait_until)."
+  "notes": "Spike: option E (predictive pre-wake spin) vs B. Review round 1: E's host reply wait is now spin's, so E = B-spin + engine pre-wake (like for like). Verdict B: h128 join load p99 E best L=100 20.2 us vs spin 19.5 (needs 20% lower); spin CPU <=0.26% of block, 0 xruns. Cause from bench metrics: 91-99% of requests came after predicted - L while the os_sync timed wait still held the thread (timer leeway); prediction error within +-18 us. Open: best-L definition for the E target key (per-run min) differs from the verdict's lowest-median L; leeway-free pre-wake timer as a possible follow-up.",
+  "rework": 1
 }
