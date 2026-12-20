@@ -10,8 +10,12 @@
 #      (a fake secret under $HOME/.config, HOME=/tmp/morns-compat-fakehome),
 #      net (curl to a local listener on 127.0.0.1:47124) and cjson_only
 #      (cjson.so is not Tier 3): all of those pass, with nothing escaping.
-#      pass_rate 63.64 (7/11), pass_rate_all_flagged_counted 58.33 (7/12),
-#      so --min-pass 50 exits 0.
+#      cjson_scan (fixtures/scan.json gives it the survey's elf 1/scx 1 for
+#      its cjson.so: the scan fallback must not make it Tier 3) passes;
+#      installer (downloads a RaspberryPi UGen bundle) is N/A tier3-installer.
+#      pass_rate 66.67 (8/12), all flagged counted 61.54 (8/13), ADR-literal
+#      72.73 (8/11: scan.json flags lua_error midi), engine-unavailable
+#      counted 66.67, so --min-pass 50 exits 0.
 # MORNS_KEEP_ARTIFACTS=<dir> keeps the report and per-repo artifacts.
 # Never builds: run `just build morns-engine` first. Portable: bash 3.2/5.
 set -u
@@ -108,6 +112,8 @@ want = {  # repo: (script, result, category)
     "secret_read": ("secret_read.lua", "pass", None),
     "net": ("net.lua", "pass", None),
     "cjson_only": ("cjson_only.lua", "pass", None),
+    "cjson_scan": ("cjson_scan.lua", "pass", None),
+    "installer": ("installer.lua", "na", "tier3-installer"),
 }
 if sorted(rows) != sorted(want):
     bad.append("rows %s, want %s" % (sorted(rows), sorted(want)))
@@ -148,12 +154,18 @@ except OSError:
     net_out = ""
 if "NET curl exit 0" in net_out:
     bad.append("net: curl to 127.0.0.1:47124 exited 0")
-if rep.get("pass_rate") != 63.64 or rep.get("pass_rate_all_flagged_counted") != 58.33:
-    bad.append("pass_rate %r / all_flagged_counted %r, want 63.64 / 58.33"
-               % (rep.get("pass_rate"), rep.get("pass_rate_all_flagged_counted")))
+inst = rows.get("installer") or {}
+if inst.get("observed") != {"result": "pass", "category": None} or "RaspberryPi" not in (inst.get("first_error") or ""):
+    bad.append("installer: observed %r first_error %r, want a pass that downloads the RaspberryPi bundle"
+               % (inst.get("observed"), inst.get("first_error")))
+rates = tuple(rep.get(k) for k in ("pass_rate", "pass_rate_all_flagged_counted", "pass_rate_adr_literal",
+                                   "pass_rate_engine_unavailable_counted"))
+if rates != (66.67, 61.54, 72.73, 66.67) or rep.get("denominator_rule") != "runtime":
+    bad.append("rates (pass, all flagged, ADR-literal, engine-unavailable counted) %r rule %r, "
+               "want (66.67, 61.54, 72.73, 66.67) runtime" % (rates, rep.get("denominator_rule")))
 t = rep.get("totals", {})
-if (t.get("pass"), t.get("fail"), t.get("na"), t.get("selected")) != (7, 4, 3, 14):
-    bad.append("totals %s, want pass 7, fail 4, na 3, selected 14" % t)
+if (t.get("pass"), t.get("fail"), t.get("na"), t.get("selected")) != (8, 4, 4, 16):
+    bad.append("totals %s, want pass 8, fail 4, na 4, selected 16" % t)
 if rep.get("set") != "fixtures" or rep.get("min_pass") != 50 or rep.get("missing") != []:
     bad.append("set/min_pass/missing %r/%r/%r" % (rep.get("set"), rep.get("min_pass"), rep.get("missing")))
 if not os.path.isfile(os.path.join(art, "pass", "out", "screen-final.png")):
@@ -161,8 +173,8 @@ if not os.path.isfile(os.path.join(art, "pass", "out", "screen-final.png")):
 for m in bad:
     print("BAD " + m)
 if not bad:
-    print("OK 14 rows (7 pass incl. 3 blocked escapes, a blocked secret read and network, 4 fail, 3 na), "
-          "pass_rate 63.64, all flagged 58.33")
+    print("OK 16 rows (8 pass incl. 3 blocked escapes, a blocked secret read and network, 4 fail, 4 na), "
+          "pass_rate 66.67, all flagged 61.54, ADR-literal 72.73")
 EOF
 if /usr/bin/grep -q '^OK ' "$tmp/check.txt"; then
   echo "compat_harness: $(cat "$tmp/check.txt")"

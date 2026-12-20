@@ -1,0 +1,10 @@
+{
+  "id": "f-20261220-d6cc",
+  "ticket": 125,
+  "time": "2026-12-20T02:22:48Z",
+  "kind": "command-failed",
+  "what": "CI just check on PR #184 (run 50567133363) failed lint_paths and fmt after the review changes",
+  "cost": "one CI cycle (~25 min), a stopped just done and a second full compat run",
+  "cause": "pushed harness changes without running just check locally; new regex and tests used the literal norns home path, and stylua reflowed the installer fixture",
+  "fix": "run just check before every push, even after a small follow-up commit"
+}

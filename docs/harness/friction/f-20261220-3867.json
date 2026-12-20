@@ -1,0 +1,10 @@
+{
+  "id": "f-20261220-3867",
+  "ticket": 125,
+  "time": "2026-12-20T01:06:45Z",
+  "kind": "command-failed",
+  "what": "CI just check on PR #184 (run 50561537024) failed: awake_headless 'E2 did not move the edit cursor from step 1 to 2 (row 32)'",
+  "cost": "one CI rerun (~25 min) and a restarted just done",
+  "cause": "timing flake in tests/awake_headless on the CI runner; the PR changes only a JSON baseline and a ledger file, and main is green at the same base",
+  "fix": "make awake_headless's E2 cursor assertion robust to input/redraw timing (or drive it with --fast) so CI does not flake"
+}
