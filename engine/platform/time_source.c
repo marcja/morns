@@ -126,6 +126,11 @@ bool morns_time_source_wait_block(double timeout_s) {
     return semaphore_timedwait(g_block_sem, ts) == KERN_SUCCESS;
 }
 
+void morns_time_source_signal_block(void) {
+    pthread_once(&g_block_once, block_sem_create);
+    semaphore_signal(g_block_sem);
+}
+
 void morns_time_source_wake_block_waiter(void) {
     if (atomic_load_explicit(&g_block_waiting, memory_order_acquire))
         semaphore_signal(g_block_sem);
