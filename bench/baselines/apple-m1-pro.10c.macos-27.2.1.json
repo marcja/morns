@@ -15,6 +15,17 @@
       ],
       "provisional": true
     },
+    "lua": {
+      "git": "a3f8c76",
+      "dirty": true,
+      "date": "2026-12-19T23:28:57Z",
+      "loadavg": [
+        2.69,
+        2.5,
+        3.59
+      ],
+      "provisional": true
+    },
     "rt": {
       "git": "9b765ab",
       "dirty": false,
@@ -238,6 +249,15 @@
     "bridge.xruns_per_10k.spin.h64.join.idle": 0.0,
     "bridge.xruns_per_10k.spin.h64.nowi.idle": 0.0,
     "bridge.xruns_per_10k.spin.h64.wi.idle": 0.0,
+    "lua.awake.clock_sync_jitter.p99_ms": 1.319,
+    "lua.awake.dispatch.p99_ms": 0.909,
+    "lua.awake.redraw.p99_ms": 1.825,
+    "lua.grid_heavy.clock_sync_jitter.p99_ms": 1.306,
+    "lua.grid_heavy.dispatch.p99_ms": 0.567,
+    "lua.grid_heavy.redraw.p99_ms": 1.65,
+    "lua.softcut_heavy.clock_sync_jitter.p99_ms": 1.306,
+    "lua.softcut_heavy.dispatch.p99_ms": 0.596,
+    "lua.softcut_heavy.redraw.p99_ms": 2.135,
     "rt.all.max_pct": 8.006,
     "rt.all.median_pct": 1.338,
     "rt.all.p99_pct": 2.197,

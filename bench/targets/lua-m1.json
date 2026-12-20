@@ -1,0 +1,15 @@
+{
+  "suite": "lua",
+  "suite_args": ["--wakes", "1000", "--bpm", "240"],
+  "metrics": {
+    "lua.awake.dispatch.p99_ms": {"op": "<=", "limit": 1.0, "regress_pct": 25},
+    "lua.awake.redraw.p99_ms": {"op": "<=", "limit": 2.0, "regress_pct": 25},
+    "lua.awake.clock_sync_jitter.p99_ms": {"op": "<=", "limit": 1.5, "regress_pct": 25},
+    "lua.softcut_heavy.dispatch.p99_ms": {"op": "<=", "limit": 1.0, "regress_pct": 25},
+    "lua.softcut_heavy.redraw.p99_ms": {"op": "<=", "limit": 2.0, "regress_pct": 25},
+    "lua.softcut_heavy.clock_sync_jitter.p99_ms": {"op": "<=", "limit": 1.5, "regress_pct": 25},
+    "lua.grid_heavy.dispatch.p99_ms": {"op": "<=", "limit": 1.0, "regress_pct": 25},
+    "lua.grid_heavy.redraw.p99_ms": {"op": "<=", "limit": 2.0, "regress_pct": 25},
+    "lua.grid_heavy.clock_sync_jitter.p99_ms": {"op": "<=", "limit": 1.5, "regress_pct": 25}
+  }
+}
