@@ -1,0 +1,10 @@
+{
+  "ticket": 130,
+  "time": "2026-12-20T07:58:19Z",
+  "start": "2026-12-20T02:24:00-05:00",
+  "end": "2026-12-20T02:58:19-05:00",
+  "outcome": "pr-open",
+  "pr": 203,
+  "notes": "Spike: option E (predictive pre-wake spin) vs B. Review round 1: E's host reply wait is now spin's, so E = B-spin + engine pre-wake (like for like). Verdict B: h128 join load p99 E best L=100 20.2 us vs spin 19.5 (needs 20% lower); spin CPU <=0.26% of block, 0 xruns. Cause from bench metrics: 91-99% of requests came after predicted - L while the os_sync timed wait still held the thread (timer leeway); prediction error within +-18 us. Open: best-L definition for the E target key (per-run min) differs from the verdict's lowest-median L; leeway-free pre-wake timer as a possible follow-up.",
+  "rework": 1
+}

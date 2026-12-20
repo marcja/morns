@@ -1,7 +1,8 @@
-// bridge-host: the host side of the bridge wake bench (tickets #71-#74).
+// bridge-host: the host side of the bridge wake bench (tickets #71-#74, #130).
 // Usage: bridge-host [--blocks N | --seconds S] [--min-timed T] [--host-block F[,F...]] [--rate HZ]
 //                    [--budget-pct P] [--warmup W] [--mechanism M[,M...]]
 //                    [--work-interval on|join|off[,...]] [--spin-us US]
+//                    [--prewake-us L[,L...]] [--prewake-spin-us S]
 //                    [--load-host-block F[,F...]]
 //                    [--stall-at SEQ --stall-ms MS]   (test hook: stall the engine once)
 //                    [--crash-at SEQ]                 (test hook: engine exits at SEQ)
@@ -27,26 +28,44 @@
 // os_workgroup_interval_start(request time, request time + budget) and _finish.
 // "join" (label join; the ADR 0028 configuration): it joins the interval and
 // never starts or finishes it. "off" (label nowi): a time-constraint thread only. Mechanisms
-// (engine/bridge/ wake.h): os_sync (default), mach_sem, spin; the spin bound is --spin-us (default
-// 50). Comma-separated lists run every (host block, mechanism, work interval) combination in turn,
-// each with a fresh region and engine. Work interval is innermost and alternates which setting goes
+// (engine/bridge/ wake.h): os_sync (default), mach_sem, spin, prewake; the spin bound is --spin-us
+// (default 50). prewake (option E, ticket #130): the engine predicts the next request (its last
+// request time + its wake period), wakes L before it (--prewake-us, a list: one scenario per L,
+// default 50), spins on the request word for at most S (--prewake-spin-us, default 200), then
+// blocks; the host's reply wait is spin's (--spin-us, then os_sync), so prewake is spin plus the
+// engine pre-wake. L and S must each be at most a quarter of the engine's wake period.
+// Comma-separated lists run every (host block, mechanism, work interval) combination in turn, each
+// with a fresh region and engine. Work interval is innermost and alternates which setting goes
 // first, so on/off pairs run back to back under the same conditions; the whole order rotates by
 // BENCH_RUN * n / 7 (bench.py's 7 runs spread over the list), so no scenario always runs first. CPU
 // load (--load-host-block, ticket #74, DESIGN §9.2): at each listed host block (which must also be
 // in --host-block), every (mechanism, work interval) scenario runs a second time, right after its
 // idle run, with the load generator on (load.h: one busy thread per performance core at default
-// priority plus a memory-bandwidth thread) from just before the host loop to
-// just after it.
-// Length per scenario: --blocks host calls (default 5000), or --seconds of
-// host time; warmup (--warmup, default 100) counts wakes. --min-timed T then
-// lengthens any scenario to at least T timed wakes after the warmup, so p99
-// is not just the max at big host blocks.
-// Prints `bench/bench.py` suite JSON lines, per scenario (S = <mechanism>.
-// h<F>.<wi|join|nowi>; L = idle, or load under CPU load):
+// priority plus a memory-bandwidth thread) from just before the host loop to just after it. Length
+// per scenario: --blocks host calls (default 5000), or --seconds of host time; warmup (--warmup,
+// default 100) counts wakes. --min-timed T then lengthens any scenario to at least T timed wakes
+// after the warmup, so p99 is not just the max at big host blocks. Prints `bench/bench.py` suite
+// JSON lines, per scenario (S = <mechanism>. h<F>.<wi|join|nowi>; L = idle, or load under CPU
+// load):
 //   {"metric": "wake.S.{p50,p99,max}_us", ...}               (idle)
 //   {"metric": "wake.S.load.{p50,p99,max}_us", ...}          (load)
 //   {"metric": "xruns_per_10k.S.L", ...}                     (per 10k wakes)
 //   {"metric": "wake.S[.load].{fallback,engine_fallback}_pct", ...} (spin only)
+// prewake scenarios carry their L: S = prewake.h<F>.<wi>.l<L>, with
+//   {"metric": "wake.S[.load].{early,hit,engine_fallback,spin}_pct", ...}
+// (per answered request: woken before the pre-wake, caught by the spin, blocked
+// after it; spin_pct = mean spin time per wake as a % of the engine's wake period),
+//   {"metric": "wake.S[.load].fallback_pct", ...} (the host reply wait, spin's)
+//   {"metric": "wake.S[.load].overslept_pct", ...} (% of answered requests that came
+//     after predicted - L while the timed wait still held the thread)
+//   {"metric": "wake.S[.load].pred_err_{p1,p99}_us", ...} (request time - predicted)
+//   {"metric": "wake.S[.load].timer_late_lb_{p50,p99}_us", ...} (how long past
+//     predicted - L the timed wait held the thread: exact when its timer ended it,
+//     a lower bound when the request came first; so the percentiles are lower bounds)
+// (the sample metrics only when there were samples; first 8192 per scenario),
+// and, after every scenario, per (F, wi, idle|load) over the swept L:
+//   {"metric": "wake.prewake.h<F>.<wi>[.load].p99_us", ...}     (the worst L's p99 in this run)
+//   {"metric": "xruns_per_10k.prewake.h<F>.<wi>.<idle|load>", ...} (the worst L's)
 // then one {"correctness": ..., "detail": ...} line, true only if every
 // scenario was correct. The detail lists each scenario when there is one, and
 // otherwise a summary plus every scenario that failed. fallback_pct: wakes
@@ -101,6 +120,8 @@ struct Options {
     std::vector<wake::Mechanism> mechanisms{wake::Mechanism::os_sync};
     std::vector<uint32_t> work_interval{morns::bench::kWiOn}; // WorkInterval values
     long spin_us = static_cast<long>(wake::kDefaultSpinNs / 1000);
+    std::vector<long> prewake_us{static_cast<long>(wake::kDefaultPrewakeLeadNs / 1000)}; // L
+    long prewake_spin_us = static_cast<long>(wake::kDefaultPrewakeSpinNs / 1000);        // S
     std::vector<long> load_frames; // host blocks that also run under CPU load
     long stall_at = 0, stall_ms = 0, crash_at = 0;
 };
@@ -111,10 +132,11 @@ struct Scenario {
     uint32_t wi = morns::bench::kWiOn; // WorkInterval
     bool load = false;                 // run with the CPU-load generator on
     wake::Mechanism mech = wake::Mechanism::os_sync;
-    long calls = 0;  // host calls
-    long every = 1;  // the host wakes the engine on every `every`-th call
-    long wakes = 0;  // calls that wake the engine
-    long warmup = 0; // wakes left out of the timing statistics
+    long lead_us = 0; // prewake: L
+    long calls = 0;   // host calls
+    long every = 1;   // the host wakes the engine on every `every`-th call
+    long wakes = 0;   // calls that wake the engine
+    long warmup = 0;  // wakes left out of the timing statistics
     uint32_t engine_blocks = 1;
     uint64_t period = 0, budget = 0; // host block period and reply budget, ticks
 };
@@ -194,7 +216,13 @@ Options parse(int argc, char** argv) {
             o.stall_ms = parse_long(v, "--stall-ms");
         else if (a == "--spin-us")
             o.spin_us = parse_long(v, "--spin-us");
-        else if (a == "--work-interval") {
+        else if (a == "--prewake-spin-us")
+            o.prewake_spin_us = parse_long(v, "--prewake-spin-us");
+        else if (a == "--prewake-us") {
+            o.prewake_us.clear();
+            for (const std::string& l : split(v))
+                o.prewake_us.push_back(parse_long(l.c_str(), a.c_str()));
+        } else if (a == "--work-interval") {
             o.work_interval.clear();
             for (const std::string& w : split(v)) {
                 if (w != "on" && w != "off" && w != "join") {
@@ -216,7 +244,7 @@ Options parse(int argc, char** argv) {
                 if (!wake::parse_mechanism(name.c_str(), &m)) {
                     std::fprintf(stderr,
                                  "bridge-host: unknown mechanism '%s' (have: os_sync, mach_sem, "
-                                 "spin)\n",
+                                 "spin, prewake)\n",
                                  name.c_str());
                     std::exit(2);
                 }
@@ -296,19 +324,39 @@ std::vector<Scenario> scenarios(const Options& o) {
                          o.spin_us, static_cast<unsigned long long>(period_ns / 1000));
             std::exit(2);
         }
+        // prewake: L and S each within a quarter of the engine's wake period.
+        const uint64_t engine_period_ns = period_ns * static_cast<uint64_t>(s.every);
+        const bool any_prewake = std::find(o.mechanisms.begin(), o.mechanisms.end(),
+                                           wake::Mechanism::prewake) != o.mechanisms.end();
+        if (any_prewake) {
+            long longest = o.prewake_spin_us;
+            for (long l : o.prewake_us)
+                longest = std::max(longest, l);
+            if (static_cast<uint64_t>(longest) * 1000 > engine_period_ns / 4) {
+                std::fprintf(stderr,
+                             "bridge-host: --prewake-us/--prewake-spin-us %ld is more than a "
+                             "quarter of the %llu us engine wake period\n",
+                             longest, static_cast<unsigned long long>(engine_period_ns / 1000));
+                std::exit(2);
+            }
+        }
         const bool with_load =
             std::find(o.load_frames.begin(), o.load_frames.end(), frames) != o.load_frames.end();
         for (wake::Mechanism m : o.mechanisms) {
-            const size_t nw = o.work_interval.size();
-            const bool reverse = pairs++ % 2 == 1; // alternate which setting runs first
-            for (size_t k = 0; k < nw; ++k) {
-                s.wi = o.work_interval[reverse ? nw - 1 - k : k];
-                s.mech = m;
-                s.load = false;
-                out.push_back(s);
-                if (with_load) {
-                    s.load = true;
+            const std::vector<long> no_lead{0};
+            for (long lead : m == wake::Mechanism::prewake ? o.prewake_us : no_lead) {
+                const size_t nw = o.work_interval.size();
+                const bool reverse = pairs++ % 2 == 1; // alternate which setting runs first
+                for (size_t k = 0; k < nw; ++k) {
+                    s.wi = o.work_interval[reverse ? nw - 1 - k : k];
+                    s.mech = m;
+                    s.lead_us = lead;
+                    s.load = false;
                     out.push_back(s);
+                    if (with_load) {
+                        s.load = true;
+                        out.push_back(s);
+                    }
                 }
             }
         }
@@ -334,14 +382,27 @@ double percentile_us(const std::vector<uint64_t>& sorted_ticks, double q) {
     return static_cast<double>(wake::ticks_to_ns(sorted_ticks[rank - 1])) / 1000.0;
 }
 
+// Nearest-rank percentile of sorted values (not empty).
+double sample_percentile(const std::vector<double>& sorted, double q) {
+    size_t rank = static_cast<size_t>(q * static_cast<double>(sorted.size()) + 0.999999);
+    rank = std::clamp<size_t>(rank, 1, sorted.size());
+    return sorted[rank - 1];
+}
+
 // Totals over the scenarios, for the correctness summary.
 struct Totals {
     long scenarios = 0, correct = 0, wakes = 0, late = 0, skipped = 0;
 };
 
+// One scenario's p99 and xrun rate, for the prewake best/worst-of-L lines.
+struct Outcome {
+    double p99_us = 0, xruns_per_10k = 0;
+};
+
 // One scenario's run: prints its metric lines, returns whether it was correct
 // and puts its correctness detail in `line`.
-bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals& totals) {
+bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals& totals,
+             Outcome& outcome) {
     const wake::Mechanism mech = sc.mech;
     const uint64_t period = sc.period;
     const uint64_t budget = sc.budget;
@@ -377,6 +438,8 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
     r->crash_at = static_cast<uint32_t>(o.crash_at);
     r->mechanism = static_cast<uint32_t>(mech);
     r->spin_ticks = wake::ns_to_ticks(static_cast<uint64_t>(o.spin_us) * 1000);
+    r->lead_ticks = wake::ns_to_ticks(static_cast<uint64_t>(sc.lead_us) * 1000);
+    r->prewake_spin_ticks = wake::ns_to_ticks(static_cast<uint64_t>(o.prewake_spin_us) * 1000);
     wake::Channel req{mech, &r->request, 0, r->spin_ticks};
     wake::Channel rep{mech, &r->reply, 0, r->spin_ticks};
     if (mech == wake::Mechanism::mach_sem) {
@@ -563,18 +626,21 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
     if (sorted.empty())
         sorted.push_back(0);
     std::sort(sorted.begin(), sorted.end());
-    char base[48], scen[64];
-    std::snprintf(base, sizeof base, "%s.h%ld.%s", wake::mechanism_name(mech), sc.frames,
-                  wi_label(sc.wi));
+    char base[64], scen[80];
+    char lead[24] = "";
+    if (mech == wake::Mechanism::prewake)
+        std::snprintf(lead, sizeof lead, ".l%ld", sc.lead_us);
+    std::snprintf(base, sizeof base, "%s.h%ld.%s%s", wake::mechanism_name(mech), sc.frames,
+                  wi_label(sc.wi), lead);
     std::snprintf(scen, sizeof scen, "wake.%s%s", base, sc.load ? ".load" : "");
     std::printf("{\"metric\": \"%s.p50_us\", \"value\": %.3f}\n", scen,
                 percentile_us(sorted, 0.50));
-    std::printf("{\"metric\": \"%s.p99_us\", \"value\": %.3f}\n", scen,
-                percentile_us(sorted, 0.99));
+    outcome.p99_us = percentile_us(sorted, 0.99);
+    outcome.xruns_per_10k = 10000.0 * static_cast<double>(late) / static_cast<double>(sc.wakes);
+    std::printf("{\"metric\": \"%s.p99_us\", \"value\": %.3f}\n", scen, outcome.p99_us);
     std::printf("{\"metric\": \"%s.max_us\", \"value\": %.3f}\n", scen, percentile_us(sorted, 1.0));
     std::printf("{\"metric\": \"xruns_per_10k.%s.%s\", \"value\": %.3f}\n", base,
-                sc.load ? "load" : "idle",
-                10000.0 * static_cast<double>(late) / static_cast<double>(sc.wakes));
+                sc.load ? "load" : "idle", outcome.xruns_per_10k);
     if (mech == wake::Mechanism::spin) {
         const long engine_fallbacks = r->fallbacks.load();
         std::printf("{\"metric\": \"%s.fallback_pct\", \"value\": %.3f}\n", scen,
@@ -585,6 +651,57 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
                     answered > 0 ? 100.0 * static_cast<double>(engine_fallbacks) /
                                        static_cast<double>(answered)
                                  : 0.0);
+    }
+    if (mech == wake::Mechanism::prewake) {
+        // Per answered request; the engine's counts include warmup.
+        const double n = answered > 0 ? static_cast<double>(answered) : 1.0;
+        const double spin_ns = static_cast<double>(wake::ticks_to_ns(r->prewake_spin_sum.load()));
+        const double engine_period_ns =
+            static_cast<double>(wake::ticks_to_ns(period * static_cast<uint64_t>(sc.every)));
+        std::printf("{\"metric\": \"%s.early_pct\", \"value\": %.3f}\n", scen,
+                    100.0 * r->prewake_early.load() / n);
+        std::printf("{\"metric\": \"%s.hit_pct\", \"value\": %.3f}\n", scen,
+                    100.0 * r->prewake_hits.load() / n);
+        std::printf("{\"metric\": \"%s.engine_fallback_pct\", \"value\": %.3f}\n", scen,
+                    100.0 * r->fallbacks.load() / n);
+        std::printf("{\"metric\": \"%s.spin_pct\", \"value\": %.3f}\n", scen,
+                    100.0 * spin_ns / n / engine_period_ns);
+        // The host's reply wait is spin's: how often it outlasted the spin.
+        std::printf("{\"metric\": \"%s.fallback_pct\", \"value\": %.3f}\n", scen,
+                    done > from
+                        ? 100.0 * static_cast<double>(fallbacks) / static_cast<double>(done - from)
+                        : 0.0);
+        // The cause metrics (ticket #130 review): prediction error and how
+        // long the timed wait held the thread past predicted - L.
+        std::printf("{\"metric\": \"%s.overslept_pct\", \"value\": %.3f}\n", scen,
+                    100.0 * r->prewake_overslept.load() / n);
+        const uint32_t np = std::min(r->pred_err_n.load(), morns::bench::kMaxPrewakeSamples);
+        if (np > 0) {
+            std::vector<double> e(np);
+            for (uint32_t i = 0; i < np; ++i) {
+                const int64_t t = r->pred_err[i];
+                const double us =
+                    static_cast<double>(wake::ticks_to_ns(static_cast<uint64_t>(t < 0 ? -t : t))) /
+                    1000.0;
+                e[i] = t < 0 ? -us : us;
+            }
+            std::sort(e.begin(), e.end());
+            std::printf("{\"metric\": \"%s.pred_err_p1_us\", \"value\": %.3f}\n", scen,
+                        sample_percentile(e, 0.01));
+            std::printf("{\"metric\": \"%s.pred_err_p99_us\", \"value\": %.3f}\n", scen,
+                        sample_percentile(e, 0.99));
+        }
+        const uint32_t nl = std::min(r->late_lb_n.load(), morns::bench::kMaxPrewakeSamples);
+        if (nl > 0) {
+            std::vector<double> l(nl);
+            for (uint32_t i = 0; i < nl; ++i)
+                l[i] = static_cast<double>(wake::ticks_to_ns(r->late_lb[i])) / 1000.0;
+            std::sort(l.begin(), l.end());
+            std::printf("{\"metric\": \"%s.timer_late_lb_p50_us\", \"value\": %.3f}\n", scen,
+                        sample_percentile(l, 0.50));
+            std::printf("{\"metric\": \"%s.timer_late_lb_p99_us\", \"value\": %.3f}\n", scen,
+                        sample_percentile(l, 0.99));
+        }
     }
     char wi_desc[64];
     if (sc.wi == morns::bench::kWiOff)
@@ -634,13 +751,35 @@ int main(int argc, char** argv) {
     const size_t n = all.size();
     const size_t run = run_env ? static_cast<size_t>(std::strtoul(run_env, nullptr, 10)) : 0;
     const size_t shift = (run * n / 7) % n; // bench.py's 7 runs start spread over the list
+    std::vector<Outcome> outcomes(n);
     for (size_t i = 0; i < n; ++i) {
         std::string line;
-        const bool ok = run_one(o, all[(i + shift) % n], line, totals);
+        const size_t k = (i + shift) % n;
+        const bool ok = run_one(o, all[k], line, totals, outcomes[k]);
         correct = ok && correct;
         only = line;
         if (!ok)
             failures += (failures.empty() ? "" : "; ") + line;
+    }
+    // prewake over the swept L, per (host block, work interval, idle|load): the
+    // worst L's p99 and xruns (ticket #130's target keys; conservative: the
+    // target holds only if every L meets it in that run).
+    for (size_t i = 0; i < n; ++i) {
+        const Scenario& a = all[i];
+        if (a.mech != wake::Mechanism::prewake || a.lead_us != o.prewake_us.front())
+            continue;
+        Outcome agg = outcomes[i];
+        for (size_t j = 0; j < n; ++j) {
+            const Scenario& b = all[j];
+            if (b.mech == a.mech && b.frames == a.frames && b.wi == a.wi && b.load == a.load) {
+                agg.p99_us = std::max(agg.p99_us, outcomes[j].p99_us);
+                agg.xruns_per_10k = std::max(agg.xruns_per_10k, outcomes[j].xruns_per_10k);
+            }
+        }
+        std::printf("{\"metric\": \"wake.prewake.h%ld.%s%s.p99_us\", \"value\": %.3f}\n", a.frames,
+                    wi_label(a.wi), a.load ? ".load" : "", agg.p99_us);
+        std::printf("{\"metric\": \"xruns_per_10k.prewake.h%ld.%s.%s\", \"value\": %.3f}\n",
+                    a.frames, wi_label(a.wi), a.load ? "load" : "idle", agg.xruns_per_10k);
     }
     std::string detail = only;
     if (n > 1) {

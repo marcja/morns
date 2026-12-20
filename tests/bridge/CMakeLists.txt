@@ -31,8 +31,9 @@ if(APPLE)
     TIMEOUT 5)
 
   # Ticket #72: the same smoke, stall and crash checks for the Mach semaphore
-  # (ports handed to the engine at spawn) and the bounded spin.
-  foreach(mech mach_sem spin)
+  # (ports handed to the engine at spawn) and the bounded spin; ticket #130: and
+  # the predictive pre-wake spin (option E).
+  foreach(mech mach_sem spin prewake)
     add_test(NAME bridge_bench_smoke_${mech}
       COMMAND bridge-host --mechanism ${mech} --blocks 100 --warmup 10 --rate 4800)
     set_tests_properties(bridge_bench_smoke_${mech} PROPERTIES
@@ -71,6 +72,28 @@ if(APPLE)
   set_tests_properties(bridge_bench_spin_too_long PROPERTIES
     LABELS bridge
     PASS_REGULAR_EXPRESSION "more than a quarter"
+    TIMEOUT 10)
+
+  # Ticket #130 (option E): one prewake scenario per L, each with its phase
+  # counts, spin time, host reply fallbacks and cause metrics, then the worst-of-L p99 and xruns lines
+  # that bench/targets/bridge-m1.json gates on. Function only: lateness is
+  # not checked (a loaded runner may be late), correctness is.
+  add_test(NAME bridge_bench_prewake
+    COMMAND bridge-host --mechanism prewake --prewake-us 25,100 --prewake-spin-us 200
+            --host-block 128 --work-interval join --load-host-block 128 --blocks 60 --warmup 4)
+  set_tests_properties(bridge_bench_prewake PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "wake\\.prewake\\.h128\\.join\\.l25\\.p99_us.*wake\\.prewake\\.h128\\.join\\.l25\\.hit_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.spin_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.fallback_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.overslept_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.pred_err_p99_us.*wake\\.prewake\\.h128\\.join\\.l100\\.load\\.p99_us.*\"wake\\.prewake\\.h128\\.join\\.p99_us.*\"xruns_per_10k\\.prewake\\.h128\\.join\\.load\".*\"correctness\": true, \"detail\": \"4 of 4 scenarios correct"
+    FAIL_REGULAR_EXPRESSION "\"correctness\": false"
+    TIMEOUT 60)
+
+  # L or S over a quarter of the engine's wake period is rejected (128 frames at
+  # 48 kHz is 2666 us; the limit is 666 us).
+  add_test(NAME bridge_bench_prewake_too_long
+    COMMAND bridge-host --mechanism prewake --prewake-us 700 --blocks 10)
+  set_tests_properties(bridge_bench_prewake_too_long PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "more than a quarter of the 2666 us engine wake period"
     TIMEOUT 10)
 
   # Unknown mechanisms (e.g. POSIX named semaphores, ruled out in DESIGN 5.2) are rejected.
@@ -182,3 +205,20 @@ if(APPLE)
     WILL_FAIL TRUE
     TIMEOUT 10)
 endif()
+
+# Ticket #130: the E-vs-B verdict (bench/suites/bridge/verdict.py) on fixture
+# results files: E wins on p99, gain and spin; B stays when E's spin costs over
+# 5% of the block or its p99 is less than 20% lower.
+foreach(case "e-wins;BRIDGE E-vs-B: E \\(h128 join load: E best L=50 vs B best spin: p99 15.0 vs 25.2 us, 40% lower"
+              "b-spin-cost;BRIDGE E-vs-B: B \\(.*spin 7.50% of the block, over 5%\\)"
+              "b-not-faster;BRIDGE E-vs-B: B \\(.*p99 24.0 vs 25.2 us, 5% lower, needs >= 20% lower\\)")
+  list(GET case 0 name)
+  list(GET case 1 expect)
+  add_test(NAME bridge_verdict_${name}
+    COMMAND python3 -B ${CMAKE_SOURCE_DIR}/bench/suites/bridge/verdict.py
+            ${CMAKE_CURRENT_SOURCE_DIR}/verdict/${name}.json)
+  set_tests_properties(bridge_verdict_${name} PROPERTIES
+    LABELS bridge
+    PASS_REGULAR_EXPRESSION "${expect}"
+    TIMEOUT 10)
+endforeach()

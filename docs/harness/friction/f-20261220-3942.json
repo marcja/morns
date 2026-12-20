@@ -1,0 +1,10 @@
+{
+  "id": "f-20261220-3942",
+  "ticket": 130,
+  "time": "2026-12-20T10:06:27Z",
+  "kind": "tooling",
+  "what": "CI just check failed on tests/awake_headless (no grid refresh in the press's block, frame 96000) at 69195a3, a bridge-only change; it passed at facc3eb and locally",
+  "cost": "one CI rerun, about 15 min",
+  "cause": "timing flake in awake_headless on the shared macOS runner, unrelated to the diff",
+  "fix": "make awake_headless robust to runner load, or retry it once in CI"
+}

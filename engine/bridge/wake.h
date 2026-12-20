@@ -92,16 +92,31 @@ WaitResult wait_while_equal_until(std::atomic<uint32_t>* word, uint32_t expected
 //              tests/bridge); if an OS release turned it off, WFE would sleep
 //              until the line is written.
 //
+//   prewake  : option E (ADR 0028 follow-up, ticket #130). The waiter predicts
+//              when the next request comes (the caller passes it to
+//              wait_prewake: last request + host block period), blocks with the
+//              flagged os_sync wait until predicted - lead_ticks (L), spins as
+//              `spin` does for at most spin_ticks (S), then falls back to the
+//              flagged os_sync wait until the deadline. notify() makes the wake
+//              syscall only while the waiter flags `sleeping` (as for spin).
+//              Through wait_until (no prediction: the host's reply wait) it is
+//              exactly spin's wait, so prewake = spin plus the engine pre-wake.
+//              Same caveats as spin for S against the budget.
+//
 // Pitfall for every mechanism: pass the value you already know as `expected`.
 // `while (w != n) wait_until(c, w.load(), ...)` loses wakes: if the new value
 // lands between the two loads, the wait sleeps for a change that never comes.
 // Write `while (w != n) wait_until(c, n - 1, ...)` (or the value you last saw).
-enum class Mechanism : uint32_t { os_sync = 0, mach_sem = 1, spin = 2 };
+enum class Mechanism : uint32_t { os_sync = 0, mach_sem = 1, spin = 2, prewake = 3 };
 
 // Default hard bound on the spin before the blocking fallback.
 constexpr uint64_t kDefaultSpinNs = 50'000;
 
-// "os_sync", "mach_sem", "spin" (or "?" for an out-of-range value).
+// prewake defaults (ticket #130): S, and L of the swept {25, 50, 100} us.
+constexpr uint64_t kDefaultPrewakeSpinNs = 200'000;
+constexpr uint64_t kDefaultPrewakeLeadNs = 50'000;
+
+// "os_sync", "mach_sem", "spin", "prewake" (or "?" for an out-of-range value).
 const char* mechanism_name(Mechanism m) noexcept;
 // Parse a name from mechanism_name(); false (and *out untouched) if unknown.
 bool parse_mechanism(const char* name, Mechanism* out) noexcept;
@@ -109,7 +124,7 @@ bool parse_mechanism(const char* name, Mechanism* out) noexcept;
 // The shared-memory half of one direction of a wake channel.
 struct SharedChannel {
     alignas(128) std::atomic<uint32_t> word{0}; // the sequence word (own cache line)
-    std::atomic<uint32_t> sleeping{0};          // spin, mach_sem: 1 while the waiter blocks
+    std::atomic<uint32_t> sleeping{0}; // spin, mach_sem, prewake: 1 while the waiter blocks
 };
 // wait_spin reads `word` with an exclusive load through a plain uint32_t*.
 static_assert(sizeof(std::atomic<uint32_t>) == sizeof(uint32_t) &&
@@ -121,7 +136,8 @@ struct Channel {
     Mechanism mechanism = Mechanism::os_sync;
     SharedChannel* shared = nullptr;
     semaphore_t sem = 0;     // mach_sem: this process's name for the semaphore
-    uint64_t spin_ticks = 0; // spin: hard bound on the spin, mach ticks
+    uint64_t spin_ticks = 0; // spin, prewake: hard bound on the spin (S), mach ticks
+    uint64_t lead_ticks = 0; // prewake: wake this long before the predicted request (L)
 };
 
 // Wake the waiter on `c` (call after storing the new word). 0, or -1 on error.
@@ -135,6 +151,28 @@ int notify(const Channel& c) noexcept [[clang::nonblocking]];
 WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_ticks,
                       bool* fell_back = nullptr, int* error_code = nullptr) noexcept
     [[clang::blocking]];
+
+// What one wait_prewake did (ticket #130). At most one of early, hit,
+// fell_back is set: early if the word changed during the timed wait before the
+// pre-wake, hit if during the spin (or just as it ended), fell_back if the wait
+// blocked after the spin. None is set when there was no prediction, when the
+// deadline passed before the spin, or when the spin ran to the deadline.
+struct PrewakeStats {
+    uint64_t spin_start = 0; // mach ticks when the spin began (0: no spin)
+    uint64_t spin_ticks = 0; // time spent spinning (bounded by c.spin_ticks)
+    bool early = false;      // the word changed during the timed wait, before the pre-wake
+    bool hit = false;        // the word changed during the spin
+    bool fell_back = false;  // the spin ran out and the wait blocked again
+};
+
+// Option E on a prewake channel: block until predicted_ticks - c.lead_ticks
+// (or the deadline), spin for at most c.spin_ticks, then block until the
+// deadline. predicted_ticks == 0 means no prediction (no spin). *stats (if
+// given) is reset and filled in. RT call sites suppress -Wfunction-effects
+// locally, as for wait_until.
+WaitResult wait_prewake(const Channel& c, uint32_t expected, uint64_t predicted_ticks,
+                        uint64_t deadline_ticks, PrewakeStats* stats = nullptr,
+                        int* error_code = nullptr) noexcept [[clang::blocking]];
 
 // Mach semaphores (mach_sem). Create one owned by this task (count 0); 0 or -1.
 int create_semaphore(semaphore_t* out) noexcept;

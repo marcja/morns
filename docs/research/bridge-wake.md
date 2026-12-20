@@ -160,3 +160,106 @@ The other options in #90 were not taken:
   off the critical path, at a small CPU cost per block.
 - Bracket only real DSP work with the interval, once scsynth runs.
 - Load from real-time threads, not default-priority ones.
+
+## Option E, the predictive pre-wake spin, against B (M1, ticket #130)
+
+Measured 2026-12-20 on the same machine (Apple M1 Pro, macOS 27.2.1, Debug build) at commit decb2f5,
+with the ticket's done-when, run once with `caffeinate -i` on each command:
+`just test bridge && just bench bridge --target bench/targets/bridge-m1.json`. The 1-minute load average
+was 2.01 at the start and 3.17 at the end (other sessions were open), so these are not quiet-machine numbers.
+7 runs; each value is the median, with [min–max] over the runs. The verdict and the first table are
+the output of `bench/suites/bridge/verdict.py bench/results/decb2f5-apple-m1-pro.10c.macos-27.2.1.json`.
+The other numbers are metrics from the same results file.
+
+**E as built** (`wait_prewake` in `engine/bridge/wake.h`, `--mechanism prewake` in `bench/bridge/`):
+- **Engine request wait.** The engine predicts the next request as its last request time plus its
+  wake period. It sleeps in B's timed wait until predicted − L. That is the os_sync deadline wait,
+  flagged so that the host's notify still wakes it. It then spins on the request word for at most
+  S = 200 µs, and blocks again.
+- **Host reply wait.** This is spin's wait: a 50 µs spin, then os_sync. So E is the B `spin`
+  configuration plus the engine pre-wake, and the `wake` metric (the host's round trip) compares like
+  with like. In an earlier run (PR #203 before review), E's reply wait was plain os_sync, which credited
+  spin's host-side spin to "B".
+- **Sweep.** L ∈ {25, 50, 100} µs; host blocks 32, 64, 128 and 512; join only; h128 also under the
+  bench's `--load`.
+
+**What B means here.** ADR 0028 names os_sync as B's mechanism, with mach_sem as the fallback. The ticket's
+criterion compares E against B's *best* mechanism of the three (os_sync, mach_sem, spin) run join-only.
+Here that is spin, the strictest comparison.
+
+**BRIDGE E-vs-B: B (h128 join load: E best L=100 vs B best spin: p99 20.2 vs 19.5 us, 3% higher, needs >= 20% lower)**
+
+The criterion (ticket #130) has three conditions. At h128 + join under load, E's best L (lowest median p99) must:
+- give a p99 at least 20% below B's best mechanism;
+- spin for at most 5% of the block period per block;
+- add no xruns.
+
+E met the CPU and xrun conditions, but its p99 equals spin's, which it is built on. So B stays, and no ADR is added.
+
+| h128 join load | p99 µs, median [min–max] | spin % of block | xruns/10k, sum of runs |
+|---|---|---|---|
+| B os_sync | 37.5 [31–43] | - | 0 |
+| B mach_sem | 27.5 [25–32] | - | 0 |
+| B spin | 19.5 [19–21] | - | 0 |
+| E L=25 | 23.5 [22–30] | 0.008 | 0 |
+| E L=50 | 21.3 [18–22] | 0.068 | 0 |
+| E L=100 | 20.2 [19–22] | 0.262 | 0 |
+
+**Idle at h128 (join), p99 µs:**
+- B: os_sync 73.0 [55–102], mach_sem 43.0 [42–65], spin 49.9 [42–70].
+- E: L=25 44.2 [42–72], L=50 51.2 [44–53], L=100 49.4 [46–72].
+
+**Other host blocks, against spin.** The best L in each run, median over runs (`wake.prewake.h<F>.join.p99_us`
+before it was redefined below): h32 36.8 vs 37.7, h64 36.2 vs 37.2, h512 91.6 vs 111.8 µs.
+
+**Targets.** All five targets in `bridge-m1.json` held. Four passed, and `bridge.wake.os_sync.h128.join.p99_us`
+was NOISY: its median was 73.0, but one run of seven was over 100. `bridge.xruns_per_10k.prewake.h128.join.load`
+was 0, and all 30 scenarios (33,000 wakes) had 0 xruns.
+
+**How the E target keys are defined.** The two E target keys name no L. bridge-host emits the *worst* L's
+value in each run, for both the p99 and the xruns, and bench.py takes the median over runs. This is
+conservative: the target holds only if every swept L meets it in that run. It is separate from the
+verdict's "best L", which is the L with the lowest median. In the 7-run done-when above,
+`bridge.wake.prewake.h128.join.p99_us` was still the best L in each run (44.2). After the key was
+redefined as the worst L, a confirmation run at 826255e gave 50.9 µs, PASS against ≤ 100, with xruns
+0, PASS:
+`just test bridge && just bench bridge --target bench/targets/bridge-m1.json --runs 1`.
+
+**Why the pre-wake adds nothing: the timed wait still holds the thread when the request comes.**
+The bench counts, per answered request, which phase saw it:
+- `early_pct`: the request came during the timed wait.
+- `hit_pct`: the spin caught it.
+- `engine_fallback_pct`: it came after the spin.
+- `overslept_pct`: early, *and* the request came after predicted − L. The pre-wake was due, but the
+  timed wait still held the thread.
+
+| h128 join | overslept % | hit % | engine fallback % | pred. error p1 / p99 µs | timer lateness, lower bound, p50 / p99 µs |
+|---|---|---|---|---|---|
+| L=25 idle | 99.4 | 0.4 | 0 | −15.3 / 15.0 | 25.0 / 40.0 |
+| L=50 idle | 99.1 | 0.8 | 0 | −16.5 / 16.8 | 49.9 / 66.3 |
+| L=100 idle | 98.6 | 1.3 | 0 | −17.3 / 18.0 | 99.9 / 118.0 |
+| L=25 load | 99.5 | 0.4 | 0 | −3.0 / 3.1 | 25.0 / 28.1 |
+| L=50 load | 92.1 | 7.8 | 0 | −3.2 / 3.1 | 49.8 / 53.0 |
+| L=100 load | 91.3 | 8.6 | 0 | −2.8 / 2.7 | 99.8 / 102.7 |
+
+- **Prediction error** (`pred_err_{p1,p99}_us`: request time − predicted) is within ±18 µs, smaller than
+  every L. The prediction is not the problem.
+- **The timed wait is the problem.** In 91–99% of wakes the request came after predicted − L while the
+  timed wait still held the thread. So E is the plain flagged os_sync wake almost every time, and its
+  spin rarely runs.
+- **Timer lateness** (`timer_late_lb_{p50,p99}_us`) is how long past predicted − L the timed wait held the
+  thread. It is exact when the timer ended the wait, and only a lower bound when the request came first,
+  which is almost always. So these percentiles sit near L and say only that the timer was later than
+  the request.
+- **Size of the lateness (side check).** A throwaway program, not a repo command, showed how late it
+  really is. On a time-constraint thread with nobody waking it, an os_sync deadline wait of 2.5 ms
+  returned 635 µs late at p50 over 500 waits, about a quarter of the timeout (timer leeway).
+  `mach_wait_until` was 11 µs late over the same 2.5 ms.
+
+**What this leaves open.** The timer rules out E as specified; the idea itself is untested. A pre-wake on
+a timer without leeway is a different design, and it needs a new ticket if it is to be measured. One
+example is `mach_wait_until` to predicted − L, then the spin. Until predicted − L, that design cannot be
+woken by a request that comes early.
+
+B's ranking under load here differs from the M0 table above: spin (19.5 µs) beat mach_sem (27.5) and
+os_sync (37.5). Only `join` ran, and the ambient load was different.

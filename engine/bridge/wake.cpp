@@ -42,6 +42,21 @@ uint64_t ns_to_ticks(uint64_t ns) noexcept [[clang::nonblocking]] {
                                  g_timebase.numer);
 }
 
+namespace {
+
+// mach_absolute_time reads the commpage clock (no syscall) but is not
+// annotated; this wrapper lets nonblocking code such as spin_until call it.
+uint64_t now_ticks() noexcept [[clang::nonblocking]] {
+    uint64_t t;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wfunction-effects"
+    t = mach_absolute_time();
+#pragma clang diagnostic pop
+    return t;
+}
+
+} // namespace
+
 int wake_one(std::atomic<uint32_t>* word) noexcept [[clang::nonblocking]] {
     // A kernel call that wakes a waiter; it never blocks the caller.
     int rc;
@@ -95,12 +110,15 @@ const char* mechanism_name(Mechanism m) noexcept {
         return "mach_sem";
     case Mechanism::spin:
         return "spin";
+    case Mechanism::prewake:
+        return "prewake";
     }
     return "?";
 }
 
 bool parse_mechanism(const char* name, Mechanism* out) noexcept {
-    for (Mechanism m : {Mechanism::os_sync, Mechanism::mach_sem, Mechanism::spin}) {
+    for (Mechanism m :
+         {Mechanism::os_sync, Mechanism::mach_sem, Mechanism::spin, Mechanism::prewake}) {
         if (std::strcmp(name, mechanism_name(m)) == 0) {
             *out = m;
             return true;
@@ -129,6 +147,7 @@ int notify(const Channel& c) noexcept [[clang::nonblocking]] {
         return kr == KERN_SUCCESS ? 0 : -1;
     }
     case Mechanism::spin:
+    case Mechanism::prewake:
         // Pairs with the fence in wait_until: either the waiter sees our new word
         // before it blocks, or we see its `sleeping` flag and make the syscall.
         std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -183,58 +202,75 @@ WaitResult wait_mach_sem(const Channel& c, uint32_t expected, uint64_t deadline_
     return r;
 }
 
+// Spin on the word until it differs from `expected` or `spin_end` passes;
+// true if it changed. On arm64 the exclusive load arms the monitor, so WFE
+// sleeps until the line is written (or the next event-stream tick, well under a
+// microsecond on M-series: measured mean 10 ns, max 0.2 us with no writer); the
+// bound is re-checked after every WFE, so the loop ends by spin_end.
+bool spin_until(const SharedChannel* sh, uint32_t expected, uint64_t spin_end) noexcept
+    [[clang::nonblocking]] {
+    auto* raw = reinterpret_cast<const volatile uint32_t*>(&sh->word);
+    for (;;) {
+#if defined(__aarch64__)
+        uint32_t v = __builtin_arm_ldaex(raw);
+        if (v != expected) {
+            __builtin_arm_clrex();
+            return true;
+        }
+        __builtin_arm_wfe();
+#else
+        if (*raw != expected)
+            return true;
+        __builtin_ia32_pause();
+#endif
+        if (now_ticks() >= spin_end)
+            break;
+    }
+#if defined(__aarch64__)
+    __builtin_arm_clrex();
+#endif
+    return false;
+}
+
+// The flagged os_sync wait (spin's fallback, prewake's two blocking phases):
+// flag `sleeping`, re-check, block until `until`, unflag. *blocked (if given)
+// is set when the word was still unchanged after flagging.
+WaitResult wait_flagged(const Channel& c, uint32_t expected, uint64_t until, bool* blocked,
+                        int* error_code) noexcept [[clang::blocking]] {
+    c.shared->sleeping.store(1, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with notify()
+    if (c.shared->word.load(std::memory_order_relaxed) != expected) {
+        // Changed before we blocked: notify() may have skipped the syscall.
+        c.shared->sleeping.store(0, std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        return WaitResult::changed;
+    }
+    if (blocked)
+        *blocked = true;
+    WaitResult r = wait_while_equal_until(&c.shared->word, expected, until);
+    if (r == WaitResult::error && error_code)
+        *error_code = errno;
+    c.shared->sleeping.store(0, std::memory_order_relaxed);
+    return r;
+}
+
 WaitResult wait_spin(const Channel& c, uint32_t expected, uint64_t deadline_ticks, bool* fell_back,
                      int* error_code) noexcept [[clang::blocking]] {
-    // Spin phase, hard-bounded by min(now + spin_ticks, deadline). On arm64 the
-    // exclusive load arms the monitor, so WFE sleeps until the line is written
-    // (or the next event-stream tick, well under a microsecond on M-series:
-    // measured mean 10 ns, max 0.2 µs with no writer); the bound is re-checked
-    // after every WFE.
+    // Spin phase, hard-bounded by min(now + spin_ticks, deadline).
     const uint64_t start = mach_absolute_time();
     if (start >= deadline_ticks) // already past the deadline: never spin past it
         return c.shared->word.load(std::memory_order_acquire) != expected ? WaitResult::changed
                                                                           : WaitResult::timed_out;
     const uint64_t spin_end =
         deadline_ticks - start > c.spin_ticks ? start + c.spin_ticks : deadline_ticks;
-    auto* raw = reinterpret_cast<volatile uint32_t*>(&c.shared->word);
-    for (;;) {
-#if defined(__aarch64__)
-        uint32_t v = __builtin_arm_ldaex(raw);
-        if (v != expected) {
-            __builtin_arm_clrex();
-            return WaitResult::changed;
-        }
-        __builtin_arm_wfe();
-#else
-        if (*raw != expected)
-            return WaitResult::changed;
-        __builtin_ia32_pause();
-#endif
-        if (mach_absolute_time() >= spin_end)
-            break;
-    }
-#if defined(__aarch64__)
-    __builtin_arm_clrex();
-#endif
+    if (spin_until(c.shared, expected, spin_end))
+        return WaitResult::changed;
     if (spin_end >= deadline_ticks) // spun to the deadline: no fallback needed
         return c.shared->word.load(std::memory_order_acquire) != expected ? WaitResult::changed
                                                                           : WaitResult::timed_out;
-    // Fallback: flag that we block, then block on the word with os_sync.
-    c.shared->sleeping.store(1, std::memory_order_relaxed);
-    std::atomic_thread_fence(std::memory_order_seq_cst); // pairs with notify()
-    if (c.shared->word.load(std::memory_order_relaxed) != expected) {
-        // Changed just as the spin ended: not counted as a fallback.
-        c.shared->sleeping.store(0, std::memory_order_relaxed);
-        std::atomic_thread_fence(std::memory_order_acquire);
-        return WaitResult::changed;
-    }
-    if (fell_back)
-        *fell_back = true;
-    WaitResult r = wait_while_equal_until(&c.shared->word, expected, deadline_ticks);
-    if (r == WaitResult::error && error_code)
-        *error_code = errno;
-    c.shared->sleeping.store(0, std::memory_order_relaxed);
-    return r;
+    // Fallback: flag that we block, then block on the word with os_sync. A
+    // change just as the spin ended is not counted as a fallback.
+    return wait_flagged(c, expected, deadline_ticks, fell_back, error_code);
 }
 
 } // namespace
@@ -254,8 +290,60 @@ WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_tic
         return wait_mach_sem(c, expected, deadline_ticks, error_code);
     case Mechanism::spin:
         return wait_spin(c, expected, deadline_ticks, fell_back, error_code);
+    case Mechanism::prewake: // no prediction (the host's reply wait): spin's wait
+        return wait_spin(c, expected, deadline_ticks, fell_back, error_code);
     }
     return WaitResult::error;
+}
+
+// Option E (ticket #130). Three phases, each bounded by the deadline:
+//   1. flagged os_sync wait until wake_at = predicted - L ("early" if it ends changed);
+//   2. spin for at most S from when it starts ("hit" if it ends changed);
+//   3. flagged os_sync wait until the deadline ("fell_back").
+// A wake_at already past (late prediction) starts the spin at once.
+WaitResult wait_prewake(const Channel& c, uint32_t expected, uint64_t predicted_ticks,
+                        uint64_t deadline_ticks, PrewakeStats* stats, int* error_code) noexcept
+    [[clang::blocking]] {
+    PrewakeStats local;
+    PrewakeStats& st = stats ? *stats : local;
+    st = PrewakeStats{};
+    if (predicted_ticks == 0)
+        return wait_flagged(c, expected, deadline_ticks, nullptr, error_code);
+    const uint64_t wake_at = predicted_ticks > c.lead_ticks ? predicted_ticks - c.lead_ticks : 0;
+    // Phase 1: sleep until the pre-wake.
+    if (mach_absolute_time() < wake_at) {
+        const uint64_t until = wake_at < deadline_ticks ? wake_at : deadline_ticks;
+        WaitResult r = wait_flagged(c, expected, until, nullptr, error_code);
+        if (r == WaitResult::changed) {
+            st.early = true;
+            return r;
+        }
+        if (r == WaitResult::error)
+            return r;
+    }
+    // Phase 2: the bounded spin.
+    const uint64_t start = mach_absolute_time();
+    if (start >= deadline_ticks)
+        return c.shared->word.load(std::memory_order_acquire) != expected ? WaitResult::changed
+                                                                          : WaitResult::timed_out;
+    const uint64_t spin_end =
+        deadline_ticks - start > c.spin_ticks ? start + c.spin_ticks : deadline_ticks;
+    st.spin_start = start;
+    const bool changed = spin_until(c.shared, expected, spin_end);
+    st.spin_ticks = mach_absolute_time() - start;
+    if (changed) {
+        st.hit = true;
+        return WaitResult::changed;
+    }
+    if (spin_end >= deadline_ticks) // spun to the deadline: no fallback needed
+        return c.shared->word.load(std::memory_order_acquire) != expected ? WaitResult::changed
+                                                                          : WaitResult::timed_out;
+    // Phase 3: the blocking fallback. A change just as the spin ended counts as a hit.
+    bool blocked = false;
+    WaitResult r = wait_flagged(c, expected, deadline_ticks, &blocked, error_code);
+    st.fell_back = blocked;
+    st.hit = !blocked && r == WaitResult::changed;
+    return r;
 }
 
 int create_semaphore(semaphore_t* out) noexcept {
