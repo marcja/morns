@@ -13,9 +13,10 @@
 
 namespace morns::bench {
 
-constexpr uint32_t kMagic = 0x6d726e62; // "mrnb"
-constexpr int kEngineBlock = 64;        // engine frames per block (ADR 0005)
-constexpr int kMaxEngineBlocks = 16;    // per wake: host blocks up to 1024 frames
+constexpr uint32_t kMagic = 0x6d726e62;       // "mrnb"
+constexpr int kEngineBlock = 64;              // engine frames per block (ADR 0005)
+constexpr int kMaxEngineBlocks = 16;          // per wake: host blocks up to 1024 frames
+constexpr uint32_t kMaxPrewakeSamples = 8192; // prewake cause samples kept per scenario
 
 enum EngineState : uint32_t { kBooting = 0, kReady = 1, kFailed = 2 };
 
@@ -58,11 +59,21 @@ struct Region {
     std::atomic<uint32_t> joined;          // engine: 1 once it has joined its work interval
     // prewake (ticket #130), per answered request: which phase saw it
     // (fallbacks above counts the blocking fallback), and the total spin time.
-    std::atomic<uint32_t> prewake_early;    // during the timed wait, before the pre-wake
-    std::atomic<uint32_t> prewake_hits;     // during the spin
-    std::atomic<uint64_t> prewake_spin_sum; // ticks spent spinning, every wait
-    std::atomic<uint64_t> prewake_late_sum; // ticks the spin began past predicted - L, after a
-    std::atomic<uint32_t> prewake_late_n;   // timed wait (the timer's lateness), and how many
+    std::atomic<uint32_t> prewake_early;     // during the timed wait, before the pre-wake
+    std::atomic<uint32_t> prewake_hits;      // during the spin
+    std::atomic<uint64_t> prewake_spin_sum;  // ticks spent spinning, every wait
+    std::atomic<uint32_t> prewake_overslept; // early, but the request came after predicted - L
+    // Cause samples (ticket #130 review), the first kMaxPrewakeSamples of each;
+    // the engine writes, the host reads after the engine has exited.
+    // pred_err: request time - predicted, per answered request with a prediction.
+    // late_lb: how long past predicted - L the timed wait still held the thread,
+    // per wait that slept toward the pre-wake: exact when the timer ended it
+    // (spin start - (predicted - L)), a lower bound when the request came first
+    // (request time - (predicted - L)).
+    std::atomic<uint32_t> pred_err_n;
+    std::atomic<uint32_t> late_lb_n;
+    int64_t pred_err[kMaxPrewakeSamples];
+    uint64_t late_lb[kMaxPrewakeSamples];
     alignas(128) float out[2][kMaxEngineBlocks * kEngineBlock]; // stub output, 2 channels
 };
 

@@ -56,6 +56,23 @@ void run_stub_blocks(Region* r, uint32_t blocks, float& phase) {
     }
 }
 
+// prewake cause samples (common.h): fixed arrays in the region, first N kept.
+void record_pred_err(Region* r, int64_t ticks) {
+    const uint32_t i = r->pred_err_n.load(std::memory_order_relaxed);
+    if (i < morns::bench::kMaxPrewakeSamples) {
+        r->pred_err[i] = ticks;
+        r->pred_err_n.store(i + 1, std::memory_order_relaxed);
+    }
+}
+
+void record_late(Region* r, uint64_t ticks) {
+    const uint32_t i = r->late_lb_n.load(std::memory_order_relaxed);
+    if (i < morns::bench::kMaxPrewakeSamples) {
+        r->late_lb[i] = ticks;
+        r->late_lb_n.store(i + 1, std::memory_order_relaxed);
+    }
+}
+
 void fail(Region* r, const char* msg) {
     r->state.store(morns::bench::kFailed, std::memory_order_release);
     wake::wake_one(&r->state);
@@ -145,16 +162,16 @@ int main(int argc, char** argv) {
         const uint64_t until = mach_absolute_time() + wake::ns_to_ticks(20'000'000);
         wake::WaitResult w;
         wake::PrewakeStats pst;
+        uint64_t used_prediction = 0, wake_at = 0;
+        bool slept = false; // the timed wait slept toward the pre-wake
         if (prewake) {
-            const uint64_t entered = mach_absolute_time();
+            used_prediction = predicted;
+            wake_at = predicted > req.lead_ticks ? predicted - req.lead_ticks : 0;
+            slept = predicted != 0 && mach_absolute_time() < wake_at;
             w = wake::wait_prewake(req, last, predicted, until, &pst, &err);
             r->prewake_spin_sum.fetch_add(pst.spin_ticks, std::memory_order_relaxed);
-            const uint64_t wake_at = predicted - req.lead_ticks;
-            if (predicted != 0 && pst.spin_start != 0 && entered < wake_at) {
-                // The timed wait slept until the pre-wake: how late did it end?
-                r->prewake_late_sum.fetch_add(pst.spin_start - wake_at, std::memory_order_relaxed);
-                r->prewake_late_n.fetch_add(1, std::memory_order_relaxed);
-            }
+            if (slept && pst.spin_start != 0) // the timer ended the timed wait: exact
+                record_late(r, pst.spin_start - wake_at);
             fell_back = pst.fell_back;
             predicted = 0; // a timed-out wait does not predict the next one
         } else {
@@ -183,7 +200,16 @@ int main(int argc, char** argv) {
                 r->prewake_early.fetch_add(1, std::memory_order_relaxed);
             if (pst.hit)
                 r->prewake_hits.fetch_add(1, std::memory_order_relaxed);
-            predicted = r->request_time.load(std::memory_order_relaxed) + r->period_ticks;
+            const uint64_t req_time = r->request_time.load(std::memory_order_relaxed);
+            if (used_prediction != 0)
+                record_pred_err(r, static_cast<int64_t>(req_time - used_prediction));
+            if (slept && pst.early && req_time >= wake_at) {
+                // The request came after the pre-wake was due, and the timed
+                // wait still held the thread: a lower bound on its lateness.
+                r->prewake_overslept.fetch_add(1, std::memory_order_relaxed);
+                record_late(r, req_time - wake_at);
+            }
+            predicted = req_time + r->period_ticks;
         }
         if (seq - last > 1) // superseded while we were late: an xrun, not a protocol error
             r->skipped.fetch_add(seq - last - 1, std::memory_order_relaxed);

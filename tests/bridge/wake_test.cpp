@@ -204,9 +204,10 @@ TEST_CASE("every mechanism times out after its budget when nobody signals", "[br
         uint64_t elapsed = ns_since(t0);
         REQUIRE(elapsed >= budget_ns);
         REQUIRE(elapsed < 2'000'000'000);
-        // Only the spin mechanism has a fallback; past its bound it must take it.
-        // (prewake through wait_until has no prediction: a plain flagged wait.)
-        REQUIRE(fell_back == (m == Mechanism::spin));
+        // Only spin has a fallback; past its bound it must take it. prewake
+        // through wait_until (no prediction: the host's reply wait) is spin's
+        // wait (#130 review), so it falls back too.
+        REQUIRE(fell_back == (m == Mechanism::spin || m == Mechanism::prewake));
         REQUIRE(s->ping.sleeping.load() == 0);
         free_channels(ping, pong);
     }

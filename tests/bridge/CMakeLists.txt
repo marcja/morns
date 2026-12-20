@@ -75,7 +75,7 @@ if(APPLE)
     TIMEOUT 10)
 
   # Ticket #130 (option E): one prewake scenario per L, each with its phase
-  # counts and spin time, then the best-of-L p99 and worst-of-L xruns lines
+  # counts, spin time, host reply fallbacks and cause metrics, then the best-of-L p99 and worst-of-L xruns lines
   # that bench/targets/bridge-m1.json gates on. Function only: lateness is
   # not checked (a loaded runner may be late), correctness is.
   add_test(NAME bridge_bench_prewake
@@ -83,7 +83,7 @@ if(APPLE)
             --host-block 128 --work-interval join --load-host-block 128 --blocks 60 --warmup 4)
   set_tests_properties(bridge_bench_prewake PROPERTIES
     LABELS bridge
-    PASS_REGULAR_EXPRESSION "wake\\.prewake\\.h128\\.join\\.l25\\.p99_us.*wake\\.prewake\\.h128\\.join\\.l25\\.hit_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.spin_pct.*wake\\.prewake\\.h128\\.join\\.l100\\.load\\.p99_us.*\"wake\\.prewake\\.h128\\.join\\.p99_us.*\"xruns_per_10k\\.prewake\\.h128\\.join\\.load\".*\"correctness\": true, \"detail\": \"4 of 4 scenarios correct"
+    PASS_REGULAR_EXPRESSION "wake\\.prewake\\.h128\\.join\\.l25\\.p99_us.*wake\\.prewake\\.h128\\.join\\.l25\\.hit_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.spin_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.fallback_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.overslept_pct.*wake\\.prewake\\.h128\\.join\\.l25\\.pred_err_p99_us.*wake\\.prewake\\.h128\\.join\\.l100\\.load\\.p99_us.*\"wake\\.prewake\\.h128\\.join\\.p99_us.*\"xruns_per_10k\\.prewake\\.h128\\.join\\.load\".*\"correctness\": true, \"detail\": \"4 of 4 scenarios correct"
     FAIL_REGULAR_EXPRESSION "\"correctness\": false"
     TIMEOUT 60)
 

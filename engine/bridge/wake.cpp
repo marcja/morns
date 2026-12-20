@@ -42,6 +42,21 @@ uint64_t ns_to_ticks(uint64_t ns) noexcept [[clang::nonblocking]] {
                                  g_timebase.numer);
 }
 
+namespace {
+
+// mach_absolute_time reads the commpage clock (no syscall) but is not
+// annotated; this wrapper lets nonblocking code such as spin_until call it.
+uint64_t now_ticks() noexcept [[clang::nonblocking]] {
+    uint64_t t;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wfunction-effects"
+    t = mach_absolute_time();
+#pragma clang diagnostic pop
+    return t;
+}
+
+} // namespace
+
 int wake_one(std::atomic<uint32_t>* word) noexcept [[clang::nonblocking]] {
     // A kernel call that wakes a waiter; it never blocks the caller.
     int rc;
@@ -192,7 +207,8 @@ WaitResult wait_mach_sem(const Channel& c, uint32_t expected, uint64_t deadline_
 // sleeps until the line is written (or the next event-stream tick, well under a
 // microsecond on M-series: measured mean 10 ns, max 0.2 us with no writer); the
 // bound is re-checked after every WFE, so the loop ends by spin_end.
-bool spin_until(const SharedChannel* sh, uint32_t expected, uint64_t spin_end) noexcept {
+bool spin_until(const SharedChannel* sh, uint32_t expected, uint64_t spin_end) noexcept
+    [[clang::nonblocking]] {
     auto* raw = reinterpret_cast<const volatile uint32_t*>(&sh->word);
     for (;;) {
 #if defined(__aarch64__)
@@ -207,7 +223,7 @@ bool spin_until(const SharedChannel* sh, uint32_t expected, uint64_t spin_end) n
             return true;
         __builtin_ia32_pause();
 #endif
-        if (mach_absolute_time() >= spin_end)
+        if (now_ticks() >= spin_end)
             break;
     }
 #if defined(__aarch64__)
@@ -274,8 +290,8 @@ WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_tic
         return wait_mach_sem(c, expected, deadline_ticks, error_code);
     case Mechanism::spin:
         return wait_spin(c, expected, deadline_ticks, fell_back, error_code);
-    case Mechanism::prewake: // no prediction: the flagged blocking wait alone
-        return wait_flagged(c, expected, deadline_ticks, nullptr, error_code);
+    case Mechanism::prewake: // no prediction (the host's reply wait): spin's wait
+        return wait_spin(c, expected, deadline_ticks, fell_back, error_code);
     }
     return WaitResult::error;
 }

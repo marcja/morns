@@ -99,8 +99,9 @@ WaitResult wait_while_equal_until(std::atomic<uint32_t>* word, uint32_t expected
 //              `spin` does for at most spin_ticks (S), then falls back to the
 //              flagged os_sync wait until the deadline. notify() makes the wake
 //              syscall only while the waiter flags `sleeping` (as for spin).
-//              Through wait_until (no prediction) it is the flagged os_sync
-//              wait alone. Same caveats as spin for S against the budget.
+//              Through wait_until (no prediction: the host's reply wait) it is
+//              exactly spin's wait, so prewake = spin plus the engine pre-wake.
+//              Same caveats as spin for S against the budget.
 //
 // Pitfall for every mechanism: pass the value you already know as `expected`.
 // `while (w != n) wait_until(c, w.load(), ...)` loses wakes: if the new value
@@ -151,8 +152,11 @@ WaitResult wait_until(const Channel& c, uint32_t expected, uint64_t deadline_tic
                       bool* fell_back = nullptr, int* error_code = nullptr) noexcept
     [[clang::blocking]];
 
-// What one wait_prewake did (ticket #130). Exactly one of early, hit,
-// fell_back is set when the word changed or the wait timed out after a spin.
+// What one wait_prewake did (ticket #130). At most one of early, hit,
+// fell_back is set: early if the word changed during the timed wait before the
+// pre-wake, hit if during the spin (or just as it ended), fell_back if the wait
+// blocked after the spin. None is set when there was no prediction, when the
+// deadline passed before the spin, or when the spin ran to the deadline.
 struct PrewakeStats {
     uint64_t spin_start = 0; // mach ticks when the spin began (0: no spin)
     uint64_t spin_ticks = 0; // time spent spinning (bounded by c.spin_ticks)

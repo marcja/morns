@@ -32,21 +32,21 @@
 // (default 50). prewake (option E, ticket #130): the engine predicts the next request (its last
 // request time + its wake period), wakes L before it (--prewake-us, a list: one scenario per L,
 // default 50), spins on the request word for at most S (--prewake-spin-us, default 200), then
-// blocks; the host's reply wait is the flagged os_sync wait. L and S must each be at most a
-// quarter of the engine's wake period. Comma-separated lists run every (host block, mechanism, work
-// interval) combination in turn, each with a fresh region and engine. Work interval is innermost
-// and alternates which setting goes first, so on/off pairs run back to back under the same
-// conditions; the whole order rotates by BENCH_RUN * n / 7 (bench.py's 7 runs spread over the
-// list), so no scenario always runs first. CPU load (--load-host-block, ticket #74, DESIGN §9.2):
-// at each listed host block (which must also be in --host-block), every (mechanism, work interval)
-// scenario runs a second time, right after its idle run, with the load generator on (load.h: one
-// busy thread per performance core at default priority plus a memory-bandwidth thread) from just
-// before the host loop to just after it. Length per scenario: --blocks host calls (default 5000),
-// or --seconds of host time; warmup (--warmup, default 100) counts wakes. --min-timed T then
-// lengthens any scenario to at least T timed wakes after the warmup, so p99
-// is not just the max at big host blocks.
-// Prints `bench/bench.py` suite JSON lines, per scenario (S = <mechanism>.
-// h<F>.<wi|join|nowi>; L = idle, or load under CPU load):
+// blocks; the host's reply wait is spin's (--spin-us, then os_sync), so prewake is spin plus the
+// engine pre-wake. L and S must each be at most a quarter of the engine's wake period.
+// Comma-separated lists run every (host block, mechanism, work interval) combination in turn, each
+// with a fresh region and engine. Work interval is innermost and alternates which setting goes
+// first, so on/off pairs run back to back under the same conditions; the whole order rotates by
+// BENCH_RUN * n / 7 (bench.py's 7 runs spread over the list), so no scenario always runs first. CPU
+// load (--load-host-block, ticket #74, DESIGN §9.2): at each listed host block (which must also be
+// in --host-block), every (mechanism, work interval) scenario runs a second time, right after its
+// idle run, with the load generator on (load.h: one busy thread per performance core at default
+// priority plus a memory-bandwidth thread) from just before the host loop to just after it. Length
+// per scenario: --blocks host calls (default 5000), or --seconds of host time; warmup (--warmup,
+// default 100) counts wakes. --min-timed T then lengthens any scenario to at least T timed wakes
+// after the warmup, so p99 is not just the max at big host blocks. Prints `bench/bench.py` suite
+// JSON lines, per scenario (S = <mechanism>. h<F>.<wi|join|nowi>; L = idle, or load under CPU
+// load):
 //   {"metric": "wake.S.{p50,p99,max}_us", ...}               (idle)
 //   {"metric": "wake.S.load.{p50,p99,max}_us", ...}          (load)
 //   {"metric": "xruns_per_10k.S.L", ...}                     (per 10k wakes)
@@ -54,9 +54,15 @@
 // prewake scenarios carry their L: S = prewake.h<F>.<wi>.l<L>, with
 //   {"metric": "wake.S[.load].{early,hit,engine_fallback,spin}_pct", ...}
 // (per answered request: woken before the pre-wake, caught by the spin, blocked
-// after it; spin_pct = mean spin time per wake as a % of the engine's wake period;
-// prewake_late_us = how late, on average, the spin began past predicted - L when the
-// timed wait slept until then, the timer's lateness; absent when it never did),
+// after it; spin_pct = mean spin time per wake as a % of the engine's wake period),
+//   {"metric": "wake.S[.load].fallback_pct", ...} (the host reply wait, spin's)
+//   {"metric": "wake.S[.load].overslept_pct", ...} (% of answered requests that came
+//     after predicted - L while the timed wait still held the thread)
+//   {"metric": "wake.S[.load].pred_err_{p1,p99}_us", ...} (request time - predicted)
+//   {"metric": "wake.S[.load].timer_late_lb_{p50,p99}_us", ...} (how long past
+//     predicted - L the timed wait held the thread: exact when its timer ended it,
+//     a lower bound when the request came first; so the percentiles are lower bounds)
+// (the sample metrics only when there were samples; first 8192 per scenario),
 // and, after every scenario, per (F, wi, idle|load) over the swept L:
 //   {"metric": "wake.prewake.h<F>.<wi>[.load].p99_us", ...}     (the best L's p99 in this run)
 //   {"metric": "xruns_per_10k.prewake.h<F>.<wi>.<idle|load>", ...} (the worst L's)
@@ -376,6 +382,13 @@ double percentile_us(const std::vector<uint64_t>& sorted_ticks, double q) {
     return static_cast<double>(wake::ticks_to_ns(sorted_ticks[rank - 1])) / 1000.0;
 }
 
+// Nearest-rank percentile of sorted values (not empty).
+double sample_percentile(const std::vector<double>& sorted, double q) {
+    size_t rank = static_cast<size_t>(q * static_cast<double>(sorted.size()) + 0.999999);
+    rank = std::clamp<size_t>(rank, 1, sorted.size());
+    return sorted[rank - 1];
+}
+
 // Totals over the scenarios, for the correctness summary.
 struct Totals {
     long scenarios = 0, correct = 0, wakes = 0, late = 0, skipped = 0;
@@ -653,11 +666,42 @@ bool run_one(const Options& o, const Scenario& sc, std::string& line_out, Totals
                     100.0 * r->fallbacks.load() / n);
         std::printf("{\"metric\": \"%s.spin_pct\", \"value\": %.3f}\n", scen,
                     100.0 * spin_ns / n / engine_period_ns);
-        const long late_n = r->prewake_late_n.load();
-        if (late_n > 0)
-            std::printf("{\"metric\": \"%s.prewake_late_us\", \"value\": %.3f}\n", scen,
-                        static_cast<double>(wake::ticks_to_ns(r->prewake_late_sum.load())) /
-                            1000.0 / static_cast<double>(late_n));
+        // The host's reply wait is spin's: how often it outlasted the spin.
+        std::printf("{\"metric\": \"%s.fallback_pct\", \"value\": %.3f}\n", scen,
+                    done > from
+                        ? 100.0 * static_cast<double>(fallbacks) / static_cast<double>(done - from)
+                        : 0.0);
+        // The cause metrics (ticket #130 review): prediction error and how
+        // long the timed wait held the thread past predicted - L.
+        std::printf("{\"metric\": \"%s.overslept_pct\", \"value\": %.3f}\n", scen,
+                    100.0 * r->prewake_overslept.load() / n);
+        const uint32_t np = std::min(r->pred_err_n.load(), morns::bench::kMaxPrewakeSamples);
+        if (np > 0) {
+            std::vector<double> e(np);
+            for (uint32_t i = 0; i < np; ++i) {
+                const int64_t t = r->pred_err[i];
+                const double us =
+                    static_cast<double>(wake::ticks_to_ns(static_cast<uint64_t>(t < 0 ? -t : t))) /
+                    1000.0;
+                e[i] = t < 0 ? -us : us;
+            }
+            std::sort(e.begin(), e.end());
+            std::printf("{\"metric\": \"%s.pred_err_p1_us\", \"value\": %.3f}\n", scen,
+                        sample_percentile(e, 0.01));
+            std::printf("{\"metric\": \"%s.pred_err_p99_us\", \"value\": %.3f}\n", scen,
+                        sample_percentile(e, 0.99));
+        }
+        const uint32_t nl = std::min(r->late_lb_n.load(), morns::bench::kMaxPrewakeSamples);
+        if (nl > 0) {
+            std::vector<double> l(nl);
+            for (uint32_t i = 0; i < nl; ++i)
+                l[i] = static_cast<double>(wake::ticks_to_ns(r->late_lb[i])) / 1000.0;
+            std::sort(l.begin(), l.end());
+            std::printf("{\"metric\": \"%s.timer_late_lb_p50_us\", \"value\": %.3f}\n", scen,
+                        sample_percentile(l, 0.50));
+            std::printf("{\"metric\": \"%s.timer_late_lb_p99_us\", \"value\": %.3f}\n", scen,
+                        sample_percentile(l, 0.99));
+        }
     }
     char wi_desc[64];
     if (sc.wi == morns::bench::kWiOff)
