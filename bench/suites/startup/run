@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""startup suite (DESIGN 9.5, ticket #128): engine spawn to "ready" and to "init done".
+
+Usage: run [--spawns N] [--scenarios noengine,bare] [--keep DIR]
+
+Each scenario spawns `morns-engine --headless --root <tmp> --script <name>`
+N times (default 5) on a fresh temporary root, reads its stdout through a
+pipe, and times from just before the spawn to each marker line
+(engine/matron/main.c):
+  ready      "morns-engine: ready": matron's startup and post-startup are done
+             (before the boot animation's fade-out, hello.c)
+  init       "morns-engine: init done <script>": the boot animation has
+             faded out (about 0.85 s, upstream hello.c), the script has
+             loaded and its init() has returned
+With no --duration the engine exits right after init done.
+
+Scenarios:
+  noengine   awake (pinned in tools/reference-norns/sources.lock, cached as
+             the lua suite does), which asks for PolyPerc; with M1's engine
+             stub (#118) nothing loads, so it counts as no engine
+  bare       tests/engine_boot/fixtures/init_ok.lua: a minimal init()
+Printed as skipped (M2, scsynth and sclang): polyperc, own_engine and
+sclang_compile.
+
+Metrics (<scenario>.<marker>.median_ms): the median over the N spawns of the
+milliseconds from the spawn to the marker.
+
+Correctness: every spawn exits 0 and prints ready, then init done naming the
+script (bare: after its FIXTURE-INIT line). There is no golden: with no
+--duration the run ends before any screen or audio worth comparing.
+A scenario whose spawn fails prints no metrics for that run. --keep DIR keeps
+each spawn's stdout and stderr in DIR/<BENCH_RUN>/<scenario>/<i>.{out,err}.
+
+The engine: $MORNS_BENCH_ENGINE if set (the tests use the debug build), else
+a Release build of morns-engine in out/build-bench (as the rt and lua
+suites; log out/logs/bench-startup-build.log). Python 3 standard library only.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+SCENARIOS = ["noengine", "bare"]
+M2 = [("polyperc", "M2: needs scsynth (PolyPerc)"),
+      ("own_engine", "M2: needs scsynth and sclang (a script with its own engine)"),
+      ("sclang_compile", "M2: needs sclang (class-library compile)")]
+READY = "morns-engine: ready"
+INIT = "morns-engine: init done "
+SPAWN_TIMEOUT = 60  # seconds; hello.c gives startup about 12 s
+
+
+def die(msg):
+    print("startup: " + msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def engine_path():
+    env = os.environ.get("MORNS_BENCH_ENGINE")
+    if env:
+        return env
+    bdir = os.path.join(ROOT, "out", "build-bench")
+    os.makedirs(os.path.join(ROOT, "out", "logs"), exist_ok=True)
+    log = os.path.join(ROOT, "out", "logs", "bench-startup-build.log")
+    with open(log, "w") as f:
+        if not os.path.exists(os.path.join(bdir, "build.ninja")):
+            if subprocess.call(["cmake", "-S", ROOT, "-B", bdir, "-G", "Ninja",
+                                "-DCMAKE_BUILD_TYPE=Release"], stdout=f, stderr=f):
+                die("configure failed, see out/logs/bench-startup-build.log")
+        if subprocess.call(["cmake", "--build", bdir, "--target", "morns-engine"], stdout=f, stderr=f):
+            die("build failed, see out/logs/bench-startup-build.log")
+    return os.path.join(bdir, "engine", "morns-engine")
+
+
+def awake_source():
+    """awake's cached source dir, fetched as the lua suite does, or None."""
+    path = os.path.join(os.path.dirname(HERE), "lua", "run")
+    loader = importlib.machinery.SourceFileLoader("bench_lua_run", path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    lua = importlib.util.module_from_spec(spec)
+    loader.exec_module(lua)
+    return lua.awake_source()
+
+
+def setup_root(root, scenario, awake_src):
+    """Lays out dust/ under root; returns the script's bare name."""
+    for d in ("code", "data", "audio"):
+        os.makedirs(os.path.join(root, "dust", d), exist_ok=True)
+    sdir = os.path.join(root, "dust", "code", "awake" if scenario == "noengine" else scenario)
+    if scenario == "noengine":
+        shutil.copytree(awake_src, sdir)
+    else:
+        os.makedirs(sdir)
+        shutil.copyfile(os.path.join(ROOT, "tests", "engine_boot", "fixtures", "init_ok.lua"),
+                        os.path.join(sdir, "bare.lua"))
+    return os.path.basename(sdir)
+
+
+def spawn(engine, root, name):
+    """(ready ms or None, init ms or None, failure or None, stdout, stderr)."""
+    err = tempfile.TemporaryFile(mode="w+")
+    lines, t = [], {}
+    t0 = time.monotonic()
+    try:
+        p = subprocess.Popen([engine, "--headless", "--root", root, "--script", name],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
+                             text=True, errors="replace")
+    except OSError as e:
+        die("cannot run %s: %s" % (engine, e))
+    try:
+        for line in p.stdout:
+            now = time.monotonic()
+            lines.append(line)
+            if line.startswith(READY) and line.rstrip("\n") == READY and "ready" not in t:
+                t["ready"] = (now - t0) * 1000.0
+            elif line.startswith(INIT) and "init" not in t:
+                t["init"] = (now - t0) * 1000.0
+                t["init_line"] = len(lines)
+        rc = p.wait(timeout=SPAWN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+        rc = None
+    err.seek(0)
+    errtext = err.read()
+    err.close()
+    out = "".join(lines)
+    fail = None
+    if rc != 0:
+        fail = "exit %s" % ("timeout" if rc is None else rc)
+    elif "ready" not in t or "init" not in t:
+        fail = "no %s marker" % ("ready" if "ready" not in t else "init done")
+    elif t["ready"] > t["init"]:
+        fail = "init done before ready"
+    elif not lines[t["init_line"] - 1].rstrip("\n").endswith("/%s/%s.lua" % (name, name)):
+        fail = "init done names another script: " + lines[t["init_line"] - 1].strip()
+    elif name == "bare" and "FIXTURE-INIT\n" not in lines[:t["init_line"]]:
+        fail = "init() did not run (no FIXTURE-INIT)"
+    if fail and errtext.strip():
+        fail += " (stderr: %s)" % errtext.strip().splitlines()[-1][:200]
+    return t.get("ready"), t.get("init"), fail, out, errtext
+
+
+def main(argv):
+    spawns, scenarios, keep = 5, list(SCENARIOS), None
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--spawns", "--scenarios", "--keep") and i + 1 < len(argv):
+            v = argv[i + 1]
+            if a == "--spawns":
+                if not v.isdigit() or int(v) < 1:
+                    die("bad --spawns %s" % v)
+                spawns = int(v)
+            elif a == "--scenarios":
+                scenarios = [s for s in v.split(",") if s]
+                bad = [s for s in scenarios if s not in SCENARIOS]
+                if bad or not scenarios:
+                    die("unknown scenario(s): %s" % ",".join(bad))
+            else:
+                keep = v
+            i += 2
+            continue
+        die("unknown argument %s" % a)
+
+    engine = engine_path()
+    run_idx = os.environ.get("BENCH_RUN", "0")
+    awake_src = awake_source() if "noengine" in scenarios else None
+    failures, ran = [], []
+    tmp = tempfile.mkdtemp(prefix="bench-startup.")
+    try:
+        for s in scenarios:
+            if s == "noengine" and awake_src is None:
+                print(json.dumps({"skip": s, "detail": "awake source not cached and fetch failed"}))
+                continue
+            root = os.path.join(tmp, s)
+            name = setup_root(root, s, awake_src)
+            ready, init, fail = [], [], None
+            for k in range(spawns):
+                r, n, fail, out, errtext = spawn(engine, root, name)
+                if keep:
+                    kd = os.path.join(keep, run_idx, s)
+                    os.makedirs(kd, exist_ok=True)
+                    for ext, text in (("out", out), ("err", errtext)):
+                        with open(os.path.join(kd, "%d.%s" % (k, ext)), "w") as f:
+                            f.write(text)
+                if fail:
+                    break
+                ready.append(r)
+                init.append(n)
+            if fail:
+                failures.append("%s: %s" % (s, fail))
+                continue
+            ran.append(s)
+            print(json.dumps({"metric": s + ".ready.median_ms", "value": round(statistics.median(ready), 3)}))
+            print(json.dumps({"metric": s + ".init.median_ms", "value": round(statistics.median(init), 3)}))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    for s, why in M2:
+        print(json.dumps({"skip": s, "detail": why}))
+    if failures:
+        detail = "startup: " + "; ".join(failures)
+    else:
+        detail = "startup: %d scenario%s exit 0 with ready, then init done (%d spawns each)" % (
+            len(ran), "" if len(ran) == 1 else "s", spawns)
+    print(json.dumps({"correctness": not failures, "detail": detail}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

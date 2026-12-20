@@ -36,6 +36,17 @@
         24.77
       ],
       "provisional": true
+    },
+    "startup": {
+      "git": "7d97bd1",
+      "dirty": true,
+      "date": "2026-12-20T00:11:45Z",
+      "loadavg": [
+        1.85,
+        2.5,
+        2.66
+      ],
+      "provisional": true
     }
   },
   "metrics": {
@@ -270,6 +281,10 @@
     "rt.mixfx.p99_pct": 0.922,
     "rt.softcut6.max_pct": 7.484,
     "rt.softcut6.median_pct": 1.006,
-    "rt.softcut6.p99_pct": 1.762
+    "rt.softcut6.p99_pct": 1.762,
+    "startup.bare.init.median_ms": 966.628,
+    "startup.bare.ready.median_ms": 80.982,
+    "startup.noengine.init.median_ms": 973.284,
+    "startup.noengine.ready.median_ms": 78.18
   }
 }

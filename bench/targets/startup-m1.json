@@ -1,0 +1,8 @@
+{
+  "suite": "startup",
+  "suite_args": ["--spawns", "5"],
+  "metrics": {
+    "startup.noengine.ready.median_ms": {"op": "<=", "limit": 500, "regress_pct": 25},
+    "startup.noengine.init.median_ms": {"op": "<=", "limit": 1500, "regress_pct": 25}
+  }
+}

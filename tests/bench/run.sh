@@ -351,6 +351,37 @@ PY
   [ $rc = 1 ] || err "lua against a wrong golden exited $rc, want 1: $out"
   printf '%s\n' "$out" | /usr/bin/grep -q 'softcut_heavy' || err "wrong-golden detail does not name softcut_heavy: $out"
   unset BENCH_GOLDEN_DIR MORNS_BENCH_ENGINE
+
+  # The startup suite (#128) on its minimal scenario (tests/engine_boot's
+  # init_ok.lua), 2 spawns per run: spawn to "ready" and to "init done".
+  export MORNS_BENCH_ENGINE="$engine"
+  echo '{"suite_args": ["--spawns", "2", "--scenarios", "bare"]}' > "$tmp/startup.json"
+  out=$(bench startup --target "$tmp/startup.json" --runs 2 2>&1); rc=$?
+  [ $rc = 0 ] || err "startup exited $rc: $out"
+  for m in ready init; do
+    printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH startup\\.bare\\.$m\\.median_ms = [0-9.e+-]+ +no target" || err "no startup.bare.$m line: $out"
+  done
+  for s in polyperc own_engine sclang_compile; do
+    printf '%s\n' "$out" | /usr/bin/grep -Eq "^BENCH startup\\.$s = SKIP +\\(M2: " || err "no startup.$s SKIP (M2) line: $out"
+  done
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = startup: 1 scenarios? .* PASS$' || err "startup correctness line wrong: $out"
+  # Both markers count from the spawn: 0 < ready < init.
+  python3 -I - "$out" <<'PY' || err "startup medians out of order: $out"
+import re, sys
+v = {m: float(re.search(r"^BENCH startup\.bare\.%s\.median_ms = (\S+)" % m, sys.argv[1], re.M).group(1))
+     for m in ("ready", "init")}
+assert 0 < v["ready"] < v["init"] < 60000, v
+PY
+  # An engine that prints "ready" and exits 1 before init: correctness FAIL
+  # naming the scenario, and the init metric is missing.
+  printf '#!/bin/sh\necho "morns-engine: ready"\nexit 1\n' > "$tmp/fake-engine"
+  chmod +x "$tmp/fake-engine"
+  echo '{"suite_args": ["--spawns", "1", "--scenarios", "bare"], "metrics": {"startup.bare.init.median_ms": {"op": "<=", "limit": 1000}}}' > "$tmp/startup-fail.json"
+  out=$(MORNS_BENCH_ENGINE="$tmp/fake-engine" bench startup --target "$tmp/startup-fail.json" --runs 1 2>&1); rc=$?
+  [ $rc = 1 ] || err "startup with a failing engine exited $rc, want 1: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH correctness = startup: bare: .*exit.* FAIL$' || err "failing-engine correctness line wrong: $out"
+  printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH startup\.bare\.init\.median_ms = missing ' || err "failing engine still reported init: $out"
+  unset MORNS_BENCH_ENGINE
 fi
 
 [ $fail = 0 ] && echo "bench: ok"
