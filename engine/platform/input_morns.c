@@ -86,20 +86,38 @@ static int64_t now_frame(void) {
     return morns_audio_loop_frames() - atomic_load(&g_frame0);
 }
 
-// One trace line; fmt is the record between the braces.
-static void trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
-static void trace(const char* fmt, ...) {
+// One trace line, formatted into line (no lock, no I/O); fmt is the record
+// between the braces.
+static void trace_fmt(char* line, size_t size, const char* fmt, ...)
+    __attribute__((format(printf, 3, 4)));
+static void trace_fmt(char* line, size_t size, const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    line[0] = '{';
+    vsnprintf(line + 1, size - 1, fmt, ap);
+    va_end(ap);
+}
+
+// Writes one formatted line (trace_fmt) to the trace.
+static void trace_write(const char* line) {
     pthread_mutex_lock(&g_trace_lock);
     if (g_trace) {
-        va_list ap;
-        va_start(ap, fmt);
-        fputc('{', g_trace);
-        vfprintf(g_trace, fmt, ap);
+        fputs(line, g_trace);
         fputs("}\n", g_trace);
         fflush(g_trace);
-        va_end(ap);
     }
     pthread_mutex_unlock(&g_trace_lock);
+}
+
+static void trace(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+static void trace(const char* fmt, ...) {
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    line[0] = '{';
+    vsnprintf(line + 1, sizeof line - 1, fmt, ap);
+    va_end(ap);
+    trace_write(line);
 }
 
 // Diagnostics (#151, #159): the event whose handler is running (main thread
@@ -186,32 +204,39 @@ static struct event_custom_ops g_event_ops = {
 static void set_rt(bool on);
 
 // Runs as the wait ends, still time-constraint (wait_for), so an event the
-// main thread handles is traced and posted at the boundary. Dropping the
-// policy before the post let other threads take the CPU under load (a
-// parallel `just check`): posts went out up to 4 ms, a block or more, after
-// the boundary with no xrun (#195).
+// main thread handles is posted at the boundary. Dropping the policy before
+// the post let other threads take the CPU under load (a parallel `just
+// check`): posts went out up to 4 ms, a block or more, after the boundary
+// with no xrun (#195). The driver record is formatted first and written after
+// the post: the trace lock and its fflush, shared with the main thread, never
+// delay the post. Readers join driver and lua records on order per type, not
+// on file position (docs/harness/input-format.md).
 static void deliver(struct morns_input_event* e) {
     const long long fr = (long long)now_frame(), at = (long long)e->frame;
-    char detail[96];
+    char detail[96], line[256];
     if (!posted(e))
         set_rt(false); // compat log only: no deadline
     switch (e->type) {
     case MORNS_INPUT_KEY:
-        trace("\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"key\","
-              "\"z\":%d",
-              fr, e->n, at, e->v);
+        trace_fmt(line, sizeof line,
+                  "\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"key\","
+                  "\"z\":%d",
+                  fr, e->n, at, e->v);
         break;
     case MORNS_INPUT_ENC:
-        trace("\"d\":%d,\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\","
-              "\"type\":\"enc\"",
-              e->v, fr, e->n, at);
+        trace_fmt(line, sizeof line,
+                  "\"d\":%d,\"frame\":%lld,\"n\":%d,\"scheduled\":%lld,\"src\":\"driver\","
+                  "\"type\":\"enc\"",
+                  e->v, fr, e->n, at);
         break;
     case MORNS_INPUT_SCREEN:
         if (!g_out_dir)
             return;
-        trace("\"file\":\"screen-%03d.png\",\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\","
-              "\"type\":\"screen\"",
-              ++g_screens_posted, fr, at);
+        trace_fmt(
+            line, sizeof line,
+            "\"file\":\"screen-%03d.png\",\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\","
+            "\"type\":\"screen\"",
+            ++g_screens_posted, fr, at);
         break;
     case MORNS_INPUT_MIDI:
         snprintf(detail, sizeof detail, "midi event at frame %lld not delivered (MIDI is M4)", at);
@@ -225,14 +250,16 @@ static void deliver(struct morns_input_event* e) {
             morns_compat_log("input-unsupported", detail);
             return;
         }
-        trace("\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"grid\","
-              "\"x\":%d,\"y\":%d,\"z\":%d",
-              fr, at, e->x, e->y, e->z);
+        trace_fmt(line, sizeof line,
+                  "\"frame\":%lld,\"scheduled\":%lld,\"src\":\"driver\",\"type\":\"grid\","
+                  "\"x\":%d,\"y\":%d,\"z\":%d",
+                  fr, at, e->x, e->y, e->z);
         break;
     }
     e->post_frame = now_frame();
     e->post_t = mach_absolute_time();
     event_post(event_custom_new(&g_event_ops, (void*)e, NULL));
+    trace_write(line);
 }
 
 // Waits until the counter reaches due; false if stopped first. It waits for
@@ -392,13 +419,22 @@ static void* deliver_thread(void* input) {
     for (size_t k = 0; k < g_in->count; k++) {
         struct morns_input_event* e = &g_in->events[k];
         const int64_t due = f0 + e->frame;
+        // Drain signals for earlier dues (one the thread saw through the
+        // counter before it waited), so wait_for's first wake within a block
+        // of due is this due's signal, not a stale one (#195). Before the new
+        // due is published, so its own signal cannot be drained.
+        mach_timespec_t zero = {0, 0};
+        while (semaphore_timedwait(g_sem, zero) == KERN_SUCCESS)
+            ;
         morns_input_hook_set_next_due(due);
         if (!wait_for(due))
             break;
         const int64_t at = morns_audio_loop_frames();
         deliver(e);
-        if (at - due >= MORNS_AUDIO_BLOCK)
+        if (at - due >= MORNS_AUDIO_BLOCK) {
+            set_rt(false); // logging: wait_for sets it again
             log_late(due, at);
+        }
     }
     set_rt(false);
     morns_input_hook_set_next_due(INT64_MAX);

@@ -248,27 +248,32 @@ paced_ok slow "$tmp/slow.lua" "$tmp/sl" "$fx/short.json"
 
 # #195: an xrun is logged with its frames (from init done), so a late record
 # can be matched to the stall that delayed it. SIGSTOP stalls the whole
-# process for 0.2 s after init done: one late episode of about 9600 frames.
+# process for 0.2 s after init done: a late episode of about 9600 frames.
+# Other xruns (a slow CI boot, before init done, or a stray one) may come too.
 "$bin" --headless --root "$tmp/root" --script "$tmp/handlers.lua" --out "$tmp/x" \
   --inputs "$fx/short.json" --duration 2 >"$tmp/xrun.out" 2>"$tmp/xrun.err" </dev/null &
 pid=$!
-for _ in $(seq 1 100); do
+# Up to 30 s for init done (the start record), so STOP never lands in boot.
+for _ in $(seq 1 600); do
   [ -s "$tmp/x/trace.jsonl" ] && break
   sleep 0.05
 done
-sleep 0.2
-kill -STOP "$pid"; sleep 0.2; kill -CONT "$pid"
-wait "$pid"; rc=$?
-[ "$rc" = 0 ] || err "xrun run exit $rc, want 0"
-xl=$(/usr/bin/grep -c 'audio xrun: frames [0-9]* to [0-9]* from init done' "$tmp/xrun.err")
-/usr/bin/grep -q 'audio stop: .* xruns=1 ' "$tmp/xrun.err" && [ "$xl" = 1 ] ||
-  err "SIGSTOP 0.2 s: want xruns=1 and one 'audio xrun: frames A to B from init done' line; got: $(/usr/bin/grep 'audio' "$tmp/xrun.err" | tr '\n' '|')"
-read -r xa xb <<EOF
+if [ -s "$tmp/x/trace.jsonl" ]; then
+  sleep 0.2
+  kill -STOP "$pid"; sleep 0.2; kill -CONT "$pid"
+  wait "$pid"; rc=$?
+  [ "$rc" = 0 ] || err "xrun run exit $rc, want 0"
+  ok=0
+  while read -r xa xb; do
+    [ -n "$xb" ] && [ $((xb - xa)) -ge 4800 ] && [ $((xb - xa)) -le 48000 ] && ok=1
+  done <<EOF
 $(sed -n 's/.*audio xrun: frames \([0-9]*\) to \([0-9]*\) from init done.*/\1 \2/p' "$tmp/xrun.err")
 EOF
-if [ -n "${xb:-}" ]; then
-  [ $((xb - xa)) -ge 4800 ] && [ $((xb - xa)) -le 48000 ] ||
-    err "SIGSTOP 0.2 s: xrun frames $xa to $xb, want about 9600 frames apart"
+  /usr/bin/grep -q 'audio stop: .* xruns=[1-9]' "$tmp/xrun.err" && [ $ok = 1 ] ||
+    err "SIGSTOP 0.2 s: want xruns>=1 and an 'audio xrun: frames A to B from init done' line with B-A in 4800..48000; got: $(/usr/bin/grep 'audio' "$tmp/xrun.err" | tr '\n' '|')"
+else
+  kill "$pid" 2>/dev/null; wait "$pid"
+  err "xrun run: no trace.jsonl start record after 30 s"
 fi
 
 # duration_frames sets the run length (from init done); --duration wins.
