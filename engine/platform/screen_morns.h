@@ -10,10 +10,11 @@
 //   - png_every_ms > 0: <out>/png/<frame>.png, the framebuffer at each multiple
 //     of png_every_ms on the sample counter. <frame> is the 9-digit, zero-padded
 //     sample-counter frame (frames since the audio loop started, 48 kHz), so
-//     the k-th file is frame k * png_every_ms * 48 (k >= 1). A thread polls the
-//     counter; with --fast the counter outruns it and a file shows the
-//     framebuffer when it was written. At exit every due frame up to the
-//     final counter has a file.
+//     the k-th file is frame k * png_every_ms * 48 (k >= 1). File F shows
+//     every screen.update() pushed while the counter was below F and none
+//     pushed later, however late the PNG or screen thread runs (#186). With
+//     --fast the counter outruns Lua, so that is fewer updates than a paced
+//     run's. At exit every due frame up to the final counter has a file.
 //   - <out>/screen-final.png: the framebuffer at exit (the last screen.update).
 // Without one, nothing is written.
 #pragma once

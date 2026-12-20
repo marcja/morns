@@ -3,6 +3,13 @@
 // paints it into the framebuffer on screen.update(), on the screen event
 // thread. The PNG thread and the exit path read the framebuffer under the
 // same lock, so a file never shows a half-copied frame.
+// png/<F>.png shows every screen.update() pushed before the sample counter
+// reached F and none after (#186): the paint of an update pushed at frame c
+// first writes every due F <= c from the framebuffer as it stands, and the
+// PNG thread writes F only once the counter has reached it and no update
+// pushed before F is left to paint (screen_events_pending_update_frame). So
+// neither a late PNG thread nor a late screen thread moves a redraw into the
+// wrong file.
 #include "platform/screen_morns.h"
 
 #include <errno.h>
@@ -19,6 +26,7 @@
 
 #include "hardware/io.h"
 #include "rt/audio_loop.h"
+#include "screen_events.h"
 
 #define SCREEN_W 128
 #define SCREEN_H 64
@@ -30,7 +38,7 @@ static matron_fb_t* g_fb;
 static pthread_t g_png_thread;
 static bool g_png_thread_running;
 static atomic_bool g_stop;
-static int64_t g_next_due; // the next png/ frame; PNG thread, then destroy
+static int64_t g_next_due; // the next png/ frame, under g_fb_lock
 
 // Writes the framebuffer to path; call with g_fb_lock held.
 static void write_png_locked(const char* path) {
@@ -42,20 +50,26 @@ static void write_png_locked(const char* path) {
         fprintf(stderr, "screen:morns: %s: %s\n", path, cairo_status_to_string(st));
 }
 
-static void write_due(int64_t frame) {
-    char path[1100];
-    snprintf(path, sizeof path, "%s/png/%09lld.png", g_out_dir, (long long)frame);
-    pthread_mutex_lock(&g_fb_lock);
-    write_png_locked(path);
-    pthread_mutex_unlock(&g_fb_lock);
-}
-
-// Writes every due frame the counter has reached.
-static void write_reached(int64_t now) {
-    while (g_next_due <= now) {
-        write_due(g_next_due);
+// Writes every due frame up to limit; call with g_fb_lock held.
+static void write_through_locked(int64_t limit) {
+    if (!g_out_dir || g_every_frames <= 0)
+        return;
+    while (g_next_due <= limit) {
+        char path[1100];
+        snprintf(path, sizeof path, "%s/png/%09lld.png", g_out_dir, (long long)g_next_due);
+        write_png_locked(path);
         g_next_due += g_every_frames;
     }
+}
+
+// Writes every due frame the counter has reached, short of an update pushed
+// before it and not yet painted (that update's paint writes it).
+static void write_reached(void) {
+    int64_t now;
+    const int64_t pending = screen_events_pending_update_frame(&now);
+    pthread_mutex_lock(&g_fb_lock);
+    write_through_locked(pending < now ? pending : now);
+    pthread_mutex_unlock(&g_fb_lock);
 }
 
 // Polls the sample counter: sleeps until about 1 ms before the next due
@@ -64,9 +78,12 @@ static void write_reached(int64_t now) {
 static void* png_thread(void* arg) {
     (void)arg;
     while (!atomic_load(&g_stop)) {
+        write_reached();
         const int64_t now = morns_audio_loop_frames();
-        write_reached(now);
-        const double left_s = (double)(g_next_due - now) / MORNS_AUDIO_RATE;
+        pthread_mutex_lock(&g_fb_lock);
+        const int64_t next_due = g_next_due;
+        pthread_mutex_unlock(&g_fb_lock);
+        const double left_s = (double)(next_due - now) / MORNS_AUDIO_RATE;
         double sleep_s = left_s - 0.001;
         if (sleep_s < 0.0002)
             sleep_s = 0.0002;
@@ -110,7 +127,9 @@ static int morns_setup(matron_io_t* io) {
         snprintf(dir, sizeof dir, "%s/png", g_out_dir);
         if (make_dir(dir))
             return -1;
+        pthread_mutex_lock(&g_fb_lock);
         g_next_due = g_every_frames;
+        pthread_mutex_unlock(&g_fb_lock);
         atomic_store(&g_stop, false);
         if (pthread_create(&g_png_thread, NULL, png_thread, NULL)) {
             fprintf(stderr, "screen:morns: cannot start the PNG thread\n");
@@ -126,13 +145,17 @@ static int morns_setup(matron_io_t* io) {
 // are written.
 static void morns_destroy(matron_io_t* io) {
     matron_fb_t* fb = (matron_fb_t*)io;
-    if (g_png_thread_running) {
+    const bool series = g_png_thread_running;
+    if (series) {
         atomic_store(&g_stop, true);
         pthread_join(g_png_thread, NULL);
         g_png_thread_running = false;
-        write_reached(morns_audio_loop_frames());
     }
     pthread_mutex_lock(&g_fb_lock);
+    // The screen thread has drained (screen_events_deinit): every due frame
+    // up to the final counter.
+    if (series)
+        write_through_locked(morns_audio_loop_frames());
     if (g_out_dir) {
         char path[1100];
         snprintf(path, sizeof path, "%s/screen-final.png", g_out_dir);
@@ -158,9 +181,13 @@ static void morns_bind(matron_fb_t* fb, cairo_surface_t* surface) {
     pthread_mutex_unlock(&g_fb_lock);
 }
 
-// screen.update(): copy the drawing surface, alpha included.
+// screen.update(): copy the drawing surface, alpha included. First the due
+// png/ frames this update must not show: those at or before its push frame.
 static void morns_paint(matron_fb_t* fb) {
+    const int64_t pushed = screen_events_update_frame();
     pthread_mutex_lock(&g_fb_lock);
+    if (pushed != INT64_MAX)
+        write_through_locked(pushed);
     if (fb->cairo) {
         cairo_paint(fb->cairo);
         cairo_surface_flush(fb->surface);

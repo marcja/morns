@@ -1,0 +1,31 @@
+{
+  "ticket": 125,
+  "time": "2026-12-20T00:50:15Z",
+  "outcome": "pr-open",
+  "pr": 184,
+  "rework": 2,
+  "notes": "no-engine compat run (--jobs 4, load avg ~2.5 with other agents active). After review of #184: tier3-installer N/A (tapedeck, rachim, paracosms, bitebeet, graintopia), scan fallback ignores cjson.so (plonky, zxcvbn now run and fail on cjson). 88/104 pass, pass_rate 84.62; all flagged 83.81 (88/105); ADR-literal 84.85 (28/33); engine-unavailable counted 83.02 (88/106). Hand review: bowering needs-hardware confirmed; clipper blank-screen is a morns bug. Tickets #181 #182 #183 #187 #188.",
+  "extra": {
+    "pass": 88,
+    "denominator": 104,
+    "pass_rate": 84.62,
+    "pass_rate_all_flagged_counted": 83.81,
+    "pass_rate_adr_literal": 84.85,
+    "pass_rate_engine_unavailable_counted": 83.02,
+    "tickets_filed": [
+      181,
+      182,
+      183,
+      187,
+      188
+    ]
+  },
+  "friction": [
+    "f-20261220-3867",
+    "f-20261220-d6cc"
+  ],
+  "failed_commands": [
+    "CI just check (run 50561537024): awake_headless flake",
+    "CI just check (run 50567133363): lint_paths and fmt after review changes"
+  ]
+}
