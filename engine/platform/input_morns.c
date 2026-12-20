@@ -121,8 +121,7 @@ void morns_input_trace_lua(const char* type, int n, int v) {
                 "input:morns: late handler: %s posted at frame %lld, handled at %lld, %.2f ms "
                 "after the post\n",
                 type, (long long)pf, (long long)hf,
-                (double)(mach_absolute_time() - g_cur->post_t) * tb.numer / tb.denom /
-                    1e6);
+                (double)(mach_absolute_time() - g_cur->post_t) * tb.numer / tb.denom / 1e6);
     }
     trace("\"frame\":%lld,\"src\":\"lua\",\"type\":\"%s\",\"n\":%d,\"%s\":%d",
           (long long)now_frame(), type, n, key ? "z" : "d", v);
