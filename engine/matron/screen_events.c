@@ -12,15 +12,21 @@
 // screen call such as screen.clear) to the end of screen_update(), the
 // framebuffer copy on this thread. Lua work in redraw() before its first
 // screen call is not counted.
+// png/ frames (#186): each event records the sample counter at its push, read
+// under the queue lock, so screen:morns can write png/<F>.png from every
+// update pushed before the counter reached F and none after
+// (screen_events_update_frame, screen_events_pending_update_frame).
 #include <assert.h>
 #include <pthread.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "events.h"
 #include "platform/cancellable_sleep.h"
+#include "rt/audio_loop.h"
 #include "screen.h"
 #include "screen_events.h"
 #include "screen_events_pr.h"
@@ -51,6 +57,11 @@ static bool screen_q_stop;               // morns: under screen_q_lock
 // redraw start of an update (0 for other events).
 static uint64_t screen_frame_start_ns;
 static uint64_t screen_q_start_ns[SCREEN_Q_SIZE];
+// morns: png/ frames (#186), under screen_q_lock. Per queue slot, the sample
+// counter at the push; the push frame of the update this thread is handling,
+// or INT64_MAX.
+static int64_t screen_q_frame[SCREEN_Q_SIZE];
+static int64_t screen_update_frame = INT64_MAX;
 
 // clear out the Q, then populate it with a visible white flash
 // call with the Q locked
@@ -95,6 +106,32 @@ static void screen_event_data_move(struct screen_event_data* dst, struct screen_
     screen_event_data_init(src);
 }
 
+// morns: png/ frames (#186). The screen thread, in screen_update: the push
+// frame of the update it is handling.
+int64_t screen_events_update_frame(void) {
+    pthread_mutex_lock(&screen_q_lock);
+    const int64_t f = screen_update_frame;
+    pthread_mutex_unlock(&screen_q_lock);
+    return f;
+}
+
+// morns: png/ frames (#186). Any thread: the push frame of the oldest update
+// not yet painted (being handled or queued), or INT64_MAX; *now is the
+// sample counter read under the same lock, so any later push has a frame
+// >= *now.
+int64_t screen_events_pending_update_frame(int64_t* now) {
+    pthread_mutex_lock(&screen_q_lock);
+    *now = morns_audio_loop_frames();
+    int64_t f = screen_update_frame;
+    for (int i = screen_q_rd; f == INT64_MAX && i != screen_q_wr; i = (i + 1) & SCREEN_Q_MASK) {
+        if (screen_q[i].type == SCREEN_EVENT_UPDATE) {
+            f = screen_q_frame[i];
+        }
+    }
+    pthread_mutex_unlock(&screen_q_lock);
+    return f;
+}
+
 // call from any thread; locks Q (blocking)
 void screen_event_data_push(struct screen_event_data* src) {
     // morns: --timing, the redraw span's start.
@@ -111,6 +148,7 @@ void screen_event_data_push(struct screen_event_data* src) {
         }
     }
     screen_q_start_ns[screen_q_wr] = start_ns;
+    screen_q_frame[screen_q_wr] = morns_audio_loop_frames(); // morns: #186
     struct screen_event_data* dst = &(screen_q[screen_q_wr]);
     screen_event_data_move(dst, src);
     screen_q_wr = (screen_q_wr + 1) & SCREEN_Q_MASK;
@@ -148,9 +186,19 @@ void* screen_event_loop(void* x) {
         }
         assert(screen_q_rd != screen_q_wr);
         uint64_t start_ns = 0;
+        // morns: png/ frames (#186), the update stays pending until painted.
+        const bool update = screen_q[screen_q_rd].type == SCREEN_EVENT_UPDATE;
+        if (update) {
+            screen_update_frame = screen_q_frame[screen_q_rd];
+        }
         screen_event_data_pop(&ev, &start_ns);
         pthread_mutex_unlock(&screen_q_lock);
         handle_screen_event(&ev);
+        if (update) {
+            pthread_mutex_lock(&screen_q_lock);
+            screen_update_frame = INT64_MAX;
+            pthread_mutex_unlock(&screen_q_lock);
+        }
         // morns: --timing, the redraw span ends with the framebuffer copy.
         if (start_ns) {
             event_timing_record("redraw", -1, start_ns, morns_monotonic_ns());
@@ -768,6 +816,11 @@ void screen_event_invert(int i) {
 // assumption: Q is locked
 void screen_events_emergency_clear() {
     struct screen_event_data* ev;
+    // morns: #186, the flash's updates count as pushed now.
+    const int64_t now = morns_audio_loop_frames();
+    for (int i = 0; i < 8; ++i) {
+        screen_q_frame[i] = now;
+    }
     memset(screen_q_start_ns, 0, sizeof screen_q_start_ns); // morns: --timing
     screen_frame_start_ns = 0;
     for (int i = 0; i < SCREEN_Q_SIZE; ++i) {
