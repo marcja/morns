@@ -107,7 +107,7 @@ jobs:
             done
             [ $found = 1 ] || echo "engine_inputs: RETRIES line NOT FOUND in out/logs (test did not finish?)"
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Print full logs on failure
         if: failure()
