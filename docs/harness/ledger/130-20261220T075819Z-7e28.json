@@ -1,0 +1,9 @@
+{
+  "ticket": 130,
+  "time": "2026-12-20T07:58:19Z",
+  "start": "2026-12-20T02:24:00-05:00",
+  "end": "2026-12-20T02:58:19-05:00",
+  "outcome": "pr-open",
+  "pr": 203,
+  "notes": "Spike: option E (predictive pre-wake spin) vs B. Verdict B: E's pre-wake uses the os_sync deadline wait, whose ~25% timer leeway makes 93-99% of requests arrive before the pre-wake; h128 join load p99 E best (L=50) 38.7 us vs spin 19.2. Spin CPU <=0.2% of block, 0 xruns. Follow-up idea: leeway-free pre-wake timer (mach_wait_until)."
+}
