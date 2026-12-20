@@ -1,0 +1,10 @@
+{
+  "ticket": 148,
+  "time": "2026-12-20T11:50:59Z",
+  "start": "2026-12-20T11:37:24Z",
+  "end": "2026-12-20T11:50:53Z",
+  "outcome": "pr-open",
+  "pr": 205,
+  "rework": 0,
+  "notes": "Metros on the sample counter under --fast, PR #205. A metro --fast gate holds the driver at a due tick until Lua has handled it (as clocks); fast-metro-unsupported record removed. Added scope from #146's rt-auditor: semaphore_create checked with a cancellable-sleep fallback; block-wait wake moved to engine/rt/block_wake.c (nonblocking) with an exchange on the waiting flag. Out-of-list files: metro.h, weaver.c (handled hook), rt/block_wake.{h,c}, CMakeLists.txt. New lua_clock case: 10 ms metro --fast ticks exact, paced within one block (40/40 locally). Red before: 1 of 40 --fast ticks. Four auto-captured friction entries were my own scratch-script errors and the expected red run; deleted. Models and tokens not recorded."
+}

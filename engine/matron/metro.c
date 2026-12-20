@@ -1,5 +1,6 @@
-// morns: copy of norns v2.9.4 matron/src/metro.c (tickets #112, #153). Metros
-// stay on wall time (CLOCK_MONOTONIC, ADR 0025). Changes:
+// morns: copy of norns v2.9.4 matron/src/metro.c (tickets #112, #153, #148).
+// Metros stay on wall time (CLOCK_MONOTONIC, ADR 0025), except under --fast.
+// Changes:
 // - Upstream runs one thread per metro, sleeping in clock_nanosleep, and stops
 //   a metro with pthread_cancel; on macOS the sleep is not a cancellation
 //   point (DESIGN §5.4, Timing), so a stopped metro would tick once more.
@@ -21,9 +22,14 @@
 //   re-plan; metro_set_time does not (the new period applies from the next
 //   deadline on, as upstream).
 // - Deadlines count from the metro_start call.
-// - Under --fast, metros stay on wall time while the counter runs free: the
-//   first start of a script metro (not the core menu/screen ones) logs a
-//   fast-metro-unsupported compat record (gating --fast on metros: follow-up).
+// - #148: under --fast, metro time is the sample counter in ns (metro_now),
+//   so deadlines are counter frames counted from the metro_start call. A
+//   --fast gate (platform/time_source.h) holds the driver at the block a tick
+//   falls due in, wakes this thread to post it, and holds until Lua has
+//   handled every posted tick (metro_tick_handled, from weaver.c): --fast
+//   ticks land on the frames a paced run's do, give or take the paced run's
+//   wake-up jitter. Until init() is done the --fast driver is paced, and the
+//   thread sleeps the counter time left as wall time.
 /*
  * metro.c
  *
@@ -31,6 +37,7 @@
  */
 
 // std
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -46,8 +53,8 @@
 #include "metro.h"
 
 #include "platform/cancellable_sleep.h"
-#include "platform/compat_log.h"
 #include "platform/time_source.h"
+#include "rt/audio_loop.h"
 
 #define MAX_NUM_METROS_OK 36
 // morns: most ticks one metro posts per wake (catch-up after a stall, or a
@@ -85,6 +92,12 @@ struct metro metros[MAX_NUM_METROS_OK];
 // morns: guards every metro; its generation re-plans the metro thread's sleep.
 static morns_sleeper metro_sleeper;
 static pthread_t metro_tid;
+// morns (#148): the --fast gate. Ticks posted and handled so far (Lua handles
+// them in post order), and the block the gate last woke the thread for (the
+// driver thread only).
+static _Atomic int64_t metro_posted;
+static _Atomic int64_t metro_handled;
+static int64_t metro_gate_woken = -1;
 
 //---------------------------
 //---- static declarations
@@ -93,12 +106,15 @@ static void* metro_thread_loop(void* p);
 static void metro_bang(struct metro* t);
 static void metro_reset(struct metro* t, int stage);
 static uint64_t metro_delta(double seconds);
+static uint64_t metro_now(void);
+static bool metro_fast_gate(int64_t frame);
 
 //------------------------
 //---- extern definitions
 
 void metros_init(void) {
     morns_sleeper_init(&metro_sleeper);
+    morns_time_source_add_fast_gate(metro_fast_gate); // morns (#148)
     for (int i = 0; i < MAX_NUM_METROS_OK; i++) {
         metros[i].idx = i;
         metros[i].status = METRO_STATUS_STOPPED;
@@ -113,15 +129,7 @@ void metros_init(void) {
 void metro_start(int idx, double seconds, int count, int stage) {
     if ((idx >= 0) && (idx < MAX_NUM_METROS_OK)) {
         struct metro* t = &metros[idx];
-        const uint64_t start = morns_monotonic_ns(); // morns: anchor at the call
-        static bool fast_logged = false;             // morns: Lua thread only
-        // Script metros only (ids 1-30 in Lua): the menu and screen use 31-36.
-        if (morns_time_source_fast() && !fast_logged && idx < 30) {
-            fast_logged = true;
-            morns_compat_log(
-                "fast-metro-unsupported",
-                "metros run on wall time; under --fast the sample counter outruns them");
-        }
+        const uint64_t start = metro_now(); // morns: anchor at the call
         pthread_mutex_lock(&metro_sleeper.lock);
         if (seconds > 0.0) {
             t->seconds = seconds;
@@ -164,8 +172,45 @@ void metro_set_time(int idx, float sec) {
     }
 }
 
+void metro_tick_handled(void) {
+    atomic_fetch_add(&metro_handled, 1);
+}
+
 //------------------------
 //---- static definitions
+
+// morns (#148): a counter frame in ns (exact for whole periods: 48 kHz).
+static uint64_t metro_frames_ns(int64_t frames) {
+    return (uint64_t)frames * 1000000000u / MORNS_AUDIO_RATE;
+}
+
+// morns (#148): metro time in ns: CLOCK_MONOTONIC, or the sample counter
+// under --fast.
+static uint64_t metro_now(void) {
+    return morns_time_source_fast() ? metro_frames_ns(morns_audio_loop_frames())
+                                    : morns_monotonic_ns();
+}
+
+// morns (#148): the --fast gate. Holds the block starting at `frame` (the
+// counter now: the driver is waiting) while a running metro has a deadline
+// at or before it, waking the metro thread once per block to post the tick,
+// and then until Lua has handled every tick posted.
+static bool metro_fast_gate(int64_t frame) {
+    const uint64_t at = metro_frames_ns(frame);
+    bool due = false;
+    pthread_mutex_lock(&metro_sleeper.lock);
+    for (int i = 0; i < MAX_NUM_METROS_OK && !due; i++) {
+        due = metros[i].status == METRO_STATUS_RUNNING && metros[i].time <= at;
+    }
+    if (due && frame != metro_gate_woken) {
+        // The thread reads the counter under this lock, so either its next
+        // pass sees `frame`, or its sleep returns at once on the new generation.
+        metro_gate_woken = frame;
+        morns_sleeper_cancel_locked(&metro_sleeper);
+    }
+    pthread_mutex_unlock(&metro_sleeper.lock);
+    return due || atomic_load(&metro_handled) < atomic_load(&metro_posted);
+}
 
 // morns: period in nsec, at least METRO_MIN_DELTA_NS (also for NaN).
 static uint64_t metro_delta(double seconds) {
@@ -224,7 +269,7 @@ static void* metro_thread_loop(void* p) {
     }
     pthread_mutex_lock(&metro_sleeper.lock);
     while (true) {
-        const uint64_t now = morns_monotonic_ns();
+        const uint64_t now = metro_now();
         uint64_t next = now + 1000000000u; // nothing running: re-check in 1 s
         struct metro_late late = {0, 0, 0};
         for (int i = 0; i < MAX_NUM_METROS_OK; i++) {
@@ -239,6 +284,11 @@ static void* metro_thread_loop(void* p) {
             fprintf(stderr, "metro: %u tick(s) posted late, worst %.1f ms (metro %d)\n", late.count,
                     (double)late.worst * 1e-6, late.idx + 1);
         }
+        if (morns_time_source_fast()) {
+            // morns (#148): counter time; sleep the time left as wall time
+            // (the gate wakes the thread when the unpaced counter gets there).
+            next = morns_monotonic_ns() + (next > now ? next - now : 0);
+        }
         morns_sleep_until(&metro_sleeper, gen, next);
         pthread_mutex_lock(&metro_sleeper.lock);
     }
@@ -246,6 +296,7 @@ static void* metro_thread_loop(void* p) {
 }
 
 static void metro_bang(struct metro* t) {
+    atomic_fetch_add(&metro_posted, 1); // morns (#148): the --fast gate
     union event_data* ev = event_data_new(EVENT_METRO);
     ev->metro.id = t->idx;
     ev->metro.stage = t->stage;

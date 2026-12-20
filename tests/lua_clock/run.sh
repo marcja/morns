@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # `just test lua_clock` (ticket #112): clocks and metros run headless. The clock
-# scheduler runs on the 48 kHz sample counter, metros on wall time (ADR 0025);
+# scheduler runs on the 48 kHz sample counter, metros on wall time (ADR 0025)
+# except under --fast, where they too run on the counter (#148);
 # the internal clock is the only source, at 90 BPM, with beat 0 at frame 0.
 # Fixtures (fixtures/*.lua) run paced through the CLI with --duration.
 # Clock timing is asserted on the sample counter: clock.sleep/clock.sync return
@@ -352,18 +353,47 @@ echo "lua_clock: metro time=0: zero-metro/100ms-metro ticks, worst late ms: ${zr
 # Diagnostics (#153): ticks the metro thread posted late, and a failed policy.
 /usr/bin/grep -h '^metro:' "$tmp/mstop.err" "$tmp/m32.err" | head -5 | sed 's/^/lua_clock: /'
 
-# (e) --fast gates clocks but not metros yet: a metro started under --fast
-# logs one fast-metro-unsupported compat record.
-"$bin" --headless --root "$tmp/root" --script "$fx/metro_stop.lua" --inputs "$noinputs" --duration 1 --fast \
-  --out "$tmp/mfast" >"$tmp/mfast.out" 2>"$tmp/mfast.err" </dev/null
-n=$(/usr/bin/grep -c '"category":"fast-metro-unsupported"' "$tmp/mfast/compat.jsonl" 2>/dev/null)
-[ "${n:-0}" = 1 ] || err "--fast metro: ${n:-0} fast-metro-unsupported compat records, want 1"
-
-# A script without metros logs none (the core metros are not the script's).
-"$bin" --headless --root "$tmp/root" --script "$fx/no_metro.lua" --inputs "$noinputs" --duration 0.5 --fast \
-  --out "$tmp/nfast" >"$tmp/nfast.out" 2>"$tmp/nfast.err" </dev/null
-n=$(/usr/bin/grep -c '"category":"fast-metro-unsupported"' "$tmp/nfast/compat.jsonl" 2>/dev/null)
-[ "${n:-0}" = 0 ] || err "--fast, no script metro: ${n} fast-metro-unsupported compat records, want 0"
+# (e) --fast gates the driver on metro deadlines too (#148): under --fast a
+# metro's deadlines are frames on the sample counter, counted from the
+# metro_start call, and the driver holds at the block a tick falls due in
+# until its handler has run. A 10 ms metro (480 frames) started at counter S
+# ticks at S + ceil(480 k / 64) * 64 exactly under --fast, and the paced run's
+# ticks land on the same frames within one block (wall-time wake-ups jitter,
+# so 90% of them, and every one within 4 blocks).
+run mfast_paced metro_fast 0.8
+run mfast metro_fast 0.8 --fast
+res=$(python3 -I - "$tmp/mfast_paced.out" "$tmp/mfast.out" <<'EOF'
+import sys
+def ticks(path):
+    start, out = None, {}
+    for line in open(path):
+        f = line.split()
+        if f and f[0] == "MSTART":
+            start = round(float(f[1]) * 48000)
+        elif f and f[0] == "MTICK" and start is not None:
+            out[int(f[1])] = round(float(f[2]) * 48000) - start
+    return out
+paced, fast = ticks(sys.argv[1]), ticks(sys.argv[2])
+errors = []
+if len(fast) != 40 or len(paced) != 40:
+    errors.append("%d paced / %d --fast ticks, want 40 each" % (len(paced), len(fast)))
+for k in sorted(fast):
+    want = -(-480 * k // 64) * 64
+    if fast[k] != want:
+        errors.append("--fast tick %d at start +%d frames, want +%d" % (k, fast[k], want))
+        break
+diffs = [paced[k] - fast[k] for k in sorted(fast) if k in paced]
+near = sum(1 for d in diffs if abs(d) <= 64)
+if diffs and (near < 0.9 * len(diffs) or max(abs(d) for d in diffs) > 4 * 64):
+    errors.append("paced - --fast tick frames %s: want 90%% within one block, all within 4" % diffs[:12])
+worst = max([abs(d) for d in diffs], default=0)
+print("|".join(["ERR" if errors else "OK", "%d/%d" % (near, len(diffs)), str(worst), "; ".join(errors[:3])]))
+EOF
+)
+IFS='|' read -r verdict near worst detail <<<"$res"
+[ "$verdict" = OK ] || err "--fast metro: $detail"
+echo "lua_clock: --fast metro: ticks exact on the counter; paced within one block: $near (worst $worst frames)"
+/usr/bin/grep -E '^metro:|audio stop' "$tmp/mfast.err" | sed 's/^/lua_clock: --fast metro: /'
 
 # (f) A clock.sleep(0) spinner cannot hold the --fast driver: each block waits
 # only for events due when its wait began. The run stays fast and a
