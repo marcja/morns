@@ -305,7 +305,12 @@ def writer_cases(tmp):
            rc == 1 and not os.path.exists(marker) and ran == "" and "! true" in out
            and "! cmd || exit 1" in out, out)
     rc, out = writer("done", "5", STUB_BODY=bang_body("! true || exit 1"))
-    yield ("marker-writer", "allow", "just done 5 accepts '! cmd || exit 1'",
+    # Accepted = the guard lets it run (`! true` really fails, so the marker says FAIL);
+    # `! false || exit 1` passes.
+    yield ("marker-writer", "allow", "just done 5 accepts '! cmd || exit 1' (runs it)",
+           rc == 1 and read_marker().get("check") == "FAIL" and "never fail" not in out, out)
+    rc, out = writer("done", "5", STUB_BODY=bang_body("! false || exit 1"))
+    yield ("marker-writer", "allow", "just done 5 passes a done-when '! false || exit 1'",
            rc == 0 and read_marker().get("check") == "PASS", out)
     os.remove(marker)
 
