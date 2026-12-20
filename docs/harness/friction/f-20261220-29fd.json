@@ -1,0 +1,10 @@
+{
+  "id": "f-20261220-29fd",
+  "ticket": 160,
+  "time": "2026-12-20T02:45:42Z",
+  "kind": "wrong-assumption",
+  "what": "git checkout ticket/160-clock-ci failed: branch already checked out in worktree agent-a49c5c120f84395ec (a previous agent's), and the isolation guard forbids touching it",
+  "cost": "2 min; worked on local branch t160-rework pushing to origin/ticket/160-clock-ci",
+  "cause": "finished agents' worktrees keep their ticket branch checked out",
+  "fix": "rework prompts: check out a local alias branch tracking origin/ticket/<n>-*, or remove stale agent worktrees first"
+}

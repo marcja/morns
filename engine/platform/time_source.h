@@ -59,6 +59,10 @@ int morns_time_source_add_fast_gate(morns_fast_gate gate);
 void morns_time_source_block_waiting(bool on);
 bool morns_time_source_wait_block(double timeout_s);
 void morns_time_source_wake_block_waiter(void);
+// Signals the block semaphore whether or not a thread has declared itself
+// waiting (#160): a stop or a new event wakes the clock scheduler's timer
+// wait on it too. A signal nobody waits for makes the next wait return at once.
+void morns_time_source_signal_block(void);
 
 // --fast was asked for (whether or not init() is done yet).
 bool morns_time_source_fast(void);
