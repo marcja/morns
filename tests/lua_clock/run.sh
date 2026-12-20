@@ -4,8 +4,11 @@
 # the internal clock is the only source, at 90 BPM, with beat 0 at frame 0.
 # Fixtures (fixtures/*.lua) run paced through the CLI with --duration.
 # Clock timing is asserted on the sample counter: clock.sleep/clock.sync return
-# the clock time/beat at which the scheduler woke the coroutine. The Lua
-# resume latency (wall-clock event delivery) is only reported.
+# the due value, the sleep's deadline or the sync's target beat, not the
+# counter the scheduler saw when it posted the resume (frame-addressed
+# delivery, decision #167). The fixtures bracket each schedule call with
+# counter reads, so the expected value is exact. The Lua resume latency
+# (wall-clock event delivery) is only reported.
 # Never builds: run `just build morns-engine` first. Portable: bash 3.2/5.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -53,20 +56,22 @@ run() {
 
 }
 
-# run_stalled <name> <fixture> <duration>: as run (paced), stopping the engine
-# for 200 ms four times once init() has run (its INIT-GRID line; the boot
-# takes seconds on CI) (#160).
+# run_stalled <name> <fixture> <duration> <marker> <delay> <stops> <stop s>:
+# as run (paced), stopping the engine (SIGSTOP) <stops> times for <stop s>
+# each, 0.13 s apart, starting <delay> s after init() has printed <marker>
+# (the boot takes seconds on CI) (#160). The driver then catches up in a
+# burst of back-to-back blocks, faster than the clock scheduler polls.
 run_stalled() {
   "$bin" --headless --root "$tmp/root" --script "$fx/$2.lua" --inputs "$noinputs" --duration "$3" \
     >"$tmp/$1.out" 2>"$tmp/$1.err" </dev/null &
   pid=$!
   for _ in $(seq 1 200); do
-    /usr/bin/grep -q '^INIT-GRID' "$tmp/$1.out" 2>/dev/null && break
+    /usr/bin/grep -q "^$4" "$tmp/$1.out" 2>/dev/null && break
     sleep 0.05
   done
-  sleep 0.2
-  for _ in 1 2 3 4; do
-    kill -STOP "$pid" 2>/dev/null; sleep 0.2; kill -CONT "$pid" 2>/dev/null; sleep 0.13
+  sleep "$5"
+  for _ in $(seq 1 "$6"); do
+    kill -STOP "$pid" 2>/dev/null; sleep "$7"; kill -CONT "$pid" 2>/dev/null; sleep 0.13
   done
   wait "$pid"
   rc=$?
@@ -101,23 +106,28 @@ print('ok' if ok else 'bad', '%.1f' % late, '%.1f' % lua_late)
 check_sleep paced
 check_sleep fast
 
-# (b) clock.sync(1/4) wakes on the quarter-beat grid: each wake frame is in
-# [b, b+64) for the next boundary b, and consecutive wakes hit consecutive
-# boundaries. The grid is anchored at frame 0, 90 BPM.
-# check_sync <mode>: under --fast every wake is exactly on its boundary and
-# Lua resumes in that block, as paced on an idle machine.
+# stalled_xruns <name> <label>: a stalled run must have caught up (#160).
+stalled_xruns() {
+  xr=$(/usr/bin/grep -o 'xruns=[0-9]*' "$tmp/$1.err" | head -1)
+  [ "${xr#xruns=}" -ge 1 ] 2>/dev/null || err "$2: '${xr}' after SIGSTOP: want at least one catch-up"
+}
+
+# (b) clock.sync(1/4) returns its target beat, on the quarter-beat grid,
+# exactly: first the boundary after the counter the scheduler read in the
+# schedule call (bracketed by the fixture), then each next boundary. The grid is anchored at frame 0, 90 BPM.
+# check_sync <mode>: under --fast Lua also resumes in that block.
 # stalled: paced, but the engine is stopped (SIGSTOP) for 200 ms four times,
 # longer than a quarter beat (167 ms), so each stop spans a sync boundary and
-# the driver catches up over it in a burst of back-to-back blocks; the paced
-# hold (#160) keeps every wake exact, and must never give up on a block.
+# the driver catches up over it in a burst of back-to-back blocks; the values
+# stay exact (#160, decision #167: no wait on the driver).
 check_sync() {
 case $1 in
   fast) run sync_fast sync 3 --fast; o=sync_fast ;;
-  stalled) run_stalled sync_stalled sync 3; o=sync_stalled ;;
+  stalled) run_stalled sync_stalled sync 3 INIT-GRID 0.2 4 0.2; o=sync_stalled ;;
   *) run sync sync 3; o=sync ;;
 esac
 res=$(python3 -I - "$tmp/$o.out" "$1" <<'EOF'
-import math, sys
+import sys
 grid = None
 wakes = []
 for line in open(sys.argv[1]):
@@ -125,7 +135,7 @@ for line in open(sys.argv[1]):
     if f and f[0] == "INIT-GRID":
         grid = (float(f[1]), float(f[2]), float(f[3]))
     elif f and f[0] == "SYNC":
-        wakes.append((int(f[1]), float(f[2]), float(f[3]), float(f[4])))
+        wakes.append((int(f[1]), float(f[2]), float(f[3]), float(f[4]), float(f[5]), float(f[6])))
 errors = []
 if grid is None:
     errors.append("no INIT-GRID line")
@@ -139,62 +149,102 @@ else:
         errors.append("init beat %.6f vs counter %.6f s: want beat = 1.5 * s" % (b, s))
 if len(wakes) < 16:
     errors.append("%d sync wakes, want 16" % len(wakes))
-late_max = lua_max = lua_missed = 0
+late_max = lua_max = 0
 prev = None
-for i, called, beat, lua in wakes:
-    frame = round(beat * 32000)
+for i, called, beat, lua, before, after in wakes:
+    exact = beat * 32000
+    frame = round(exact)
+    # The first sync takes the first boundary strictly after the counter the
+    # scheduler read, which lies in [before, after]; each later one counts
+    # from the previous target (upstream), however late Lua resumed.
     if prev is None:
-        # The next boundary after the call; the counter may step one block
-        # between the Lua read and the schedule call.
-        c = round(called * 48000)
-        b = (c // 8000 + 1) * 8000
-        if b - c <= 64 and frame >= b + 8000:
-            b += 8000
+        lo = (round(before * 48000) // 8000 + 1) * 8000
+        hi = (round(after * 48000) // 8000 + 1) * 8000
     else:
-        b = prev + 8000
-    late = frame - b
-    late_max = max(late_max, late)
+        lo = hi = prev + 8000
+    late_max = max(late_max, frame - lo)
     lua_max = max(lua_max, lua * 48000 - frame)
-    if sys.argv[2] == "stalled" and late != 0 and round(called * 48000) >= b:
-        # Lua itself resumed the coroutine after this boundary, so it called
-        # clock.sync too late for it (upstream then wakes at once): a Lua
-        # stall, not the scheduler's. Counted, not failed.
-        lua_missed += 1
-    elif sys.argv[2] == "stalled" and late != 0:
-        errors.append("stalled: wake %d at frame %d, boundary %d (%+d frames): want exact" % (i, frame, b, late))
-    elif sys.argv[2] == "fast" and (late != 0 or lua * 48000 - frame > 1e-3):
-        errors.append("--fast wake %d at frame %d, boundary %d, Lua at %.0f: want exact" % (i, frame, b, lua * 48000))
-    elif not 0 <= late < 64:
-        errors.append("wake %d at frame %d, boundary %d (%+d frames)" % (i, frame, b, late))
-    prev = b
-if sys.argv[2] == "stalled":
-    lua_max = "%.0f frames; %d sync(s) called after their boundary" % (lua_max, lua_missed)
-    if lua_missed > 8:
-        errors.append("%d of %d syncs called after their boundary, want at most 8 (2 per stop)" % (lua_missed, len(wakes)))
-else:
-    lua_max = "%.0f frames" % lua_max
-print("|".join(["ERR" if errors else "OK", str(late_max), lua_max, "; ".join(errors[:4])]))
+    if abs(exact - frame) > 1e-6 or not lo <= frame <= hi or frame % 8000:
+        errors.append("wake %d returned beat %.12f (frame %.3f), want the boundary %d..%d" % (i, beat, exact, lo, hi))
+    elif sys.argv[2] == "fast" and lua * 48000 - frame > 1e-3:
+        errors.append("--fast wake %d at frame %d, Lua at %.0f: want the same block" % (i, frame, lua * 48000))
+    prev = frame
+print("|".join(["ERR" if errors else "OK", str(late_max), "%.0f" % lua_max, "; ".join(errors[:4])]))
 EOF
 )
 IFS='|' read -r verdict late_max lua_max detail <<<"$res"
 [ "$verdict" = OK ] || err "$1: clock.sync(1/4): $detail"
-if [ "$1" = stalled ]; then
-  held=$(/usr/bin/grep -o 'held [0-9]* paced block(s) for a due clock event; [0-9]* cut off' "$tmp/$o.err")
-  xr=$(/usr/bin/grep -o 'xruns=[0-9]*' "$tmp/$o.err")
-  case "$held" in
-    *"; 0 cut off") ;;
-    "") err "stalled: $xr but no paced hold: each 200 ms stop spans a boundary" ;;
-    *) err "stalled: the paced hold gave up: $held" ;;
-  esac
-  echo "lua_clock: stalled: $xr, $held"
-fi
+[ "$1" = stalled ] && stalled_xruns "$o" "stalled sync"
 # Diagnostics: late scheduler wakes, a failed timer policy, driver xruns.
 /usr/bin/grep -E '^clock_scheduler:|audio stop' "$tmp/$o.err" | sed "s/^/lua_clock: $1: /"
-echo "lua_clock: $1: clock.sync(1/4) worst wake +$late_max frames on the grid (Lua resumed up to +$lua_max)"
+echo "lua_clock: $1: clock.sync(1/4) values exact, worst +$late_max frames off (Lua resumed up to +$lua_max frames)"
 }
 check_sync paced
 check_sync stalled
 check_sync fast
+
+# (b2) clock.sleep(0.1) sixteen times returns its deadline exactly: the counter
+# the scheduler read in the schedule call (bracketed by the fixture) plus
+# 0.1 s, on the block grid (#160). check_sleeps <mode>: paced, or stalled as
+# in (b): each 200 ms stop spans a deadline.
+check_sleeps() {
+if [ "$1" = stalled ]; then run_stalled sleeps_stalled sleeps 2.5 SLEEPS-START 0.2 4 0.2; o=sleeps_stalled
+else run sleeps sleeps 2.5; o=sleeps; fi
+res=$(python3 -I - "$tmp/$o.out" <<'EOF'
+import sys
+errors = []
+n = lua_max = 0
+for line in open(sys.argv[1]):
+    f = line.split()
+    if not f or f[0] != "SLEEP":
+        continue
+    n += 1
+    i, woke, lua, before, after = int(f[1]), float(f[2]), float(f[3]), float(f[4]), float(f[5])
+    exact = woke * 48000 - 4800
+    frame = round(exact)
+    lua_max = max(lua_max, lua * 48000 - woke * 48000)
+    if abs(exact - frame) > 1e-3 or frame % 64 or not round(before * 48000) <= frame <= round(after * 48000):
+        errors.append("wake %d returned %.9f: deadline - 0.1 s at frame %.3f, want a block in %d..%d"
+                      % (i, woke, exact, round(before * 48000), round(after * 48000)))
+if n < 16:
+    errors.append("%d sleep wakes, want 16" % n)
+print("|".join(["ERR" if errors else "OK", "%.0f" % lua_max, "; ".join(errors[:4])]))
+EOF
+)
+IFS='|' read -r verdict lua_max detail <<<"$res"
+[ "$verdict" = OK ] || err "$1: clock.sleep(0.1): $detail"
+[ "$1" = stalled ] && stalled_xruns "$o" "stalled sleeps"
+echo "lua_clock: $1: clock.sleep(0.1) values exact (Lua resumed up to +$lua_max frames)"
+}
+check_sleeps paced
+check_sleeps stalled
+
+# (b3) Resumes due at the same poll reach Lua in due order (#160): two sleeps
+# due two blocks apart, the later one in the lower scheduler slot, with one
+# 1 s stop across both deadlines.
+run_stalled order order 2 ORDER-START 0.4 1 1.0
+res=$(python3 -I - "$tmp/order.out" <<'EOF'
+import sys
+seen = []
+for line in open(sys.argv[1]):
+    f = line.split()
+    if f and f[0] == "ORDER":
+        seen.append((f[1], round((float(f[3]) - float(f[2])) * 48000)))
+names = [n for n, _ in seen]
+errors = []
+if names != ["early", "late"]:
+    errors.append("Lua resumed %s, want early then late" % (names or "nothing"))
+else:
+    early, late = seen[0][1], seen[1][1]
+    if not 43200 <= early <= 43200 + 256 or not 0 < late - early <= 128:
+        errors.append("values %+d/%+d frames after init, want 43200.. and late after early" % (early, late))
+print("|".join(["ERR" if errors else "OK", " ".join("%s:%d" % s for s in seen), "; ".join(errors)]))
+EOF
+)
+IFS='|' read -r verdict seen detail <<<"$res"
+[ "$verdict" = OK ] || err "due order: $detail"
+stalled_xruns order "due order"
+echo "lua_clock: due order: $seen"
 
 # (c) metro:stop() mid-period: no tick after the stop (the ticket allows one
 # period + 5 ms); the metro then restarts and ticks its count of 3.
