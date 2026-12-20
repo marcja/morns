@@ -235,11 +235,13 @@ static void deliver(struct morns_input_event* e) {
     event_post(event_custom_new(&g_event_ops, (void*)e, NULL));
 }
 
-// Waits until the counter reaches due; false if stopped first. Within one
-// block of due it rechecks every 100 us (the hook's counter store follows its
-// signal at once); further away it waits for the hook's signal, with a 10 ms
-// backstop. A run that ends before due (the last block can be short) leaves
-// it waiting at that rate until morns_destroy stops it.
+// Waits until the counter reaches due; false if stopped first. It waits for
+// the hook's signal (10 ms backstop; one block within a block of due, in case
+// due was published after that block's hook ran). Once signalled within one
+// block of due it spins up to 120 us, then rechecks every 100 us (the hook's
+// counter store follows its signal at once). A run that ends before due (the
+// last block can be short) leaves it waiting at that rate until morns_destroy
+// stops it.
 static uint64_t g_spin_ticks;                // 120 us in mach ticks, set by setup
 static uint32_t g_period;                    // one block in mach ticks, set by setup
 static bool g_rt;                            // the delivery thread runs time-constraint
@@ -321,7 +323,9 @@ static inline void spin_hint(void) {
 
 static bool wait_for(int64_t due) {
     int64_t last = -1;
-    uint64_t moved = 0; // mach time the counter was last seen to move
+    uint64_t moved = 0;     // mach time the counter was last seen to move
+    bool signalled = false; // the last wait ended on a signal, not its timeout
+    bool spinning = false;  // signalled within a block of due: poll from here
     while (!atomic_load(&g_stop)) {
         const int64_t now = morns_audio_loop_frames();
         note_wake('w');
@@ -341,17 +345,23 @@ static bool wait_for(int64_t due) {
         set_rt(t - moved < 2 * (uint64_t)g_period);
         if (now >= due)
             return true;
-        if (due - now <= MORNS_AUDIO_BLOCK) {
+        const bool near = due - now <= MORNS_AUDIO_BLOCK;
+        spinning = spinning || (near && signalled);
+        if (spinning) {
             // The hook has signalled and its counter store follows within
-            // microseconds. Spin for up to 120 us rather than sleep: a short
-            // timed wait can overshoot a whole block on a loaded or virtual
-            // Mac (CI), which made deliveries one block late. Spin with the
-            // CPU's yield hint, never sched_yield: on macOS that is
-            // swtch_pri(0), which depresses the caller's priority, time-
-            // constraint included, for a scheduler quantum (~10 ms) if any
-            // other thread is runnable. On the CI VM that held the delivery
-            // thread off the CPU for 8-10 ms, so posts were 284-448 frames
-            // late (#151).
+            // microseconds. Only then: a backstop wake can land anywhere in
+            // the last block, and polling time-constraint from there to the
+            // boundary (spin, 100 us wait, repeat) runs far past the thread's
+            // quarter-block budget; under load it then lost the CPU for 3 ms
+            // at the boundary (#195). Spin for up to 120 us rather than
+            // sleep: a short timed wait can overshoot a whole block on a
+            // loaded or virtual Mac (CI), which made deliveries one block
+            // late. Spin with the CPU's yield hint, never sched_yield: on
+            // macOS that is swtch_pri(0), which depresses the caller's
+            // priority, time-constraint included, for a scheduler quantum
+            // (~10 ms) if any other thread is runnable. On the CI VM that
+            // held the delivery thread off the CPU for 8-10 ms, so posts were
+            // 284-448 frames late (#151).
             const uint64_t until = mach_absolute_time() + g_spin_ticks;
             while (morns_audio_loop_frames() < due && mach_absolute_time() < until &&
                    !atomic_load(&g_stop))
@@ -359,8 +369,8 @@ static bool wait_for(int64_t due) {
             if (morns_audio_loop_frames() >= due)
                 return true;
         }
-        mach_timespec_t ts = {0, due - now <= MORNS_AUDIO_BLOCK ? 100000 : 10000000};
-        semaphore_timedwait(g_sem, ts);
+        mach_timespec_t ts = {0, spinning ? 100000 : near ? 1333334 : 10000000};
+        signalled = semaphore_timedwait(g_sem, ts) == KERN_SUCCESS;
     }
     return false;
 }
