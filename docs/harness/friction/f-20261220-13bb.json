@@ -1,0 +1,11 @@
+{
+  "id": "f-20261220-13bb",
+  "ticket": 195,
+  "time": "2026-12-20T05:53:13Z",
+  "kind": "command-failed",
+  "what": "`python3 - <<'EOF' p='tests/engine_inputs/run.sh' s=open(p).read() i=s.index(\"# #195: an xrun is logged with its frames\") j=s.index(\"# duration_frames sets the run length (from init done); --duratio...` failed: Exit code 1; (eval):31: parse error near `else'",
+  "cost": "0s run; retry cost unknown",
+  "cause": "not triaged (auto-captured by the PostToolUseFailure hook)",
+  "fix": "triage: rewrite cause/fix, or delete this entry if the failure was the code under work",
+  "notes": "auto: .claude/hooks/capture.py"
+}
