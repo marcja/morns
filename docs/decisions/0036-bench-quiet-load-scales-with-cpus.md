@@ -11,7 +11,7 @@
 
 ## Decision
 
-A suite's baseline is provisional when the 1-minute load is at or above 0.25 × logical CPUs (`os.cpu_count()`): 2.5 on the 10-core M1 Pro. This passes the idle range and still flags a suite started right after another suite (3.2 to 3.3 seen). The ADR 0027 NOISY rule still guards the results.
+A suite's baseline is provisional when the 1-minute load is at or above 0.25 × logical CPUs (`os.cpu_count()`): 2.5 on the 10-core M1 Pro. This passes the idle range and still flags a suite started right after another suite (the rt and lua suites, which Marc's local `--record-baseline` run started right after another suite, saw loads of 3.23 and 3.27 on bc142e8). The ADR 0027 NOISY rule still guards the results.
 
 ## Consequences
 
