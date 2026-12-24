@@ -40,6 +40,7 @@ Agents: read the records a ticket lists before starting. If a ticket needs a cho
 | [0033](0033-m1-wav-crone-mix-only.md) | M1 headless WAV holds only the crone and softcut mix; awake is silent until M2 | Accepted |
 | [0034](0034-m1-no-engine-compat-baseline.md) | M1 no-engine compat: a row for every repo, pass rate at least 50%, recorded as baseline | Accepted |
 | [0035](0035-clock-frame-addressed-delivery.md) | Clock resumes are frame-addressed: due order, due value, no wait on the driver | Proposed |
+| [0036](0036-bench-quiet-load-scales-with-cpus.md) | Bench quiet-machine limit scales with CPUs: provisional at 1-minute load of 0.25 per logical CPU | Proposed |
 
 ## Template
 

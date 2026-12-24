@@ -13,8 +13,8 @@ Usage: just bench [suite] [--target <targets.json>] [--runs N] [--machine-id]
           version, and per suite under "suites" its own provenance: git
           commit, whether the tree was dirty and the load average (both taken
           before the run), and the date (record only on a quiet machine, DESIGN 9.5; at a
-          1-minute load of 1.0 or more the suite's block says "provisional":
-          true). A file of the older shape (one provenance at the top level)
+          1-minute load of 0.25 per logical CPU or more the suite's block says
+          "provisional": true). A file of the older shape (one provenance at the top level)
           gets that provenance moved to the suites it keeps. Nothing is
           written if correctness FAILs. Target verdicts still use the
           baseline from before the run.
@@ -81,8 +81,13 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_NOISE = 0.10
 PROVENANCE = ("git", "dirty", "date", "loadavg", "provisional")  # per suite in a baseline
-QUIET_LOADAVG = 1.0  # a baseline recorded at or above this 1-minute load is provisional
+QUIET_LOAD_PER_CPU = 0.25  # a baseline recorded at or above this 1-minute load per CPU is provisional
 SUITE_TIMEOUT = 600  # seconds per suite run; a hung suite exits 2
+
+
+def is_provisional(load1, cpus=None):
+    """Not quiet (DESIGN 9.5, ADR 0036): 1-minute load of 0.25 per logical CPU or more."""
+    return load1 >= QUIET_LOAD_PER_CPU * max(cpus if cpus is not None else (os.cpu_count() or 1), 1)
 
 
 def die(msg):
@@ -242,8 +247,7 @@ def record_baseline(path, mid, sha, loadavg, dirty, medians, suites):
         blocks[s] = {"git": sha, "dirty": dirty,
                      "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                      "loadavg": [round(x, 2) for x in loadavg],
-                     # Not quiet (DESIGN 9.5): 1-minute load at the start of 1.0 or more.
-                     "provisional": loadavg[0] >= QUIET_LOADAVG}
+                     "provisional": is_provisional(round(loadavg[0], 2))}
     chip, cores, osv = machine_info()
     doc = {"machine_id": mid, "chip": chip, "cores": cores, "os": osv,
            "suites": {k: blocks[k] for k in sorted(blocks)},

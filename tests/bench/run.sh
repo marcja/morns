@@ -115,7 +115,7 @@ rm -rf "$tmp/baselines"; mkdir -p "$tmp/baselines"
 echo '{"metrics": {"other.suite.metric": 7}}' > "$tmp/baselines/$mid.json"
 out=$(bench selftest --record-baseline 2>&1) || err "--record-baseline failed: $out"
 python3 -B - "$tmp/baselines/$mid.json" <<'PY' || err "baseline file wrong: $(cat "$tmp/baselines/$mid.json")"
-import json, sys
+import json, os, sys
 b = json.load(open(sys.argv[1]))
 m = b["metrics"]
 assert m["selftest.alpha.value"] == 10 and m["selftest.beta.value"] == 20, m
@@ -128,10 +128,20 @@ p = b["suites"]["selftest"]
 for k in ("loadavg", "date", "git", "dirty", "provisional"):
     assert k in p, k
 assert isinstance(p["dirty"], bool), p["dirty"]
-assert p["provisional"] == (p["loadavg"][0] >= 1.0), p
+assert p["provisional"] == (p["loadavg"][0] >= 0.25 * os.cpu_count()), p
 assert len(p["loadavg"]) == 3, p["loadavg"]
 # A suite kept from a file with no provenance at all is marked unknown.
 assert b["suites"]["other"] == {k: "unknown" for k in ("git", "dirty", "date", "loadavg", "provisional")}, b
+PY
+# The quiet limit scales with the CPU count (ADR 0036): 0.25 per logical CPU.
+python3 -B - <<'PY' || err "quiet load limit wrong"
+import sys
+sys.path.insert(0, "bench")
+import bench
+assert not bench.is_provisional(2.0, cpus=10) and bench.is_provisional(3.0, cpus=10)
+assert bench.is_provisional(2.5, cpus=10) and not bench.is_provisional(2.49, cpus=10)
+assert bench.is_provisional(0.25, cpus=1) and not bench.is_provisional(0.24, cpus=1)
+assert bench.is_provisional(0.25, cpus=0)  # unknown count counts as 1 CPU
 PY
 out=$(bench selftest --target bench/targets/selftest-pass.json) || err "run after recording failed"
 printf '%s\n' "$out" | /usr/bin/grep -Eq '^BENCH selftest\.alpha\.value += .*\(baseline 10,' || err "recorded baseline not used: $out"
